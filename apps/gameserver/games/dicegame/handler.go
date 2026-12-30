@@ -55,6 +55,16 @@ func (g *DiceGame) InitializeRoom(ctx context.Context, room interfaces.Room, opt
 func (g *DiceGame) OnClientJoin(client interfaces.Client, room interfaces.Room, options interfaces.CreateRoomOptions) {
 	state := room.State().(*GameState)
 
+	// Somebody who left and joins again on the same connection still has the seat
+	if player, exists := state.Players[client.ID()]; exists {
+		player.comeBack()
+		if state.CurrentTurn == player.ID {
+			g.expectMove(room, state)
+		}
+		broadcastGameState(room)
+		return
+	}
+
 	// Only allow 2 players
 	if len(state.Players) >= 2 {
 		client.Send(protocol.NewErrorResponse("error", "Game is full"))
@@ -87,7 +97,9 @@ func (g *DiceGame) OnBotAdd(client interfaces.Client, room interfaces.Room, reg 
 
 func (g *DiceGame) OnClientLeave(client interfaces.Client, room interfaces.Room) {
 	state := room.State().(*GameState)
-	if player, exists := state.Players[client.ID()]; exists {
+	if !state.Started {
+		delete(state.Players, client.ID()) // free for somebody else
+	} else if player, exists := state.Players[client.ID()]; exists {
 		player.awaySince = time.Now()
 		player.left = true
 	}
@@ -116,7 +128,7 @@ func (g *DiceGame) OnClientReconnect(client interfaces.Client, room interfaces.R
 	// Replace the old client ID with the new one, maintaining the same player info
 	delete(state.Players, oldClientID)
 	playerInfo.ID = client.ID()
-	playerInfo.awaySince = time.Time{}
+	playerInfo.comeBack()
 	state.Players[client.ID()] = playerInfo
 
 	// If it was this player's turn, update the current turn

@@ -34,6 +34,12 @@ type Player struct {
 	left      bool      // on purpose, so nobody waits for them
 }
 
+// comeBack ends the absence of a player
+func (p *Player) comeBack() {
+	p.awaySince = time.Time{}
+	p.left = false
+}
+
 type GameState struct {
 	Players      map[string]*Player `json:"players"`
 	Started      bool               `json:"started"`

@@ -350,7 +350,7 @@ type ClientManager interface {
 
 1. Client disconnects (browser refresh)
 
-    - client.Close() stores session data in global session store
+    - client.Close() stores session data in global session store, unless the seat has a token
     - Session includes client ID, room ID, game type, and metadata
     - The game is told if it implements `interfaces.DisconnectHandler`
 
@@ -387,6 +387,8 @@ A player who loses the connection or leaves does not stop the game for the other
 | Dice game | Left                          | The turn ends at once without the unsaved points. Further turns are skipped.                                                                                               |
 
 - For an absent player of Owe Drahn, the server rolls below 12 (below 13 with one or two lives left, and always with the last one). From there on it gives up a life and chooses the player with the most lives.
+- Somebody who left and joins the room again on the same connection gets the seat back, as long as it is not removed.
+- A dice game that has not started frees the seat of somebody who leaves.
 - While nobody is in the room, the game waits. The room closes after 30 seconds.
 - The time starts when the server notices the lost connection. That takes up to a minute if the device is gone without closing it.
 - Owe Drahn 2 has its own rules, see `games/owe_drahn_2`. The other games are not told about lost connections.
