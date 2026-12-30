@@ -10,9 +10,10 @@ A push-your-luck dice game inspired by Kingdom Come: Deliverance 2's dice game a
 - Each turn, players can:
     1. Roll all available dice
     2. Set aside any scoring combinations
-    3. Continue rolling remaining dice
+    3. Continue rolling remaining dice, but only after setting aside at least one scoring die of the last roll
     4. End their turn to bank points
-- If a roll contains no scoring combinations, the player loses all points accumulated in that turn
+- After all six dice were set aside, the player can roll six fresh dice
+- If a roll contains no scoring combinations, the player loses all points accumulated in that turn. They can not make another move, and the turn ends after a few seconds
 - First player to reach the target score (10,000 points) wins
 
 ### Scoring Combinations
@@ -56,6 +57,7 @@ The game maintains the following state:
 - Set aside dice
 - Current turn score
 - Round score
+- Whether the current player busted
 
 ### Actions
 

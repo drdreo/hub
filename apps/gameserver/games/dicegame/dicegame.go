@@ -38,6 +38,7 @@ type GameState struct {
 	SelectedDice []int              `json:"selectedDice"`
 	SetAside     []int              `json:"setAside"`
 	TargetScore  int                `json:"targetScore"`
+	Busted       bool               `json:"busted"` // no moves until the turn ends
 }
 
 type SelectActionPayload struct {
@@ -189,6 +190,7 @@ func removeRun(dice []int, start, end int) []int {
 
 func (g *DiceGame) EndTurn(room interfaces.Room, state *GameState) {
 	log.Info().Str("currentPlayer", state.Players[state.CurrentTurn].Name).Msg("ending turn")
+	state.Busted = false
 	// Add turn score to player's total score
 	if player, exists := state.Players[state.CurrentTurn]; exists {
 		player.Score += player.RoundScore
@@ -241,6 +243,7 @@ func (g *DiceGame) handleRoll(room interfaces.Room) bool {
 	if score == 0 && !valid {
 		busted = true
 	}
+	state.Busted = busted
 
 	room.SetState(state)
 	return busted

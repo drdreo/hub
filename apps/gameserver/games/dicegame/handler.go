@@ -7,6 +7,7 @@ import (
 	"gameserver/internal/interfaces"
 	"gameserver/internal/protocol"
 	"math/rand"
+	"slices"
 	"time"
 
 	// 	"math/rand"
@@ -85,7 +86,8 @@ func (g *DiceGame) OnBotAdd(client interfaces.Client, room interfaces.Room, reg 
 
 func (g *DiceGame) OnClientLeave(client interfaces.Client, room interfaces.Room) {
 	state := room.State().(*GameState)
-	if state.CurrentTurn == client.ID() {
+	// after a bust the turn already ends on its own
+	if state.CurrentTurn == client.ID() && !state.Busted {
 		log.Info().Str("clientId", client.ID()).Msg("client left. Ending players turn")
 		g.EndTurn(room, state)
 	}
@@ -131,11 +133,18 @@ func (g *DiceGame) HandleMessage(client interfaces.Client, room interfaces.Room,
 		client.Send(protocol.NewErrorResponse("error", ErrNotYourTurn.Error()))
 		return ErrNotYourTurn
 	}
+	if state.Busted {
+		return ErrBusted
+	}
 
 	log.Debug().Str("type", msgType).Bytes("payload", payload).Msg("handling message")
 
 	switch msgType {
 	case "roll":
+		// dice are 0 until they are rolled, and again once some of them were set aside
+		if slices.ContainsFunc(state.Dice, func(die int) bool { return die != 0 }) {
+			return ErrNothingSetAside
+		}
 		if busted := g.handleRoll(room); busted {
 			log.Info().Msgf("%s busted on roll", state.Players[state.CurrentTurn].Name)
 
@@ -235,6 +244,7 @@ func getBotName() string {
 var (
 	ErrNotYourTurn            = errors.New("not your turn")
 	ErrBusted                 = errors.New("busted")
+	ErrNothingSetAside        = errors.New("set dice aside before rolling again")
 	ErrSelectPayloadInvalid   = errors.New("select payload invalid")
 	ErrSelectInvalid          = errors.New("select invalid")
 	ErrSetAsidePayloadInvalid = errors.New("set aside payload invalid ")
