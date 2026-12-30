@@ -14,16 +14,17 @@ const labs = existsSync(at("labs"))
 
 export default defineConfig(({ mode }) => ({
     root: __dirname,
+    base: mode === "labs" ? "./" : "/",
     cacheDir: "../../node_modules/.vite/apps/owe-drahn-2",
     plugins: [react()],
     server: { port: 4300, host: true, allowedHosts: true, hmr: !process.env.NO_HMR },
     build: {
-        outDir: "./dist",
+        outDir: mode === "labs" ? "./dist-gallery" : "./dist",
         emptyOutDir: true,
         target: "es2022",
         chunkSizeWarningLimit: 1200,
         rollupOptions: {
-            input: { main: at("index.html"), ...(mode === "labs" ? Object.fromEntries(labs) : {}) }
+            input: mode === "labs" ? Object.fromEntries(labs) : { main: at("index.html") }
         }
     },
     test: { watch: false, environment: "node", include: ["src/**/*.test.ts"], passWithNoTests: true }
