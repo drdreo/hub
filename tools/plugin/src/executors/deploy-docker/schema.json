@@ -5,17 +5,19 @@
     "description": "",
     "type": "object",
     "properties": {
-        "projectId": {
-            "type": "string",
-            "description": "Project ID to deploy"
-        },
         "dockerFile": {
             "type": "string",
             "description": "Path to the docker file to use"
         },
-        "redeploy": {
-            "type": "boolean",
-            "description": "If the service should be redeployed"
+        "railway": {
+            "type": "object",
+            "description": "Railway service to deploy after the image is pushed. Without it, the image is only pushed.",
+            "properties": {
+                "serviceId": { "type": "string" },
+                "environmentId": { "type": "string" }
+            },
+            "required": ["serviceId", "environmentId"],
+            "additionalProperties": false
         }
     },
     "required": []
