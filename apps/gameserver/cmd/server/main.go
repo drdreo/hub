@@ -18,6 +18,7 @@ import (
 	"gameserver/games/tell_it"
 	"gameserver/games/tictactoe"
 	"gameserver/internal/client"
+	"gameserver/internal/dice"
 	"gameserver/internal/game"
 	"gameserver/internal/interfaces"
 	"gameserver/internal/protocol"
@@ -67,6 +68,13 @@ func main() {
 		// Allow all origins in development
 		upgrader.CheckOrigin = func(r *http.Request) bool {
 			return true
+		}
+
+		// DICE=6,6,3 makes the first rolls predictable, to replay a certain situation
+		if script := os.Getenv("DICE"); script != "" {
+			if err := dice.Script(script); err != nil {
+				log.Fatal().Err(err).Msg("invalid DICE")
+			}
 		}
 	}
 

@@ -28,8 +28,22 @@
                 "options": {
                     "commands": [
                         {
-                            "command": "go test ./{projectRoot}/...",
+                            "command": "go test -race ./{projectRoot}/...",
                             "forwardAllArgs": false
+                        }
+                    ]
+                }
+            },
+            "lint": {
+                "executor": "nx:run-commands",
+                "options": {
+                    "cwd": "{projectRoot}",
+                    "commands": [
+                        {
+                            "command": "go vet ./..."
+                        },
+                        {
+                            "command": "test -z \"$(gofmt -l .)\" || (echo 'run nx fmt gameserver for:' && gofmt -l . && exit 1)"
                         }
                     ]
                 }

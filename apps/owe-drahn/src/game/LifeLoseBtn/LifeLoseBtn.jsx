@@ -29,6 +29,7 @@ const LifeLoseBtn = ({ disabled, animating, onClick }) => {
     return (
         <button
             disabled={disabled}
+            aria-label="Owe drahn (lose a life)"
             onClick={onClick}
             className="button lose-life">
             <Heart

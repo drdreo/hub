@@ -3,18 +3,23 @@ package dicegame
 import (
 	"errors"
 	"fmt"
+	"gameserver/internal/dice"
 	"gameserver/internal/interfaces"
 	"maps"
 	"math/rand"
 	"slices"
 	"sort"
+	"time"
 
 	"github.com/rs/zerolog/log"
 )
 
 const MAX_DICE = 6
 
-type DiceGame struct{}
+type DiceGame struct {
+	// BustDelay gives clients time to show the bust before the turn ends
+	BustDelay time.Duration
+}
 
 type Player struct {
 	ID         string `json:"id"`
@@ -33,6 +38,7 @@ type GameState struct {
 	SelectedDice []int              `json:"selectedDice"`
 	SetAside     []int              `json:"setAside"`
 	TargetScore  int                `json:"targetScore"`
+	Busted       bool               `json:"busted"` // no moves until the turn ends
 }
 
 type SelectActionPayload struct {
@@ -53,7 +59,7 @@ func (g *DiceGame) AddPlayer(id string, name string, state *GameState) {
 
 func (g *DiceGame) RollDice(state *GameState) {
 	for i := range state.Dice {
-		state.Dice[i] = rand.Intn(MAX_DICE) + 1
+		state.Dice[i] = dice.Roll()
 	}
 }
 
@@ -184,6 +190,7 @@ func removeRun(dice []int, start, end int) []int {
 
 func (g *DiceGame) EndTurn(room interfaces.Room, state *GameState) {
 	log.Info().Str("currentPlayer", state.Players[state.CurrentTurn].Name).Msg("ending turn")
+	state.Busted = false
 	// Add turn score to player's total score
 	if player, exists := state.Players[state.CurrentTurn]; exists {
 		player.Score += player.RoundScore
@@ -236,6 +243,7 @@ func (g *DiceGame) handleRoll(room interfaces.Room) bool {
 	if score == 0 && !valid {
 		busted = true
 	}
+	state.Busted = busted
 
 	room.SetState(state)
 	return busted

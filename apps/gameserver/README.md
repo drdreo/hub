@@ -11,6 +11,10 @@
 - **[Design Patterns](./documentation/DESIGN_PATTERNS.md)** (15KB) - Best practices and design patterns with code examples
 - **[Architecture Diagram](./documentation/ARCHITECTURE_DIAGRAM.md)** (13KB) - Visual diagrams, flow charts, and data structures
 
+## Play and Test
+
+`go test ./cmd/server -run TestPlaythrough -v` plays every game to its end. `go run ./cmd/play -h` plays on a running server. See [AGENTS.md](../../AGENTS.md#playing-the-games) for predictable dice, your own moves and playing along in the browser.
+
 ## Data Flow
 
 - Store client ID and room ID for reconnect in session storage, not local storage to avoid shared data issues between
@@ -33,7 +37,7 @@ Client can send these events to the server (standard request messages). All mess
     - Error Response: `leave_room_result` with `error` if not in a room
 - `reconnect`
     - Purpose: Re-associate a new socket with a previous session.
-    - Payload: `{ clientId: string, roomId?: string }`
+    - Payload: `{ clientId: string, roomId?: string }`. The session decides about the room, so a `roomId` must match it.
     - Success Response: `reconnect_result` with data `{ clientId: string, roomId: string, gameType: string }`
     - Error Response: `reconnect_result` with `error` (invalid session, room not found, etc.)
 - `game_action`
@@ -85,7 +89,7 @@ Server sends these events to clients:
 - `room_closed`
     - Data: `{ roomId: string }` (broadcast when room is closed)
 - `room_list_update`
-    - Data: `Array<{ roomId: string, playerCount: number, started: boolean }>` (pushed on changes and on `get_room_list` success)
+    - Data: `Array<{ roomId: string, playerCount: number, started: boolean }>` (pushed on changes, at most once per second, and on `get_room_list` success)
 - `add_bot_result`
     - Data (success): `null`
     - Data (error): `error` string
@@ -231,6 +235,7 @@ All games share one process, so a room must not be able to affect another one:
 - **One event at a time.** `Room.Run` executes every join, message, reconnect and timer of a room one after the other. Game code can change its state without locks. A slow or stuck event only holds up its own room.
 - **Contained panics.** If an event panics, it is logged, sent to Sentry and dropped. The room and all other rooms keep running.
 - **Rules for game code.** Use `room.After` instead of `time.AfterFunc`, never touch the state from another goroutine without `room.Run`, and never call `room.Run` from inside a handler.
+- **Limits.** Room names have up to 64 characters and 500 rooms can be open at once. A client that lets more than 256 messages or 512 KB wait is disconnected and can reconnect. A client can send 100 messages at once and 20 per second after that. Further messages are handled later.
 - **No shared start-up dependencies.** A game that can not start is logged and left out, and the other games run. Connect to a database when it is needed, not at start, because it may be asleep.
 
 A panic can be recovered, but concurrent map access, a stack overflow or running out of memory still end the process.

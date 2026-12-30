@@ -7,6 +7,7 @@ import (
 	"gameserver/internal/interfaces"
 	"gameserver/internal/protocol"
 	"math/rand"
+	"slices"
 	"time"
 
 	// 	"math/rand"
@@ -14,15 +15,13 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-const BustedAnimationDelay = 4 * time.Second // (~3-4 seconds)
-
 type BustedResponse struct {
 	ClientID string `json:"clientId"`
 	Name     string `json:"name"`
 }
 
 func NewDiceGame() *DiceGame {
-	return &DiceGame{}
+	return &DiceGame{BustDelay: 4 * time.Second}
 }
 
 func RegisterDiceGame(r interfaces.GameRegistry) {
@@ -87,7 +86,8 @@ func (g *DiceGame) OnBotAdd(client interfaces.Client, room interfaces.Room, reg 
 
 func (g *DiceGame) OnClientLeave(client interfaces.Client, room interfaces.Room) {
 	state := room.State().(*GameState)
-	if state.CurrentTurn == client.ID() {
+	// after a bust the turn already ends on its own
+	if state.CurrentTurn == client.ID() && !state.Busted {
 		log.Info().Str("clientId", client.ID()).Msg("client left. Ending players turn")
 		g.EndTurn(room, state)
 	}
@@ -133,30 +133,39 @@ func (g *DiceGame) HandleMessage(client interfaces.Client, room interfaces.Room,
 		client.Send(protocol.NewErrorResponse("error", ErrNotYourTurn.Error()))
 		return ErrNotYourTurn
 	}
+	if state.Busted {
+		return ErrBusted
+	}
 
 	log.Debug().Str("type", msgType).Bytes("payload", payload).Msg("handling message")
 
+	// dice are 0 until they are rolled, and again once some of them were set aside
+	rolled := slices.ContainsFunc(state.Dice, func(die int) bool { return die != 0 })
 	switch msgType {
 	case "roll":
+		if rolled {
+			return ErrNothingSetAside
+		}
 		if busted := g.handleRoll(room); busted {
 			log.Info().Msgf("%s busted on roll", state.Players[state.CurrentTurn].Name)
 
+			bustedPlayer := state.Players[state.CurrentTurn]
 			// bot filters if it was its bust or not
-			bustedMsg := protocol.NewSuccessResponse("busted", &BustedResponse{
-				ClientID: client.ID(),
-				Name:     state.Players[state.CurrentTurn].Name,
-			})
+			bustedMsg := func() *protocol.Response {
+				return protocol.NewSuccessResponse("busted", &BustedResponse{
+					ClientID: bustedPlayer.ID,
+					Name:     bustedPlayer.Name,
+				})
+			}
 
 			// if the bot busted, tell them immediately
 			if client.IsBot() {
-				room.BroadcastTo(bustedMsg, client)
+				room.BroadcastTo(bustedMsg(), client)
 			}
 
-			bustedPlayer := state.Players[state.CurrentTurn]
-
 			// Schedule the turn end after a delay to allow for animations
-			room.After(BustedAnimationDelay, func() {
-				room.Broadcast(bustedMsg)
+			room.After(g.BustDelay, func() {
+				room.Broadcast(bustedMsg()) // the player may have a new ID after a reconnect
 				bustedPlayer.TurnScore = 0
 				bustedPlayer.RoundScore = 0
 				g.handleEndTurn(room)
@@ -164,6 +173,9 @@ func (g *DiceGame) HandleMessage(client interfaces.Client, room interfaces.Room,
 			})
 		}
 	case "select":
+		if !rolled {
+			return ErrNotRolled
+		}
 		var action SelectActionPayload
 		if len(payload) > 0 {
 			if err := json.Unmarshal(payload, &action); err != nil {
@@ -179,6 +191,9 @@ func (g *DiceGame) HandleMessage(client interfaces.Client, room interfaces.Room,
 			return ErrSelectInvalid
 		}
 	case "set_aside":
+		if !rolled {
+			return ErrNotRolled
+		}
 		var action SetAsideActionPayload
 		if len(payload) > 0 {
 			if err := json.Unmarshal(payload, &action); err != nil {
@@ -237,6 +252,8 @@ func getBotName() string {
 var (
 	ErrNotYourTurn            = errors.New("not your turn")
 	ErrBusted                 = errors.New("busted")
+	ErrNotRolled              = errors.New("roll the dice first")
+	ErrNothingSetAside        = errors.New("set dice aside before rolling again")
 	ErrSelectPayloadInvalid   = errors.New("select payload invalid")
 	ErrSelectInvalid          = errors.New("select invalid")
 	ErrSetAsidePayloadInvalid = errors.New("set aside payload invalid ")

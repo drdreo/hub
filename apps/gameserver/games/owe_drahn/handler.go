@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -31,13 +32,18 @@ func RegisterGame(ctx context.Context, r interfaces.GameRegistry, config GameCon
 
 	dbFactory := database.NewDatabaseFactory(config.Stage, config.CredentialsDir)
 	dbService, err := dbFactory.CreateDatabaseService(dbInitCtx)
+	if config.Stage == interfaces.Development && errors.Is(err, os.ErrNotExist) {
+		// A fresh checkout has no service account. The game is still playable without Firestore.
+		log.Warn().Err(err).Msg("no Firestore credentials, keeping games and stats in memory")
+		r.RegisterGame(NewGame(database.NewMemory()))
+		return nil
+	}
 	if err != nil {
 		log.Error().Err(err).Msg("failed to initialize database service")
 		return err
 	}
 
-	g := NewGame(dbService)
-	r.RegisterGame(g)
+	r.RegisterGame(NewGame(dbService))
 	return nil
 }
 
@@ -217,17 +223,24 @@ func (g *Game) HandleMessage(client interfaces.Client, room interfaces.Room, msg
 		return nil
 
 	case "sidebet_cancel":
-		err := g.handleCancelSideBet(state, payload)
+		betId, err := g.handleCancelSideBet(client, state, payload)
 		if err != nil {
 			log.Error().Err(err).Msg("bet cancel failed")
 			return err
 		}
 		bets := state.SideBets
-		g.broadcastGameEvent(room, "sidebet_cancel_result", bets)
+		g.broadcastGameEvent(room, "sidebet_cancel_result", interfaces.M{
+			"bets":  bets,
+			"betId": betId,
+		})
 		return nil
 	}
 
 	// Handle in-game actions
+	// The last turn stays set until the next game, but the result is final
+	if state.Over {
+		return ErrGameOver
+	}
 	// Validate it's the player's turn
 	if state.CurrentTurn != client.ID() {
 		log.Warn().Str("clientId", client.ID()).Str("currentTurn", state.CurrentTurn).Msg(ErrNotYourTurn.Error())
@@ -243,7 +256,10 @@ func (g *Game) HandleMessage(client interfaces.Client, room interfaces.Room, msg
 			return ErrRollFailed
 		}
 	case "loseLife":
-		g.handleLoseLife(client, state)
+		if err = g.handleLoseLife(client, state); err != nil {
+			log.Error().Err(err).Msg("loseLife failed")
+			return err
+		}
 	case "chooseNextPlayer":
 		if err = g.handleChooseNextPlayer(state, payload); err != nil {
 			log.Error().Err(err).Msg("chooseNextPlayer failed")
@@ -277,6 +293,7 @@ func (g *Game) broadcastPlayerUpdate(room interfaces.Room, players map[string]*P
 }
 
 var (
+	ErrGameOver          = errors.New("game is over")
 	ErrNotYourTurn       = errors.New("not your turn")
 	ErrRollFailed        = errors.New("roll failed")
 	ErrNextPlayerInvalid = errors.New("next player is invalid")

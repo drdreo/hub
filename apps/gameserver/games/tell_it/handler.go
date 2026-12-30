@@ -188,6 +188,12 @@ func (g *Game) handleSubmitText(client interfaces.Client, state *GameState, room
 }
 
 func (g *Game) handleVoteFinish(client interfaces.Client, state *GameState, room interfaces.Room) {
+	if state.GameStatus != GameStatusStarted {
+		log.Warn().Str("room", room.ID()).Str("status", state.GameStatus.String()).Msg("No running game to finish")
+		client.Send(protocol.NewErrorResponse("vote_finish", "no game is running"))
+		return
+	}
+
 	g.VoteFinish(client.ID(), state, room)
 }
 

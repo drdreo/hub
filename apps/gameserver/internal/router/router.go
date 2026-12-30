@@ -6,10 +6,17 @@ import (
 	"errors"
 	"gameserver/internal/interfaces"
 	"gameserver/internal/protocol"
+	"gameserver/internal/safe"
 	"gameserver/internal/session"
+	"sync"
+	"time"
+
 	"github.com/getsentry/sentry-go"
 	"github.com/rs/zerolog/log"
 )
+
+// roomListInterval is the shortest time between two room list updates of a game type
+const roomListInterval = time.Second
 
 // Router handles WebSocket message routing
 type Router struct {
@@ -17,6 +24,16 @@ type Router struct {
 	clientManager interfaces.ClientManager
 	roomManager   interfaces.RoomManager
 	gameRegistry  interfaces.GameRegistry
+
+	roomListMu      sync.Mutex
+	roomListUpdates map[string]*roomListUpdate // by game type
+}
+
+// roomListUpdate tracks when a game type gets its room list
+type roomListUpdate struct {
+	lastSent time.Time
+	active   bool // scheduled or being sent. There is only one at a time, so an older list never arrives last.
+	changed  bool // the rooms changed since the active update read them
 }
 
 // ReconnectPayload the reconnect message
@@ -47,10 +64,11 @@ func NewRouter(ctx context.Context, clientManager interfaces.ClientManager, room
 	log.Debug().Msg("creating new router")
 
 	return &Router{
-		ctx:           ctx,
-		clientManager: clientManager,
-		roomManager:   roomManager,
-		gameRegistry:  gameRegistry,
+		ctx:             ctx,
+		clientManager:   clientManager,
+		roomManager:     roomManager,
+		gameRegistry:    gameRegistry,
+		roomListUpdates: make(map[string]*roomListUpdate),
 	}
 }
 
@@ -251,13 +269,12 @@ func (r *Router) handleReconnect(client interfaces.Client, data json.RawMessage)
 		return
 	}
 
-	// Find room (either from session or from request)
+	// The session decides about the room, naming it in the request is optional
 	roomID := sessionData.RoomID
-	if recon.RoomID != "" {
-		if recon.RoomID != sessionData.RoomID {
-			log.Warn().Str("recon_room", recon.RoomID).Str("session_room", sessionData.RoomID).Msg("room mismatch, using request room")
-		}
-		roomID = recon.RoomID
+	if recon.RoomID != "" && recon.RoomID != roomID {
+		log.Warn().Str("recon_room", recon.RoomID).Str("session_room", roomID).Msg("room mismatch")
+		client.Send(protocol.NewErrorResponse("reconnect_result", ErrSessionRoomMismatch.Error()))
+		return
 	}
 
 	targetRoom, err := r.roomManager.GetRoom(roomID)
@@ -268,13 +285,6 @@ func (r *Router) handleReconnect(client interfaces.Client, data json.RawMessage)
 	}
 
 	// Join room and reconnect
-	if err = targetRoom.Join(client); err != nil {
-		log.Error().Str("room", roomID).Err(err).Msg("client failed to join during reconnect")
-		client.Send(protocol.NewErrorResponse("reconnect_result", err.Error()))
-		return
-	}
-
-	// Handle reconnection at game level
 	if err = r.gameRegistry.HandleClientReconnect(client, targetRoom, recon.ClientID); err != nil {
 		log.Error().Str("room", roomID).Err(err).Msg("game failed to reconnect client")
 		client.Send(protocol.NewErrorResponse("reconnect_result", err.Error()))
@@ -380,7 +390,48 @@ func (r *Router) getRoomList(gameType string) []RoomListInfo {
 	return roomList
 }
 
+// BroadcastRoomListChange informs all clients of a game type about its rooms, at most once per roomListInterval.
+// Changes in between are collected into one update at the end of the interval.
 func (r *Router) BroadcastRoomListChange(gameType string) {
+	r.roomListMu.Lock()
+	defer r.roomListMu.Unlock()
+
+	update, exists := r.roomListUpdates[gameType]
+	if !exists {
+		update = &roomListUpdate{}
+		r.roomListUpdates[gameType] = update
+	}
+	update.changed = true
+	if update.active {
+		return // it includes this change, or schedules the next update if it already read the rooms
+	}
+	update.active = true
+	time.AfterFunc(roomListInterval-time.Since(update.lastSent), func() {
+		safe.Do("room list update", func() error {
+			r.sendRoomList(gameType)
+			return nil
+		})
+	})
+}
+
+// sendRoomList sends the current room list to all clients of a game type
+func (r *Router) sendRoomList(gameType string) {
+	r.roomListMu.Lock()
+	update := r.roomListUpdates[gameType]
+	update.changed = false // before reading the rooms, so that a change from here on leads to another update
+	r.roomListMu.Unlock()
+
+	defer func() { // also runs if sending panics
+		r.roomListMu.Lock()
+		update.lastSent = time.Now()
+		update.active = false
+		changed := update.changed
+		r.roomListMu.Unlock()
+		if changed {
+			r.BroadcastRoomListChange(gameType)
+		}
+	}()
+
 	// find all clients that are connected to a certain game type and inform them of the room list change
 	roomList := r.getRoomList(gameType)
 	response := protocol.NewSuccessResponse("room_list_update", roomList)
@@ -422,6 +473,7 @@ var (
 	ErrClientAlreadyInRoom = errors.New("client is already in a room")
 	ErrClientWithoutRoom   = errors.New("client is not in a room")
 	ErrSessionInvalid      = errors.New("session expired or not found")
+	ErrSessionRoomMismatch = errors.New("session belongs to another room")
 	ErrMessageInvalid      = errors.New("invalid message format")
 
 	ErrGameTypeRequired   = errors.New("game type is required")
