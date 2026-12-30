@@ -370,7 +370,8 @@ func TestBalancesWithReconnectsAndLeavers(t *testing.T) {
 	tb.assertBalances(0, 4, -6.5)
 	reconnect(0)
 	tb.must(0, "roll", nil)
-	tb.must(1, "roll", nil)
+	tb.room.scheduled[0]() // the game rolls for the one who left
+	tb.room.scheduled = nil
 	tb.must(0, "roll", nil) // 18
 	tb.assertBalances(-5.5, 12, -6.5)
 	tb.assertFinished(1)

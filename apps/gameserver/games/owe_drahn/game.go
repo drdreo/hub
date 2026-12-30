@@ -39,6 +39,8 @@ var errBetTooHigh = fmt.Errorf("the highest bet is %d", maxBet)
 
 type Game struct {
 	dbService database.Database
+	AwayTime  time.Duration // see awayTime
+	PlayDelay time.Duration // see playDelay
 }
 
 type GameState struct {
@@ -55,6 +57,7 @@ type GameState struct {
 	SideBets     []*models.SideBet
 	StartedAt    time.Time
 	FinishedAt   time.Time
+	turnTimer    int // number of the only valid timer that plays for an absent player
 }
 
 type GameStateDTO struct {
@@ -389,6 +392,11 @@ func (g *Game) gameOver(room interfaces.Room, winner string, state *GameState) {
 	room.After(5*time.Second, func() {
 		g.reset(state)
 		g.broadcastGameEvent(room, "gameInit", state.ToDTO())
+		for _, player := range state.Players {
+			if !player.awaySince.IsZero() {
+				g.expectReturn(room, state, player)
+			}
+		}
 	})
 }
 
@@ -452,21 +460,27 @@ func (g *Game) handleReady(client interfaces.Client, state *GameState, payload [
 		return errors.New("game already started")
 	}
 	player.IsReady = ready
-
-	if len(state.Players) >= minPlayers && g.IsEveryoneReady(state) {
-		g.start(state)
-		g.broadcastGameEvent(client.Room(), "gameStarted", nil)
-		// reset everyones ready state for UI purposes
-		for _, p := range state.Players {
-			p.IsReady = false
-		}
-	}
+	g.startIfReady(client.Room(), state)
 
 	return nil
 }
 
-func (g *Game) handleLoseLife(client interfaces.Client, state *GameState) error {
-	log.Debug().Str("clientID", client.ID()).Msg("player loses life")
+// startIfReady starts the game with the last missing "ready", or when the only one not ready is gone
+func (g *Game) startIfReady(room interfaces.Room, state *GameState) {
+	if len(state.Players) < minPlayers || !g.IsEveryoneReady(state) {
+		return
+	}
+	g.start(state)
+	g.broadcastGameEvent(room, "gameStarted", nil)
+	// reset everyones ready state for UI purposes
+	for _, p := range state.Players {
+		p.IsReady = false
+	}
+	g.expectMove(room, state)
+}
+
+func (g *Game) handleLoseLife(room interfaces.Room, state *GameState) error {
+	log.Debug().Str("clientID", state.CurrentTurn).Msg("player loses life")
 
 	player := g.GetCurrentPlayer(state)
 	// The last life can only be lost by rolling, which also settles the bets
@@ -481,7 +495,7 @@ func (g *Game) handleLoseLife(client interfaces.Client, state *GameState) error 
 	player.IsChoosing = true
 	state.CurrentValue = 0
 
-	g.broadcastGameEvent(client.Room(), "lostLife", interfaces.M{
+	g.broadcastGameEvent(room, "lostLife", interfaces.M{
 		"player": player.ToFormattedPlayer(),
 	})
 	return nil

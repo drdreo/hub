@@ -23,6 +23,8 @@ type GameConfig struct {
 func NewGame(dbService database.Database) *Game {
 	return &Game{
 		dbService: dbService,
+		AwayTime:  awayTime,
+		PlayDelay: playDelay,
 	}
 }
 
@@ -98,8 +100,10 @@ func (g *Game) OnClientLeave(client interfaces.Client, room interfaces.Room) {
 	if !state.Started {
 		log.Info().Str("clientID", client.ID()).Msg("game has not started yet. removing player")
 		g.RemovePlayer(client.ID(), room)
+		g.startIfReady(room, state)
 	} else {
-		player.IsConnected = false
+		player.left = true
+		g.setAbsent(room, state, player)
 
 		log.Info().Str("clientID", client.ID()).Msg("Someone left")
 		g.broadcastGameEvent(room, "playerLeft", interfaces.M{
@@ -120,6 +124,9 @@ func (g *Game) OnClientReconnect(client interfaces.Client, room interfaces.Room,
 		return errors.New("no player found with provided ID")
 	}
 
+	oldPlayer.IsConnected = true
+	oldPlayer.awaySince = time.Time{}
+
 	// Update player ID and state map references
 	oldPlayer.ID = client.ID()
 	state.Players[client.ID()] = oldPlayer
@@ -136,6 +143,7 @@ func (g *Game) OnClientReconnect(client interfaces.Client, room interfaces.Room,
 	// If it was this player's turn, update the current turn
 	if state.CurrentTurn == oldClientID {
 		state.CurrentTurn = client.ID()
+		g.expectMove(room, state)
 	}
 
 	// patch all sideBet ids too
@@ -256,7 +264,7 @@ func (g *Game) HandleMessage(client interfaces.Client, room interfaces.Room, msg
 			return ErrRollFailed
 		}
 	case "loseLife":
-		if err = g.handleLoseLife(client, state); err != nil {
+		if err = g.handleLoseLife(client.Room(), state); err != nil {
 			log.Error().Err(err).Msg("loseLife failed")
 			return err
 		}
@@ -269,6 +277,7 @@ func (g *Game) HandleMessage(client interfaces.Client, room interfaces.Room, msg
 		return errors.New("unknown message type: " + msgType)
 	}
 
+	g.expectMove(room, state)
 	g.broadcastGameState(room)
 	return nil
 }

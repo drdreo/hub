@@ -9,6 +9,9 @@
  * - Message queuing during offline periods
  */
 
+// The server closes a connection with this code when its player continues on another one
+const CLOSE_REPLACED = 4001;
+
 class ConnectionManager {
     constructor(config = {}) {
         this.config = {
@@ -150,7 +153,8 @@ class ConnectionManager {
         const wsUrl = this.config.url.replace("http", "ws") + "/ws?game=owedrahn";
         console.log("Connecting to WebSocket server at:", wsUrl);
 
-        this.socket = new WebSocket(wsUrl);
+        const socket = new WebSocket(wsUrl);
+        this.socket = socket;
         this._emit("statusChange", WebSocket.CONNECTING);
 
         this.socket.onopen = () => {
@@ -176,6 +180,12 @@ class ConnectionManager {
             // Don't reconnect if intentionally closed
             if (this.isIntentionallyClosed) {
                 console.log("Connection closed intentionally, not reconnecting");
+                return;
+            }
+
+            // Two open tabs would take the seat from each other forever. Looking at this tab again reconnects it.
+            if (event.code === CLOSE_REPLACED && this.socket === socket) {
+                console.log("The game continues in another tab, not reconnecting");
                 return;
             }
 

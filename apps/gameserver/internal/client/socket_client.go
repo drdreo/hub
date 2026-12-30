@@ -34,6 +34,9 @@ const (
 	maxQueuedMessages = 256
 	maxQueuedBytes    = 512 << 10
 
+	// Tells a client that its player continues on another connection, so it must not reconnect by itself
+	closeReplaced = 4001
+
 	// Messages a client can send per second, and how many at once. Everything beyond is handled later, not refused.
 	messagesPerSecond = 20
 	messageBurst      = 100
@@ -51,6 +54,8 @@ type WebSocketClient struct {
 	mu        sync.Mutex
 	closed    bool
 	OnMessage func(message []byte)
+	// OnDisconnect runs once after the connection ended. The client is out of its room by then.
+	OnDisconnect func()
 }
 
 // NewWebsocketClient creates a new WebSocketClient
@@ -62,6 +67,8 @@ func NewWebsocketClient(conn *websocket.Conn, manager *Manager, gameType string)
 		closed:    false,
 		manager:   manager,
 		OnMessage: func(message []byte) {},
+
+		OnDisconnect: func() {},
 	}
 
 	manager.RegisterClient(client, gameType)
@@ -154,6 +161,13 @@ func (c *WebSocketClient) Close() {
 	c.conn.Close()
 }
 
+// CloseReplaced ends the connection because its player continues on another one
+func (c *WebSocketClient) CloseReplaced() {
+	reason := websocket.FormatCloseMessage(closeReplaced, "continued on another connection")
+	c.conn.WriteControl(websocket.CloseMessage, reason, time.Now().Add(time.Second))
+	c.Close()
+}
+
 // StartPumps begins reading from and writing to the websocket
 func (c *WebSocketClient) StartPumps() {
 	go c.writePump()
@@ -169,6 +183,7 @@ func (c *WebSocketClient) readPump() {
 		if room := c.Room(); room != nil {
 			room.Leave(c)
 		}
+		c.OnDisconnect()
 	}()
 
 	c.conn.SetReadLimit(maxMessageSize)

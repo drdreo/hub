@@ -1,6 +1,8 @@
 package owe_drahn
 
 import (
+	"time"
+
 	"gameserver/games/owe_drahn/models"
 )
 
@@ -15,6 +17,9 @@ type Player struct {
 	IsChoosing  bool                `json:"choosing"`
 	IsConnected bool                `json:"connected"`
 	Balance     float64             `json:"balance"` // total wins/losses
+
+	awaySince time.Time // zero while the player is here
+	left      bool      // on purpose, so nobody waits for them
 }
 
 func NewPlayer(id string, name string) *Player {
