@@ -139,31 +139,33 @@ func (g *DiceGame) HandleMessage(client interfaces.Client, room interfaces.Room,
 
 	log.Debug().Str("type", msgType).Bytes("payload", payload).Msg("handling message")
 
+	// dice are 0 until they are rolled, and again once some of them were set aside
+	rolled := slices.ContainsFunc(state.Dice, func(die int) bool { return die != 0 })
 	switch msgType {
 	case "roll":
-		// dice are 0 until they are rolled, and again once some of them were set aside
-		if slices.ContainsFunc(state.Dice, func(die int) bool { return die != 0 }) {
+		if rolled {
 			return ErrNothingSetAside
 		}
 		if busted := g.handleRoll(room); busted {
 			log.Info().Msgf("%s busted on roll", state.Players[state.CurrentTurn].Name)
 
+			bustedPlayer := state.Players[state.CurrentTurn]
 			// bot filters if it was its bust or not
-			bustedMsg := protocol.NewSuccessResponse("busted", &BustedResponse{
-				ClientID: client.ID(),
-				Name:     state.Players[state.CurrentTurn].Name,
-			})
+			bustedMsg := func() *protocol.Response {
+				return protocol.NewSuccessResponse("busted", &BustedResponse{
+					ClientID: bustedPlayer.ID,
+					Name:     bustedPlayer.Name,
+				})
+			}
 
 			// if the bot busted, tell them immediately
 			if client.IsBot() {
-				room.BroadcastTo(bustedMsg, client)
+				room.BroadcastTo(bustedMsg(), client)
 			}
-
-			bustedPlayer := state.Players[state.CurrentTurn]
 
 			// Schedule the turn end after a delay to allow for animations
 			room.After(g.BustDelay, func() {
-				room.Broadcast(bustedMsg)
+				room.Broadcast(bustedMsg()) // the player may have a new ID after a reconnect
 				bustedPlayer.TurnScore = 0
 				bustedPlayer.RoundScore = 0
 				g.handleEndTurn(room)
@@ -171,6 +173,9 @@ func (g *DiceGame) HandleMessage(client interfaces.Client, room interfaces.Room,
 			})
 		}
 	case "select":
+		if !rolled {
+			return ErrNotRolled
+		}
 		var action SelectActionPayload
 		if len(payload) > 0 {
 			if err := json.Unmarshal(payload, &action); err != nil {
@@ -186,6 +191,9 @@ func (g *DiceGame) HandleMessage(client interfaces.Client, room interfaces.Room,
 			return ErrSelectInvalid
 		}
 	case "set_aside":
+		if !rolled {
+			return ErrNotRolled
+		}
 		var action SetAsideActionPayload
 		if len(payload) > 0 {
 			if err := json.Unmarshal(payload, &action); err != nil {
@@ -244,6 +252,7 @@ func getBotName() string {
 var (
 	ErrNotYourTurn            = errors.New("not your turn")
 	ErrBusted                 = errors.New("busted")
+	ErrNotRolled              = errors.New("roll the dice first")
 	ErrNothingSetAside        = errors.New("set dice aside before rolling again")
 	ErrSelectPayloadInvalid   = errors.New("select payload invalid")
 	ErrSelectInvalid          = errors.New("select invalid")

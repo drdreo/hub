@@ -208,6 +208,74 @@ func TestRollNeedsDiceSetAside(t *testing.T) {
 	})
 }
 
+func TestUnrolledDiceCanNotBeSetAside(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tb := newTable(t, "1,2,2,3,4,6, 1,2,2,3,4")
+		tb.mustSend(tb.p1, "roll", nil)
+		tb.setAside(tb.p1, false, 0)
+
+		before := tb.snapshot()
+		for index := range before.Dice {
+			if err := tb.send(tb.p1, "select", interfaces.M{"diceIndex": index}); !errors.Is(err, ErrNotRolled) {
+				t.Errorf("select %d: got error %v, want %v", index, err, ErrNotRolled)
+			}
+		}
+		for _, endTurn := range []bool{false, true} {
+			if err := tb.send(tb.p1, "set_aside", interfaces.M{"endTurn": endTurn}); !errors.Is(err, ErrNotRolled) {
+				t.Errorf("set_aside %t: got error %v, want %v", endTurn, err, ErrNotRolled)
+			}
+		}
+		if after := tb.snapshot(); !reflect.DeepEqual(after, before) {
+			t.Errorf("refused moves changed the game\nfrom %+v\nto   %+v", before, after)
+		}
+
+		tb.mustSend(tb.p1, "roll", nil)
+		if count := len(tb.snapshot().Dice); count != 5 {
+			t.Errorf("rolled %d dice, want the 5 that are left", count)
+		}
+	})
+}
+
+func TestReconnectingAfterABust(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tb := newTable(t, "1,2,2,3,4,6, 2,2,3,3,4, 1,2,2,3,4,6")
+		tb.mustSend(tb.p1, "roll", nil)
+		tb.setAside(tb.p1, false, 0)
+		tb.mustSend(tb.p1, "roll", nil) // bust
+
+		back := client.NewClientMock("p1-back")
+		tb.room.Run(func() error {
+			tb.room.Leave(tb.p1)
+			if err := tb.room.Join(back); err != nil {
+				return err
+			}
+			return tb.game.OnClientReconnect(back, tb.room, tb.p1.ID())
+		})
+		tb.assertRefused(back, ErrBusted)
+
+		time.Sleep(tb.game.BustDelay)
+		synctest.Wait()
+		state := tb.snapshot()
+		if state.CurrentTurn != "p2" || state.Busted {
+			t.Errorf("after the bust: turn %q, busted %t, want p2 to start", state.CurrentTurn, state.Busted)
+		}
+		if player := state.Players[back.ID()]; player == nil || player.Score != 0 || player.RoundScore != 0 {
+			t.Errorf("the bust kept points: %+v", player)
+		}
+		for _, message := range tb.p2.GetSentMessages() {
+			if message.Type != "busted" {
+				continue
+			}
+			if id := message.Data.(*BustedResponse).ClientID; id != back.ID() {
+				t.Errorf("the bust names client %q, but the player is %q now", id, back.ID())
+			}
+		}
+		if got := tb.countMessages(tb.p2, "busted"); got != 1 {
+			t.Errorf("got %d busted messages, want 1", got)
+		}
+	})
+}
+
 func TestNoMovesAfterTheGame(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tb := newTable(t, "1,2,2,3,4,6")
