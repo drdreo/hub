@@ -247,6 +247,33 @@ async function goodbye() {
     ok((await b.evaluate(() => location.search)) === "", "with a clean address");
     await b.reload();
     ok(await button(b, "Make a table").isVisible(), "also after a reload");
+
+    // Walking out in the middle of a round, with a bet running.
+    await b.goto(`${base}/${link}`);
+    await button(b, "Sit down").click();
+    await until(a, "the friend is back", () => game.view.value.players.length === 2);
+    await a.evaluate(() => extras.propose(game.view.value.players[1].id, 10));
+    await b.getByRole("alertdialog").getByRole("button", { name: "Passt" }).click();
+    await until(a, "with a bet", () => extras.bets.value[0]?.status === "on");
+    await act(a, "ready").click();
+    await act(b, "ready").click();
+    await until(
+        b,
+        "the round starts",
+        () => game.view.value.phase === "playing" && !game.view.value.busy
+    );
+    await button(b, "Leave the table").click();
+    ok(await b.getByText("your 15 chips are gone").isVisible(), "leaving says what it costs");
+    await shot(b, "leaving");
+    await button(b, "Stay").click();
+    ok((await see(b)).phase === "playing", "and can be called off");
+    await button(b, "Leave the table").click();
+    await b.locator(".st-sure .go").click();
+    await until(a, "bet and stake go to the one who stayed", () => {
+        const { winner } = game.view.value;
+        return winner && winner === game.me.value && extras.chips.value[winner] === 15;
+    });
+    ok(await button(b, "Make a table").isVisible(), "leaving a round leads back to the front door");
 }
 
 const t0 = Date.now();

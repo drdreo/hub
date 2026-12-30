@@ -17,7 +17,8 @@ export default defineConfig(({ mode }) => ({
     base: mode === "labs" ? "./" : "/",
     cacheDir: "../../node_modules/.vite/apps/owe-drahn-2",
     plugins: [react()],
-    server: { port: 4300, host: true, allowedHosts: true, hmr: !process.env.NO_HMR },
+    // Phones in the same wifi come by IP address or by the name of this machine. Nobody else gets in.
+    server: { port: 4300, host: true, allowedHosts: [".local"], hmr: !process.env.NO_HMR },
     build: {
         outDir: mode === "labs" ? "./dist-gallery" : "./dist",
         emptyOutDir: true,

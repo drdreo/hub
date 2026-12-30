@@ -27,7 +27,7 @@ export function mount(o: LabOpts): Director {
         ...(o.extra ?? [])
     ];
     const d = new Director(el, acts, {
-        quality: q.has("low") ? "low" : "high",
+        quality: q.has("low") ? "low" : q.has("high") ? "high" : undefined,
         manual: q.has("manual")
     });
     if (o.hud !== null) {
@@ -44,7 +44,7 @@ export function mount(o: LabOpts): Director {
  *   ?manual  the clock only moves when something calls lab.step(ms): used for frame-exact screenshots
  *   ?fast=4  fast-forward, so a robot can finish a whole round quickly
  *   ?v=b     which take to show, see takeId()
- *   ?low     phone quality tier
+ *   ?low     phone quality tier. Without it the device decides, ?high turns everything on
  */
 export function runLab(o: LabOpts) {
     const q = new URLSearchParams(window.location.search),

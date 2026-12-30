@@ -106,6 +106,21 @@ func TestBetRules(t *testing.T) {
 	refuse(a, "taking back a running bet", M{"t": "cancel", "bet": id})
 }
 
+func TestTwoWaysOutOfAnOffer(t *testing.T) {
+	s, a, _, _ := playing(t, func(s *seated, a, b, _ interfaces.Client) {
+		s.must(a, M{"t": "bet", "target": "s2", "amount": 10})
+		s.must(b, M{"t": "answer", "bet": s.t.extras.Bets[0].ID, "yes": false})
+		s.status("declined")
+		s.must(a, M{"t": "bet", "target": "s2", "amount": 10})
+		s.must(a, M{"t": "cancel", "bet": s.t.extras.Bets[1].ID})
+		if len(s.t.extras.Bets) != 1 {
+			t.Fatalf("the offer is still there: %+v", s.t.extras.Bets)
+		}
+	})
+	s.die(a)
+	s.chips(map[string]int{})
+}
+
 func TestBetsCloseWhenTheRoundStarts(t *testing.T) {
 	s, a, b, c := playing(t, func(s *seated, a, b, c interfaces.Client) {
 		s.bet(a, b, 5)

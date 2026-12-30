@@ -18,6 +18,7 @@ import { Front, nameTags, newDesk, reporter, Table } from "../drumherum/zuaschau
 import { App, FakeFriends, tablecloth } from "../drumherum/zuwabitten.tsx";
 import { spindel } from "../stube/spindel.ts";
 import { ARC, framing } from "./framing.ts";
+import { Leave } from "./leave.tsx";
 import { mats } from "./mats.ts";
 import "./stammtisch.css";
 
@@ -66,6 +67,7 @@ function withBots() {
 function show(x: TableExtras, more: { extra?: Act[]; friends?: () => FakeFriends } = {}): LabOpts {
     const desk = newDesk(),
         cloth = tablecloth(),
+        door = { leave() {} },
         air = document.createElement("div");
     air.className = "zs-air";
     const flying = flings(air, () => desk.floor - 24),
@@ -100,10 +102,13 @@ function show(x: TableExtras, more: { extra?: Act[]; friends?: () => FakeFriends
                     x={x}
                     quick={quick}
                     friends={more.friends}
+                    door={door}
                     clothRef={e => (cloth.el = e)}
                     onOpen={() => (cloth.opened = Date.now())}
                 />
             );
+            // Made-up friends do not mind if you close the page.
+            if (!more.friends) createRoot(layer()).render(<Leave {...{ d, x, door }} />);
             const top = layer();
             top.className = "st-top";
             createRoot(top).render(<Front {...{ d, x, desk }} />);

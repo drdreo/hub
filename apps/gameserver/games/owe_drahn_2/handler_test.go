@@ -23,6 +23,7 @@ type seated struct {
 func open(t *testing.T) *seated {
 	s := &seated{T: t, g: &Game{rng: func() float64 { return 0 }}, room: room.NewRoom(nil, "owedrahn2", nil), t: newTable()}
 	s.room.SetState(s.t)
+	s.t.ticking = true
 	return s
 }
 
@@ -251,6 +252,13 @@ func TestSignalsAreLimited(t *testing.T) {
 	if last(t, a, "signal")["kind"] != "wave" {
 		t.Fatal("one loud seat silenced another")
 	}
+	before := len(messages(b, "update"))
+	for range 500 {
+		_ = s.say(a, M{"t": "ready", "ready": false})
+	}
+	if n := len(messages(b, "update")) - before; n > 2*burst {
+		t.Fatalf("one seat sent the whole table %d updates", n)
+	}
 	now := time.Now()
 	k := &bucket{at: now}
 	if k.take(now) || !k.take(now.Add(time.Second)) {
@@ -271,21 +279,79 @@ func TestPanicInTheClockIsContained(t *testing.T) {
 	defer r.Close()
 	tb := r.State().(*table)
 	tb.mu.Lock()
+	g.startClock(r, tb)
 	first := "s1"
 	tb.state.Phase, tb.state.Turn = "playing", &first
 	tb.state.Players = []Player{{ID: "s1", Bot: true, Lives: 1}, {ID: "s2", Bot: true, Lives: 1}}
 	tb.turnAt = time.Now()
 	tb.mu.Unlock()
-	select {
-	case <-panics:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the clock never played")
+	played := func(why string) {
+		t.Helper()
+		select {
+		case <-panics:
+		case <-time.After(5 * time.Second):
+			t.Fatal(why)
+		}
 	}
-	// Still running, not locked, and not trying again at once.
+	played("the clock never played")
+	// Not trying again at once.
 	time.Sleep(3 * tickEvery)
 	tb.mu.Lock()
-	defer tb.mu.Unlock()
-	if len(panics) != 0 {
+	again := len(panics)
+	tb.turnAt = time.Now()
+	tb.mu.Unlock()
+	if again != 0 {
 		t.Fatal("the broken move is repeated on every tick")
+	}
+	played("the panic stopped the clock")
+}
+
+func TestClockStartsWithTheFirstClient(t *testing.T) {
+	g := &Game{rng: func() float64 { return 0 }}
+	r := room.NewRoom(nil, "owedrahn2", nil)
+	defer r.Close()
+	if err := g.InitializeRoom(t.Context(), r, nil); err != nil {
+		t.Fatal(err)
+	}
+	tb := r.State().(*table)
+	if tb.ticking {
+		t.Fatal("a room nobody is in already has a clock")
+	}
+	c := client.NewClientMock("a")
+	if err := r.Join(c); err != nil {
+		t.Fatal(err)
+	}
+	g.OnClientJoin(c, r, interfaces.CreateRoomOptions{PlayerName: "a"})
+	tb.mu.Lock()
+	defer tb.mu.Unlock()
+	if !tb.ticking {
+		t.Fatal("no clock after the first client")
+	}
+}
+
+func TestOnlyBotsCanBeSentHome(t *testing.T) {
+	s := open(t)
+	a, _, _ := s.join("a", "")
+	b, _, _ := s.join("b", "")
+	bots := make([]interfaces.Client, 2)
+	for i := range bots {
+		bots[i] = client.NewBotClient(fmt.Sprint("bot", i), nil)
+		if err := s.room.Join(bots[i]); err != nil {
+			t.Fatal(err)
+		}
+		s.g.OnClientJoin(bots[i], s.room, interfaces.CreateRoomOptions{PlayerName: "Bot"})
+	}
+	s.must(a, M{"t": "removeBot", "target": "s2"})
+	if len(s.t.state.Players) != 4 {
+		t.Fatal("a player could send another one home")
+	}
+	s.must(a, M{"t": "removeBot", "target": "s3"})
+	if s.t.state.player("s3") != nil || s.t.state.player("s4") == nil || s.room.Clients()["bot0"] != nil {
+		t.Fatalf("want only s3 gone, got %+v", s.t.state.Players)
+	}
+	s.must(a, M{"t": "ready", "ready": true})
+	s.must(b, M{"t": "ready", "ready": true})
+	if err := s.say(a, M{"t": "removeBot"}); err == nil || s.t.state.player("s4") == nil {
+		t.Fatal("a bot was sent home during the round")
 	}
 }

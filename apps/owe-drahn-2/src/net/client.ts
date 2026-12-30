@@ -99,6 +99,7 @@ export function onlineRoom(
     };
     let ws: WebSocket | undefined,
         closed = false,
+        retry: ReturnType<typeof setTimeout> | undefined,
         tries = 0;
     const raw = (type: string, data?: unknown) => {
         if (ws?.readyState === 1) ws.send(JSON.stringify({ type, data }));
@@ -114,6 +115,7 @@ export function onlineRoom(
         ws = new WebSocket(`${SERVER.replace(/^http/, "ws")}/ws?game=owedrahn2`);
         ws.onopen = join;
         ws.onmessage = e => {
+            if (closed) return;
             for (const m of JSON.parse(e.data) as {
                 type: string;
                 success: boolean;
@@ -140,7 +142,7 @@ export function onlineRoom(
         ws.onclose = () => {
             if (closed) return;
             onStatus("retrying");
-            setTimeout(open, Math.min(8000, 400 * 2 ** tries++) * (0.8 + Math.random() * 0.4));
+            retry = setTimeout(open, Math.min(8000, 400 * 2 ** tries++) * (0.8 + Math.random() * 0.4));
         };
     };
     open();
@@ -148,6 +150,7 @@ export function onlineRoom(
         send: m => (m.t === "addBot" ? raw("add_bot", {}) : raw(TYPE, m)),
         close: () => {
             closed = true;
+            clearTimeout(retry);
             seat.drop();
             raw("leave_room");
             ws?.close();

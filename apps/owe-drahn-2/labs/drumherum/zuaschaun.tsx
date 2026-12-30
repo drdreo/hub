@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Cell, useCell } from "../../src/cell.ts";
 import { canOwe, LIMIT, OWE_MIN, type GameEvent, type Player } from "../../src/game/engine.ts";
 import { runLab } from "../../src/labs/lab.ts";
-import type { Act, View } from "../../src/stage/act.ts";
+import type { Act, Ctx, View } from "../../src/stage/act.ts";
 import { ease } from "../../src/stage/clock.ts";
 import type { Director } from "../../src/stage/director.ts";
 import { barflies } from "./barflies.ts";
@@ -112,9 +112,20 @@ export function reporter(desk: Desk, x: TableExtras): Act {
         log.push(e);
         if (line) desk.news.value = line;
     };
+    const rematch = (ctx: Ctx) => {
+        if (!desk.rematch) return;
+        desk.rematch = false;
+        ctx.send({ t: "ready", ready: true });
+    };
     return {
         name: "reporter",
-        sync: v => meet(v),
+        // The show jumped: what was settled on the way is no news any more, but a wish still counts.
+        sync: (v, ctx) => {
+            meet(v);
+            paid.clear();
+            for (const b of x.bets.value) if (b.status === "won" || b.status === "lost") paid.add(b.id);
+            if (v.phase === "lobby") rematch(ctx);
+        },
         signal: from => {
             heckles[from] = (heckles[from] ?? 0) + 1;
         },
@@ -166,16 +177,15 @@ export function reporter(desk: Desk, x: TableExtras): Act {
             over: (e, ctx) => {
                 note(e, `${name(e.winner)} is the last one standing.`);
                 void ctx.clock.wait(1200).then(() => {
-                    if (ctx.view().phase === "playing") return;
+                    // The next round is on, or we left.
+                    if (ctx.view().phase === "playing" || !ctx.view().players.length) return;
                     // Whoever came later has not seen the start.
                     desk.paper.value = { ...recap(log, people, heckles), round: ctx.view().round };
                 });
             },
             reset: (_e, ctx) => {
                 desk.news.value = "New round. Who's in?";
-                if (!desk.rematch) return;
-                desk.rematch = false;
-                ctx.send({ t: "ready", ready: true });
+                rematch(ctx);
             }
         }
     };

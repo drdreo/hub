@@ -70,6 +70,7 @@ type table struct {
 	extras   Extras
 	ante     []string // seats that put their stake in when the round started
 	nextBet  int
+	ticking  bool
 }
 
 // waiter came while a round was running, or found the table full. They watch, and sit down as soon as they can.
@@ -110,8 +111,17 @@ func (b *bucket) take(now time.Time) bool {
 }
 
 func (g *Game) InitializeRoom(_ context.Context, room interfaces.Room, _ json.RawMessage) error {
-	t := newTable()
-	room.SetState(t)
+	// The clock starts with the first client: of two rooms made at the same moment the server drops one, unclosed.
+	room.SetState(newTable())
+	return nil
+}
+
+// startClock runs the table until its room is closed. The caller holds t.mu.
+func (g *Game) startClock(room interfaces.Room, t *table) {
+	if t.ticking {
+		return
+	}
+	t.ticking = true
 	go func() {
 		tick := time.NewTicker(tickEvery)
 		defer tick.Stop()
@@ -126,13 +136,13 @@ func (g *Game) InitializeRoom(_ context.Context, room interfaces.Room, _ json.Ra
 			})
 		}
 	}()
-	return nil
 }
 
 func (g *Game) OnClientJoin(c interfaces.Client, room interfaces.Room, o interfaces.CreateRoomOptions) {
 	t := room.State().(*table)
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	g.startClock(room, t)
 	var had struct {
 		Key  string `json:"key"`
 		Look *int   `json:"look"`
@@ -255,6 +265,11 @@ func (g *Game) HandleMessage(c interfaces.Client, room interfaces.Room, kind str
 	if seat == "" {
 		return errors.New("You are only watching.")
 	}
+	// Everything a seat can repeat at will goes out to the whole table. Moves are limited by whose turn it is.
+	limited := []string{"ready", "removeBot", "stake", "bet", "answer", "cancel"}
+	if slices.Contains(limited, m.T) && !t.allow(seat) {
+		return errors.New("Slow down.")
+	}
 	switch m.T {
 	case "ready", "roll", "owe", "choose":
 		return g.act(room, t, Action{Type: m.T, ID: seat, Ready: m.Ready, Throw: m.Throw, Target: m.Target})
@@ -270,9 +285,6 @@ func (g *Game) HandleMessage(c interfaces.Client, room interfaces.Room, kind str
 		}
 		return nil
 	case "stake", "bet", "answer", "cancel":
-		if !t.allow(seat) {
-			return errors.New("Slow down.")
-		}
 		var err error
 		switch m.T {
 		case "stake":

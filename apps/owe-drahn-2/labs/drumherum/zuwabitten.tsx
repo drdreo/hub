@@ -172,9 +172,10 @@ interface AppProps {
     friends?(): FakeFriends;
     clothRef(e: HTMLElement | null): void;
     onOpen(): void;
+    /** Gets the way out, for screens outside the lobby. */ door?: { leave(): void };
     /** Skip the home screen: robots and screenshots. */ quick?: boolean;
 }
-export function App({ d, x, friends, clothRef, onOpen, quick }: AppProps) {
+export function App({ d, x, friends, clothRef, onOpen, door, quick }: AppProps) {
     const invited = readWord(query.get("room") ?? "");
     const [word, setWord] = useState(() => invited ?? newWord());
     // A robot, or somebody who reloaded the page, goes straight back to the table.
@@ -222,6 +223,9 @@ export function App({ d, x, friends, clothRef, onOpen, quick }: AppProps) {
         x.leave();
         setSeated(false);
     };
+    useEffect(() => {
+        if (door) door.leave = leave;
+    });
     useEffect(() => {
         if (back) sit(invited!, false);
         // Once, when the page opens.
