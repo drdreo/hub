@@ -159,11 +159,13 @@ export function reporter(desk: Desk, x: Local): Act {
                 for (const b of x.bets.value) {
                     if ((b.status !== "won" && b.status !== "lost") || paid.has(b.id)) continue;
                     paid.add(b.id);
-                    if (b.from !== me && !(b.kind === "duel" && b.to === me)) continue;
+                    if (b.from !== me && b.to !== me) continue;
                     const won = (b.status === "won") === (b.from === me);
                     desk.stamp.value = {
-                        n: won ? b.amount * b.pays : -b.amount,
-                        why: won ? `Thank you, ${name(e.id)}` : `${name(e.id)} fell. Wrong one.`,
+                        n: won ? b.amount : -b.amount,
+                        why: won
+                            ? `You outlived ${name(e.id)}`
+                            : `${name(b.from === me ? b.to : b.from)} outlived you`,
                         key: ++stamps
                     };
                 }
@@ -244,7 +246,7 @@ export function Table({ d, x, desk, noLobby }: Props) {
         setTimeout(() => setHoarse(false), 700);
     };
     const kills = [1, 2, 4, 5, 6].filter(n => v.total + n > LIMIT);
-    const asked = bets.find(b => b.kind === "duel" && b.to === me && b.status === "open");
+    const asked = bets.find(b => b.to === me && b.status === "open");
     const words = dead
         ? ["kumm", "trau", "nix", "geh", "oida", "baba"]
         : ["trau", "owe", "geh", "nix", "oida", "baba"];
@@ -277,7 +279,7 @@ export function Table({ d, x, desk, noLobby }: Props) {
                         role="alertdialog"
                         aria-label="A bet for you">
                         <p>
-                            <b>{name(asked.from)}</b> bets {asked.amount} that you fall first.
+                            <b>{name(asked.from)}</b> bets you {asked.amount}. Who lives longer?
                         </p>
                         <button onClick={() => x.answer(asked.id, false)}>Na</button>
                         <button
@@ -400,7 +402,7 @@ export function Table({ d, x, desk, noLobby }: Props) {
                     ) : dead ? (
                         <p>
                             You're dead. Best seat in the house.
-                            <small>Bet on who's next, or just be unpleasant.</small>
+                            <small>Nothing left to do but be unpleasant.</small>
                         </p>
                     ) : (
                         <>
@@ -517,104 +519,100 @@ interface SlipProps {
     bets: Bet[];
     name(id: string): string;
 }
-/** The living bet against each other, first to fall pays. The dead bet on who falls next. */
+/** Two of the living bet against each other: whoever survives longer gets the money. The dead only watch. */
 function Slip({ v, me, dead, x, bets, name }: SlipProps) {
     const [on, setOn] = useState<string | null>(null),
         [amount, setAmount] = useState(5);
     const field = v.players.filter(p => p.lives && p.id !== me),
         closed = v.phase === "playing" && v.total >= BETS_CLOSE,
-        kind = dead ? "next" : "duel",
         mine = bets.filter(b => b.from === me || b.to === me),
-        running = mine.find(
-            b => b.kind === kind && b.from === me && (b.status === "open" || b.status === "on")
-        ),
-        pays = Math.max(1, field.length - 1);
+        running = mine.find(b => b.from === me && (b.status === "open" || b.status === "on"));
     const who = field.find(p => p.id === on);
     const text = (b: Bet) => {
-        const what =
-            b.kind === "next"
-                ? `${name(b.from)}: ${name(b.to)} falls next, ${b.amount}`
-                : `${name(b.from)} against ${name(b.to)}, ${b.amount}`;
+        const what = `${name(b.from)} against ${name(b.to)}, ${b.amount}`;
         const how = {
             open: "asked",
             on: "running",
             declined: "chickened out",
-            won: "paid",
-            lost: "paid",
+            won: `${name(b.from)} won`,
+            lost: `${name(b.to)} won`,
             void: "off"
         }[b.status];
         return `${what[0]!.toUpperCase()}${what.slice(1)}: ${how}.`;
     };
-    // The newest thing worth knowing. My own bets first, then what the other dead are up to.
+    // The newest thing worth knowing. My own bets first, then what the others have running.
     const lines = [...mine, ...bets.filter(b => !mine.includes(b) && b.status === "on")]
-        .slice(-2)
+        .slice(dead ? -6 : -2)
         .reverse();
     return (
         <div className="zs-slip">
             <h2>
-                {dead ? "Who falls next?" : "You or them?"}
+                Who lives longer?
                 <small>
-                    {closed
-                        ? `closed from ${BETS_CLOSE} up`
-                        : dead
-                          ? `pays ${pays} to 1`
-                          : "first to fall pays"}
+                    {dead
+                        ? "only the living can bet"
+                        : closed
+                          ? `closed from ${BETS_CLOSE} up`
+                          : "the survivor gets the money"}
                 </small>
             </h2>
-            <div
-                className="field"
-                role="radiogroup"
-                aria-label={dead ? "Who falls next" : "Bet against"}>
-                {field.map(p => (
-                    <button
-                        key={p.id}
-                        role="radio"
-                        aria-checked={who?.id === p.id}
-                        aria-label={p.name}
-                        style={{ "--look": lookColour(p.look) } as CSSProperties}
-                        onClick={() => setOn(p.id)}>
-                        <Face
-                            look={p.look}
-                            bare
-                        />
-                    </button>
-                ))}
-            </div>
-            <div className="put">
-                {[1, 5, 10].map(n => (
-                    <button
-                        key={n}
-                        aria-pressed={amount === n}
-                        aria-label={`${n} chips`}
-                        onClick={() => setAmount(n)}>
-                        {n}
-                    </button>
-                ))}
-                {running?.status === "open" ? (
-                    <button
-                        className="go"
-                        onClick={() => x.cancel(running.id)}>
-                        Take it back
-                    </button>
-                ) : (
-                    <button
-                        className="go"
-                        disabled={!who || closed || !!running}
-                        onClick={() => {
-                            buzz(14);
-                            if (dead) x.fallsNext(who!.id, amount);
-                            else x.propose(who!.id, amount);
-                        }}>
-                        {running
-                            ? "Bet's on"
-                            : closed
-                              ? "Nix geht mehr"
-                              : who
-                                ? `${amount} on ${dead ? "" : "me over "}${who.name}`
-                                : "Pick a face"}
-                    </button>
-                )}
-            </div>
+            {!dead && (
+                <>
+                    <div
+                        className="field"
+                        role="radiogroup"
+                        aria-label="Bet against">
+                        {field.map(p => (
+                            <button
+                                key={p.id}
+                                role="radio"
+                                aria-checked={who?.id === p.id}
+                                aria-label={p.name}
+                                style={{ "--look": lookColour(p.look) } as CSSProperties}
+                                onClick={() => setOn(p.id)}>
+                                <Face
+                                    look={p.look}
+                                    bare
+                                />
+                            </button>
+                        ))}
+                    </div>
+                    <div className="put">
+                        {[1, 5, 10].map(n => (
+                            <button
+                                key={n}
+                                aria-pressed={amount === n}
+                                aria-label={`${n} chips`}
+                                onClick={() => setAmount(n)}>
+                                {n}
+                            </button>
+                        ))}
+                        {running?.status === "open" ? (
+                            <button
+                                className="go"
+                                onClick={() => x.cancel(running.id)}>
+                                Take it back
+                            </button>
+                        ) : (
+                            <button
+                                className="go"
+                                disabled={!who || closed || !!running}
+                                onClick={() => {
+                                    buzz(14);
+                                    x.propose(who!.id, amount);
+                                }}>
+                                {running
+                                    ? "Bet's on"
+                                    : closed
+                                      ? "Nix geht mehr"
+                                      : who
+                                        ? `${amount} on me over ${who.name}`
+                                        : "Pick a face"}
+                            </button>
+                        )}
+                    </div>
+                </>
+            )}
             <ul>
                 {lines.length ? (
                     lines.map(b => <li key={b.id}>{text(b)}</li>)

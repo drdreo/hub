@@ -135,56 +135,68 @@ if (!only || only === "c") {
         ),
         "a bot answers a side bet"
     );
+    // Three bets against each other: the survivor of each pair is paid by the one who fell, nobody else is touched.
+    const q = await browser.newPage();
+    await q.goto(`${base}/labs/drumherum/?v=c&idle`);
+    await q.waitForFunction(() => window.lab);
+    const paid = await q.evaluate(() => {
+        const x = lab.x,
+            [a, b, c] = lab.room.room.state.players.filter(p => p.id !== "me").map(p => p.id);
+        const bet = (from, to, n) => x.answer(x.offer(from, to, n), true);
+        bet("me", a, 5);
+        bet(b, "me", 10);
+        bet(b, c, 1);
+        x.act.on.died({ id: a });
+        const first = { ...x.chips.value },
+            open = x.bets.value.map(o => o.status);
+        x.act.on.died({ id: "me" });
+        return {
+            first: [first.me, first[a], first[b]],
+            open,
+            me: x.chips.value.me,
+            b: x.chips.value[b]
+        };
+    });
+    ok(
+        paid.first[0] === 5 && paid.first[1] === -5 && paid.first[2] === undefined,
+        "outliving somebody takes the money from them"
+    );
+    ok(paid.open.join() === "won,on,on", "a death settles only that player's bets");
+    ok(paid.me === -5 && paid.b === 10, "dying first pays the one still alive");
+    await q.close();
     // Round one: play badly on purpose, so there is time to be dead.
-    const round = async bet => {
-        let backed = false;
+    const round = async () => {
+        let watched = false;
         for (const end = Date.now() + 90_000; Date.now() < end; await p.waitForTimeout(40)) {
             const s = await p.evaluate(() => {
-                const v = lab.d.view.value,
-                    me = v.players.find(x => x.id === "me");
-                return { phase: v.phase, dead: !me.lives, total: v.total };
+                const v = lab.d.view.value;
+                return { phase: v.phase, dead: !v.players.find(x => x.id === "me").lives };
             });
             if (s.phase === "over") break;
-            if (s.dead && bet && !backed && s.phase === "playing") {
-                backed = await p.evaluate(() => {
-                    document.querySelector("#zs-tab-bet").click();
-                    return new Promise(r =>
-                        setTimeout(() => {
-                            document.querySelector('.field [role="radio"]')?.click();
-                            setTimeout(() => {
-                                const go = document.querySelector(".zs-slip .go");
-                                if (!go || go.disabled) return r(false);
-                                go.click();
-                                r(true);
-                            }, 60);
-                        }, 60)
-                    );
-                });
+            if (s.dead && !watched && s.phase === "playing") {
+                watched = true;
+                await p.evaluate(() => document.querySelector("#zs-tab-bet").click());
+                await p.waitForTimeout(60);
+                ok((await p.locator(".zs-slip .go").count()) === 0, "the dead watch, they don't bet");
                 continue;
             }
             await p.evaluate(() => document.querySelector('[data-act="roll"]:not(:disabled)')?.click());
         }
-        return backed;
     };
     await p.locator('.zs-act [data-act="ready"]').click();
-    const backed = await round(true);
+    await round();
     await p.locator(".zs-paper").waitFor({ timeout: 15000 });
     await p.waitForTimeout(900);
     await p.screenshot({ path: `${out}/c-paper-live.png` });
     const at = await p.evaluate(() => ({
         sum: Object.values(lab.x.chips.value).length,
-        next: lab.x.bets.value.filter(b => b.from === "me" && b.kind === "next").map(b => b.status),
+        left: lab.x.bets.value.filter(b => b.status === "on" || b.status === "open").length,
         head: document.querySelector(".lead h2").textContent,
         awards: [...document.querySelectorAll(".stories h3")].map(e => e.textContent)
     }));
-    console.log(
-        "      ",
-        at.head,
-        at.awards,
-        backed ? `dead bet: ${at.next}` : "won or no chance to bet"
-    );
+    console.log("      ", at.head, at.awards);
     ok(at.sum === 4 && at.awards.length > 0, "the paper has stories and the chips are counted");
-    ok(!backed || at.next.every(s => s !== "open"), "the dead bet is settled or running");
+    ok(at.left === 0, "no bet is left hanging after the round");
     await button(/^Revanche/).click();
     await p.waitForFunction(
         () => lab.d.view.value.round === 2 && lab.d.view.value.phase === "playing",
@@ -194,7 +206,7 @@ if (!only || only === "c") {
         }
     );
     ok(await p.locator(".zs-paper").isHidden(), "the rematch starts");
-    await round(false);
+    await round();
     await p.locator(".zs-paper").waitFor({ timeout: 15000 });
     const wins = await p.evaluate(() =>
         [...document.querySelectorAll(".zs-paper tbody tr")].reduce(

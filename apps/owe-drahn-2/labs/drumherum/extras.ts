@@ -3,14 +3,13 @@ import type { State } from "../../src/game/engine.ts";
 import type { runLab } from "../../src/labs/lab.ts";
 import type { Act } from "../../src/stage/act.ts";
 
+/** Two players bet against each other: whoever survives longer takes the amount from the other. */
 export interface Bet {
     id: string;
-    /** duel: first of the two to fall pays the other. next: the dead bet on who falls next, the landlord pays. */
-    kind: "duel" | "next";
     from: string;
-    /** Opponent of a duel, or the one expected to fall. */ to: string;
+    to: string;
     amount: number;
-    /** What a `next` bet pays on top. */ pays: number;
+    /** won and lost are seen from `from`. */
     status: "open" | "on" | "declined" | "won" | "lost" | "void";
 }
 
@@ -30,7 +29,6 @@ export interface TableExtras {
     propose(to: string, amount: number): void;
     answer(bet: string, yes: boolean): void;
     cancel(bet: string): void;
-    fallsNext(victim: string, amount: number): void;
 }
 
 /** Bets close at this count: from here everybody can see who is in trouble. */
@@ -85,15 +83,9 @@ export class Local implements TableExtras {
     }
     private settle(dead: string) {
         this.bets.value = this.bets.value.map(b => {
-            if (b.status === "open" && b.kind === "duel" && (b.from === dead || b.to === dead))
-                return { ...b, status: "void" };
-            if (b.status !== "on") return b;
-            if (b.kind === "next") {
-                const won = b.to === dead;
-                this.pay(b.from, won ? b.amount * b.pays : -b.amount);
-                return { ...b, status: won ? "won" : "lost" };
-            }
             if (b.from !== dead && b.to !== dead) return b;
+            if (b.status === "open") return { ...b, status: "void" };
+            if (b.status !== "on") return b;
             const winner = b.from === dead ? b.to : b.from;
             this.pay(winner, b.amount);
             this.pay(dead, -b.amount);
@@ -119,8 +111,12 @@ export class Local implements TableExtras {
     }
     /** Locally anyone can offer: the bots do it too. */
     offer(from: string, to: string, amount: number) {
+        const alive = (id: string) => this.table.players.some(p => p.id === id && p.lives > 0);
+        if (from === to || !alive(from) || !alive(to)) return;
         if (this.bets.value.some(b => b.status === "open" && b.from === from)) return;
-        this.add({ kind: "duel", from, to, amount, pays: 1, status: "open" });
+        const id = `bet${++this.n}`;
+        this.bets.value = [...this.bets.value, { id, from, to, amount, status: "open" }];
+        return id;
     }
     answer(bet: string, yes: boolean) {
         this.bets.value = this.bets.value.map(b =>
@@ -129,24 +125,5 @@ export class Local implements TableExtras {
     }
     cancel(bet: string) {
         this.bets.value = this.bets.value.filter(b => b.id !== bet || b.status !== "open");
-    }
-    fallsNext(victim: string, amount: number) {
-        this.back("me", victim, amount);
-    }
-    back(from: string, victim: string, amount: number) {
-        const alive = this.table.players.filter(p => p.lives > 0).length;
-        if (this.bets.value.some(b => b.kind === "next" && b.from === from && b.status === "on"))
-            return;
-        this.add({
-            kind: "next",
-            from,
-            to: victim,
-            amount,
-            pays: Math.max(1, alive - 1),
-            status: "on"
-        });
-    }
-    private add(b: Omit<Bet, "id">) {
-        this.bets.value = [...this.bets.value, { ...b, id: `bet${++this.n}` }];
     }
 }

@@ -3,7 +3,7 @@ import type { runLab } from "../../src/labs/lab.ts";
 import { BETS_CLOSE, type Local } from "./extras.ts";
 import { pick } from "./shared.tsx";
 
-/** Bots with opinions. They heckle, throw things, offer bets and, once dead, bet on the living. */
+/** Bots with opinions. They heckle, throw things, and bet against you and each other. */
 export function barflies(x: Local, lab: () => ReturnType<typeof runLab>): Act {
     let quiet = 0;
     const bots = (ctx: Ctx, not?: string) => ctx.view().players.filter(p => p.bot && p.id !== not);
@@ -29,17 +29,24 @@ export function barflies(x: Local, lab: () => ReturnType<typeof runLab>): Act {
     const offer = (ctx: Ctx) => {
         const from = any(ctx),
             me = ctx.view().players.find(p => p.id === ctx.me());
-        if (
-            !from ||
-            !me?.lives ||
-            x.bets.value.some(b => b.kind === "duel" && b.to === me.id && b.status === "open")
-        )
+        if (!from || !me?.lives || x.bets.value.some(b => b.to === me.id && b.status === "open"))
             return;
         if (!ctx.view().players.find(p => p.id === from)?.lives) return;
-        x.offer(from, me.id, pick([1, 5, 5, 10]));
-        const id = x.bets.value[x.bets.value.length - 1]?.id;
+        const id = x.offer(from, me.id, pick([1, 5, 5, 10]));
         // Nobody waits forever for an answer.
         if (id) void ctx.clock.wait(14_000).then(() => x.cancel(id));
+    };
+    /** Two living bots bet against each other, so the dead have something to watch. */
+    const sideShow = (ctx: Ctx) => {
+        const pair = bots(ctx)
+            .filter(p => p.lives)
+            .sort(() => Math.random() - 0.5);
+        if (pair.length < 2) return;
+        const [a, b] = [pair[0]!.id, pair[1]!.id];
+        if (x.bets.value.some(o => o.status === "on" && [o.from, o.to].every(i => i === a || i === b)))
+            return;
+        const id = x.offer(a, b, pick([1, 5, 10]));
+        if (id) void ctx.clock.wait(1200).then(() => x.answer(id, true));
     };
     return {
         name: "barflies",
@@ -72,10 +79,7 @@ export function barflies(x: Local, lab: () => ReturnType<typeof runLab>): Act {
                     speak(ctx, 0.5, any(ctx, e.id), "say", pick(["trau", "nix", "owe"]), e.id);
                 else if (v.total >= BETS_CLOSE) speak(ctx, 0.25, any(ctx, e.id), "say", "trau", e.id);
                 if (v.total >= BETS_CLOSE) return;
-                const alive = v.players.filter(p => p.lives);
-                for (const p of bots(ctx))
-                    if (!p.lives && alive.length > 1 && Math.random() < 0.3)
-                        x.back(p.id, pick(alive).id, pick([1, 5, 10]));
+                if (Math.random() < 0.12) sideShow(ctx);
                 if (Math.random() < 0.08) offer(ctx);
             },
             died(e, ctx) {
