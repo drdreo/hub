@@ -18,43 +18,53 @@ jobs:
     main:
         runs-on: ubuntu-latest
         concurrency:
-            group: main-ci
-            cancel-in-progress: true
+            # one run per branch; a newer push replaces a PR run but never a running master deploy
+            group: ci-${{ github.ref }}
+            cancel-in-progress: ${{ github.event_name == 'pull_request' }}
         env:
             is-master: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         steps:
             - name: "git: checkout"
-              uses: actions/checkout@v4
+              uses: actions/checkout@v7
               with:
                   fetch-depth: 0
 
             - name: "pnpm: setup"
-              uses: pnpm/action-setup@v4
+              uses: pnpm/action-setup@v6
               with:
-                  version: "10.6.2"
-                  run_install: false # to cache in the next step
+                  run_install: false # version comes from packageManager in package.json
 
             - name: "node: setup"
-              uses: actions/setup-node@v4
+              uses: actions/setup-node@v7
               with:
-                  node-version: 22
+                  node-version-file: ".nvmrc"
                   cache: "pnpm"
+
+            - name: "go: setup"
+              uses: actions/setup-go@v7
+              with:
+                  go-version-file: "go.work"
+                  cache-dependency-path: "apps/*/go.sum"
 
             - name: "pnpm: install"
               run: pnpm install --frozen-lockfile
 
             - name: "nx: set shas"
-              uses: nrwl/nx-set-shas@v4
+              uses: nrwl/nx-set-shas@v5
               with:
                   main-branch-name: master
+
+            - name: "nx: sync check"
+              shell: bash
+              run: pnpm exec nx sync:check
 
             - name: "nx: format check"
               shell: bash
               run: pnpm exec nx format:check
 
-            - name: "nx: affected lint, test"
+            - name: "nx: affected lint, typecheck, test, build"
               shell: bash
-              run: pnpm exec nx affected -t lint, test
+              run: pnpm exec nx affected -t lint typecheck test build
 
             - name: "nx: affected deploy"
               env:

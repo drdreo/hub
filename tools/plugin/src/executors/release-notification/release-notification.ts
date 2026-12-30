@@ -1,12 +1,20 @@
-import { ExecutorContext, logger } from "@nx/devkit";
+import { type ExecutorContext, logger } from "@nx/devkit";
 import axios from "axios";
-import { ReleaseNotificationExecutorSchema } from "./schema.js";
+import { getCurrentBranch, isNonMainBuild } from "../../lib/branch.ts";
+import type { ReleaseNotificationExecutorSchema } from "./schema.d.ts";
 
 /**
  * Executor to notify Sentry about a new release deployment
  * Based on Sentry API: https://docs.sentry.io/api/releases/create-a-new-release-for-an-organization/
  */
-const runExecutor = async (options: ReleaseNotificationExecutorSchema, context: ExecutorContext) => {
+const runExecutor = async (options: ReleaseNotificationExecutorSchema, _context: ExecutorContext) => {
+    const branch = getCurrentBranch();
+    if (isNonMainBuild(branch)) {
+        const message = `Skipping Sentry release notification on non-main branch '${branch}'`;
+        logger.info(message);
+        return { success: true, message };
+    }
+
     try {
         const { project, url } = options;
 

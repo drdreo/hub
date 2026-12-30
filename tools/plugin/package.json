@@ -15,8 +15,9 @@
         }
     },
     "dependencies": {
-        "@nx/devkit": "20.4.6",
-        "tslib": "^2.3.0"
+        "@nx/devkit": "24.2.1",
+        "tslib": "^2.9.1",
+        "axios": "^1.23.0"
     },
     "executors": "./executors.json",
     "files": [
