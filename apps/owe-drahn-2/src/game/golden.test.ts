@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
 import { botAction } from "./bots.ts";
-import { newState, RuleError, step, type Action, type State } from "./engine.ts";
+import { canOwe, newState, RuleError, step, type Action, type State } from "./engine.ts";
 
 const FILE = resolve(import.meta.dirname, "../../../gameserver/games/owe_drahn_2/testdata/golden.json");
 
@@ -89,7 +89,88 @@ function record() {
     const bots = table();
     for (const id of ["b0", "b1"]) bots.act({ type: "join", id, name: id, bot: true });
 
-    return [...games, names.log, faces.log, joined.log, left.log, bots.log];
+    /** People at a table who are all ready, so the round runs. */
+    const round = (...ids: string[]) => {
+        const t = table(),
+            ready = () => ids.forEach(id => t.act({ type: "ready", id, ready: true }));
+        ids.forEach(id => t.act({ type: "join", id, name: id }));
+        ready();
+        /** Roll or do as the bot says until this is true. */
+        const until = (done: (s: State) => boolean, safe = false) => {
+            for (let k = 0; !done(t.state()); k++) {
+                if (k > 2000) throw new Error("this never happens");
+                t.act(safe ? { type: "roll", id: t.state().turn! } : t.bot());
+            }
+        };
+        return { ...t, ready, until };
+    };
+    const canTurnDown = (s: State) => canOwe(s, s.turn!);
+
+    // Two rounds: lives come back, wins and rounds add up. Nobody sits down or changes their mind in between.
+    const again = round("p0", "p1", "p2");
+    for (let i = 0; i < 2; i++) {
+        again.act({ type: "ready", id: "p0", ready: false });
+        again.act({ type: "join", id: "late", name: "Late" });
+        again.act({ type: "stake", id: "p0" });
+        again.until(s => s.phase === "over");
+        again.act({ type: "join", id: "late", name: "Late" });
+        again.act({ type: "ready", id: "p0", ready: true });
+        again.act({ type: "reset" });
+        if (i === 0) again.ready();
+    }
+
+    // The dead cannot be chosen, only the one who turned it down chooses, and nobody plays after their death.
+    const dead = round("p0", "p1", "p2", "p3");
+    dead.until(s => s.players.some(p => !p.lives), true);
+    const ghost = dead.state().players.find(p => !p.lives)!.id;
+    dead.until(canTurnDown, true);
+    const chooser = dead.state().turn!,
+        other = dead.state().players.find(p => p.lives && p.id !== chooser)!.id;
+    dead.act({ type: "owe", id: chooser });
+    dead.act({ type: "choose", id: chooser, target: ghost });
+    dead.act({ type: "choose", id: other, target: chooser });
+    dead.act({ type: "roll", id: ghost });
+    dead.act({ type: "leave", id: ghost });
+    dead.act({ type: "choose", id: chooser, target: other });
+
+    // Leaving when it is somebody else's turn changes nothing for them. Leaving while choosing passes a plain turn on.
+    const walked = round("p0", "p1", "p2", "p3");
+    walked.until(canTurnDown, true);
+    walked.act({
+        type: "leave",
+        id: walked.state().players.find(p => p.lives && p.id !== walked.state().turn)!.id
+    });
+    walked.act({ type: "owe", id: walked.state().turn! });
+    walked.act({ type: "leave", id: walked.state().turn! });
+    walked.act({ type: "leave", id: walked.state().turn! });
+
+    // A lost line changes nothing but the mark.
+    const line = round("p0", "p1");
+    line.act({ type: "connection", id: "p0", connected: false });
+    line.act({ type: "roll", id: line.state().turn! });
+    line.act({ type: "connection", id: "p0", connected: true });
+    line.act({ type: "connection", id: "nobody", connected: true });
+
+    // Thirty seats and not one more.
+    const full = table();
+    for (let i = 0; i <= 30; i++) full.act({ type: "join", id: `p${i}`, name: `p${i}` });
+
+    // Ready can be taken back. A new stake takes it back for everybody else, except for bots, who play for anything.
+    const lobby = table();
+    for (const id of ["p0", "p1", "p2", "p3"]) lobby.act({ type: "join", id, name: id });
+    lobby.act({ type: "join", id: "b0", name: "Sepp", bot: true });
+    lobby.act({ type: "ready", id: "p0", ready: true });
+    lobby.act({ type: "ready", id: "p0", ready: false });
+    for (const id of ["p0", "p1", "p2"]) lobby.act({ type: "ready", id, ready: true });
+    lobby.act({ type: "stake", id: "p1" });
+    lobby.act({ type: "stake", id: "nobody" });
+    lobby.act({ type: "ready", id: "p3", ready: true });
+    lobby.act({ type: "ready", id: "p0", ready: true });
+    lobby.act({ type: "ready", id: "p2", ready: true });
+
+    const lobbies = [names, faces, joined, left, bots],
+        special = [again, dead, walked, line, full, lobby];
+    return [...games, ...[...lobbies, ...special].map(t => t.log)];
 }
 
 it("matches the games the Go server is tested against", () => {

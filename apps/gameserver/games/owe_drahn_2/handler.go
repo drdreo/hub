@@ -32,6 +32,7 @@ const (
 	burst      = 20.0                    // signals a seat may send at once
 	refill     = 30.0                    // signals per second. A shaken die sends about 12.
 	quickRoll  = 2200 * time.Millisecond // below the danger zone the throw is short
+	keepRound  = 5 * time.Minute         // how long a running round waits when everybody is offline
 )
 
 // beats is how long every screen needs to play an event before a bot or the turn clock may act.
@@ -47,9 +48,23 @@ var botNames = []string{
 }
 
 // Game keeps no data and touches no database. Everything lives in the room's table.
-type Game struct{ rng Rng }
+type Game struct {
+	rng  Rng
+	rate float64
+}
 
-func RegisterGame(r interfaces.GameRegistry) { r.RegisterGame(&Game{rng: rand.Float64}) }
+// NewGame takes its luck from rng. A rate above 1 is fast-forward for robots: it shortens the animations, the bots'
+// thinking and the pause between rounds, but not the time people have.
+func NewGame(rng Rng, rate float64) *Game {
+	if rate <= 0 {
+		rate = 1
+	}
+	return &Game{rng: rng, rate: rate}
+}
+
+func RegisterGame(r interfaces.GameRegistry) { r.RegisterGame(NewGame(rand.Float64, 1)) }
+
+func (g *Game) fast(d time.Duration) time.Duration { return time.Duration(float64(d) / g.rate) }
 
 func (g *Game) Type() string { return "owedrahn2" }
 
@@ -65,6 +80,7 @@ type table struct {
 	turnFrom time.Time // when the screens are done with the last move and the turn clock starts
 	turnAt   time.Time // zero = no clock
 	resetAt  time.Time
+	emptyAt  time.Time // since when nobody is there and all clocks stand still. Zero = somebody is.
 	nextSeat int
 	waiting  []waiter
 	extras   Extras
@@ -123,7 +139,7 @@ func (g *Game) startClock(room interfaces.Room, t *table) {
 	}
 	t.ticking = true
 	go func() {
-		tick := time.NewTicker(tickEvery)
+		tick := time.NewTicker(g.fast(tickEvery))
 		defer tick.Stop()
 		for now := range tick.C {
 			if room.IsClosed() {
@@ -143,6 +159,7 @@ func (g *Game) OnClientJoin(c interfaces.Client, room interfaces.Room, o interfa
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	g.startClock(room, t)
+	t.standStill(room.Clients(), time.Now())
 	var had struct {
 		Key  string `json:"key"`
 		Look *int   `json:"look"`
@@ -288,7 +305,11 @@ func (g *Game) HandleMessage(c interfaces.Client, room interfaces.Room, kind str
 		var err error
 		switch m.T {
 		case "stake":
-			err = t.setStake(m.Amount)
+			before := t.extras.Stake
+			if err = t.setStake(m.Amount); err == nil && t.extras.Stake != before {
+				// Nobody starts at a stake they did not agree to.
+				err = g.act(room, t, Action{Type: "stake", ID: seat})
+			}
 		case "bet":
 			err = t.propose(seat, m.Target, m.Amount, time.Now(), g.rng)
 		case "answer":
@@ -341,6 +362,9 @@ func (g *Game) tick(room interfaces.Room, t *table, now time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	here := room.Clients()
+	if t.standStill(here, now) {
+		return
+	}
 	for id, seat := range t.seats {
 		p := t.state.player(seat)
 		if _, ok := here[id]; ok || p == nil || p.Bot {
@@ -369,6 +393,41 @@ func (g *Game) tick(room interfaces.Room, t *table, now time.Time) {
 	}
 }
 
+// standStill stops all clocks while nobody is there, and reports that. They go on where they were as soon as somebody is back.
+func (t *table) standStill(here map[string]interfaces.Client, now time.Time) bool {
+	empty := true
+	for _, c := range here {
+		empty = empty && c.IsBot()
+	}
+	switch {
+	case empty && t.emptyAt.IsZero():
+		t.emptyAt = now
+	case !empty && !t.emptyAt.IsZero():
+		away := now.Sub(t.emptyAt)
+		t.emptyAt = time.Time{}
+		for _, at := range []*time.Time{&t.turnFrom, &t.turnAt, &t.resetAt} {
+			if !at.IsZero() {
+				*at = at.Add(away)
+			}
+		}
+		for seat, at := range t.gone {
+			t.gone[seat] = at.Add(away)
+		}
+	}
+	return empty
+}
+
+// keepOpen lets a running round wait longer than other rooms for people who lost the connection.
+func keepOpen(room interfaces.Room, s *State) {
+	var wait time.Duration // the usual time
+	if s.Phase == "playing" && slices.ContainsFunc(s.Players, func(p Player) bool { return !p.Bot }) {
+		wait = keepRound
+	}
+	if r, ok := room.(interface{ KeepWhenEmpty(time.Duration) }); ok {
+		r.KeepWhenEmpty(wait)
+	}
+}
+
 // try applies an action that nobody is waiting for, so the log is the only place where a failure shows.
 func (g *Game) try(room interfaces.Room, t *table, a Action) bool {
 	err := g.act(room, t, a)
@@ -385,6 +444,7 @@ func (g *Game) act(room interfaces.Room, t *table, a Action) error {
 	if err != nil {
 		return err
 	}
+	keepOpen(room, &t.state)
 	now := time.Now()
 	var beat time.Duration
 	for _, e := range ev {
@@ -394,8 +454,9 @@ func (g *Game) act(room interfaces.Room, t *table, a Action) error {
 			beat += beats[e.kind()]
 		}
 	}
+	beat = g.fast(beat)
 	if has(ev, "over") {
-		t.resetAt = now.Add(beat + resetAfter)
+		t.resetAt = now.Add(beat + g.fast(resetAfter))
 		log.Info().Str("roomId", room.ID()).Int("round", t.state.Round).Int("rolls", t.state.Rolls).Msg("owe drahn 2: game over")
 	}
 	g.setClock(t, a, ev, now, beat)
@@ -419,7 +480,7 @@ func (g *Game) setClock(t *table, a Action, ev []Event, now time.Time, beat time
 	case move || has(ev, "turn"):
 		wait := turnTime
 		if p.Bot {
-			wait = 700*time.Millisecond + time.Duration(g.rng()*900)*time.Millisecond
+			wait = g.fast(700*time.Millisecond + time.Duration(g.rng()*900)*time.Millisecond)
 		} else if !p.Connected {
 			wait = awayTime
 		}

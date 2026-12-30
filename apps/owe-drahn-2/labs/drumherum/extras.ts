@@ -87,7 +87,9 @@ export class Local implements TableExtras {
         /* the made-up friends go by themselves */
     }
     setStake(n: number) {
+        if (!this.lobby || n === this.stake.value) return;
         this.stake.value = n;
+        this.lab?.d.send({ t: "stake", amount: n });
     }
     propose(to: string, amount: number) {
         this.offer("me", to, amount);

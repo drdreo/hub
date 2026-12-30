@@ -2,6 +2,7 @@ package owe_drahn_2
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"testing"
 	"time"
@@ -95,6 +96,7 @@ func TestBetRules(t *testing.T) {
 	refuse(a, "a bet against yourself", M{"t": "bet", "target": "s1", "amount": 5})
 	refuse(a, "a bet against nobody", M{"t": "bet", "target": "s9", "amount": 5})
 	refuse(a, "a negative bet", M{"t": "bet", "target": "s2", "amount": -5})
+	refuse(a, "a bet of any size", M{"t": "bet", "target": "s2", "amount": 1_000_000})
 	s.must(a, M{"t": "bet", "target": "s2", "amount": 5})
 	id := s.t.extras.Bets[0].ID
 	refuse(a, "two questions at once", M{"t": "bet", "target": "s3", "amount": 5})
@@ -151,8 +153,44 @@ func TestStakeIsSetInTheLobby(t *testing.T) {
 	if x := last(t, b, "extras")["extras"].(Extras); x.Stake != 25 {
 		t.Fatalf("b sees a stake of %d", x.Stake)
 	}
-	if s.say(a, M{"t": "stake", "amount": -25}) == nil {
-		t.Fatal("a negative stake")
+	for _, n := range []int{-25, 3, 1_000_000} {
+		if s.say(a, M{"t": "stake", "amount": n}) == nil {
+			t.Errorf("a stake of %d", n)
+		}
+	}
+}
+
+func TestANewStakeNeedsEverybodyToAgreeAgain(t *testing.T) {
+	s := open(t)
+	a, _, _ := s.join("a", "")
+	b, _, _ := s.join("b", "")
+	s.bot("bot")
+	s.must(a, M{"t": "ready", "ready": true})
+	s.must(b, M{"t": "stake", "amount": 5}) // what it was
+	if !s.t.state.player("s1").Ready {
+		t.Fatal("nothing changed, but a has to agree again")
+	}
+	s.must(b, M{"t": "stake", "amount": 50})
+	if u := last(t, a, "update"); u["state"].(State).Players[0].Ready || !u["state"].(State).Players[2].Ready {
+		t.Fatalf("want only a to agree again: %+v", u["state"])
+	}
+	s.must(b, M{"t": "ready", "ready": true})
+	if s.t.state.Phase != "lobby" {
+		t.Fatal("the round started at a stake that a did not agree to")
+	}
+	s.must(a, M{"t": "ready", "ready": true})
+	if s.t.state.Phase != "playing" {
+		t.Fatal("everybody agreed, but the round did not start")
+	}
+}
+
+func TestPayoutsComeOneByOne(t *testing.T) {
+	s, a, b, c := playing(t, func(s *seated, _, b, c interfaces.Client) { s.bet(b, c, 10) })
+	s.die(a)
+	s.die(b) // decides the bet and the round
+	paid := last(t, c, "update")["extras"].([]moment)
+	if len(paid) != 2 || paid[0].Extras.Chips["s3"] != 10 || paid[1].Extras.Chips["s3"] != 20 {
+		t.Fatalf("want 10 with the death and 20 with the victory, got %+v", paid)
 	}
 }
 
@@ -191,6 +229,25 @@ func TestWatchersGetASeatForTheNextRound(t *testing.T) {
 		t.Fatalf("want a seat for the watcher and none for who left, got %v in %+v", w["you"], s.t.state.Players)
 	}
 	s.must(late, M{"t": "ready", "ready": true})
+}
+
+func TestWatchersQueueForAFullTable(t *testing.T) {
+	s := open(t)
+	first, _, _ := s.join("p0", "")
+	for i := range maxPlayers - 1 {
+		s.join(fmt.Sprint("p", i+1), "")
+	}
+	x, _, _ := s.join("x", "")
+	y, _, _ := s.join("y", "")
+	s.g.tick(s.room, s.t, time.Now())
+	if seat := s.t.seats[x.ID()]; seat != "" {
+		t.Fatalf("x sat down on %s at a full table", seat)
+	}
+	s.g.OnClientLeave(first, s.room)
+	s.g.tick(s.room, s.t, time.Now())
+	if s.t.seats[x.ID()] == "" || s.t.seats[y.ID()] != "" || len(s.t.state.Players) != maxPlayers {
+		t.Fatalf("want the free seat for x, who came first: x %q, y %q", s.t.seats[x.ID()], s.t.seats[y.ID()])
+	}
 }
 
 func TestFacesTravelWithTheJoin(t *testing.T) {

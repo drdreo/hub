@@ -39,6 +39,8 @@ export type Action =
     | { type: "leave"; id: string }
     | { type: "connection"; id: string; connected: boolean }
     | { type: "ready"; id: string; ready: boolean }
+    /** Somebody changed the chips per round, which are kept outside: everybody else has to agree again. */
+    | { type: "stake"; id: string }
     | { type: "roll"; id: string; throw?: Throw }
     | { type: "owe"; id: string }
     | { type: "choose"; id: string; target: string }
@@ -191,6 +193,16 @@ export function step(prev: State, a: Action, rng: Rng): { state: State; events: 
             p.ready = a.ready;
             ev.push({ type: "readied", id: p.id, ready: p.ready });
             startIfReady();
+            break;
+        }
+        case "stake": {
+            const p = must(a.id);
+            if (s.phase !== "lobby") fail("The round is already running.");
+            for (const o of s.players)
+                if (o.id !== p.id && !o.bot && o.ready) {
+                    o.ready = false;
+                    ev.push({ type: "readied", id: o.id, ready: false });
+                }
             break;
         }
         case "roll": {
