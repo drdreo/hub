@@ -2,9 +2,11 @@ package room
 
 import (
 	"context"
+	"errors"
 	testgame "gameserver/games/test"
 	"gameserver/internal/game"
 	"gameserver/internal/interfaces"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -140,4 +142,40 @@ func TestRoomManager(t *testing.T) {
 		}
 	})
 
+}
+
+func TestRoomLimits(t *testing.T) {
+	registry := game.NewRegistry()
+	testgame.RegisterTestGame(registry)
+	manager := NewRoomManager(registry)
+	defer manager.Stop()
+	create := func(name string) (interfaces.Room, error) {
+		return manager.CreateRoom(context.Background(), interfaces.CreateRoomOptions{GameType: "testGame", RoomID: &name})
+	}
+
+	// "ü" has two bytes, the limit counts characters
+	longest := strings.Repeat("ü", maxNameLength)
+	if _, err := create(longest + "ü"); !errors.Is(err, ErrRoomNameTooLong) {
+		t.Errorf("expected ErrRoomNameTooLong, got %v", err)
+	}
+	if _, err := create(longest); err != nil {
+		t.Errorf("expected the longest name to work, got %v", err)
+	}
+
+	for len(manager.ListRooms()) < maxRooms {
+		if _, err := create(""); err != nil {
+			t.Fatalf("room %d: %v", len(manager.ListRooms())+1, err)
+		}
+	}
+	if _, err := create(""); !errors.Is(err, ErrTooManyRooms) {
+		t.Errorf("expected ErrTooManyRooms, got %v", err)
+	}
+	if _, err := create(longest); err != nil {
+		t.Errorf("expected an existing room to stay available, got %v", err)
+	}
+
+	manager.RemoveRoom(longest)
+	if _, err := create(""); err != nil {
+		t.Errorf("expected space after a room closed, got %v", err)
+	}
 }

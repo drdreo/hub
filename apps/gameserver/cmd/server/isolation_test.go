@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -197,7 +198,12 @@ func TestConnectionChurn(t *testing.T) {
 							t.Errorf("dial: %v", err)
 							return
 						}
+						conn.NetConn().(*net.TCPConn).SetLinger(0) // frees the local port right away
 						err = (&testConn{conn}).join("tictactoe", roomID)
+						if err == nil && !shared {
+							_, err = srv.rooms.GetRoom(roomID)
+							srv.rooms.RemoveRoom(roomID) // stays below the room limit
+						}
 						conn.Close()
 						if err != nil {
 							t.Errorf("after %d joins: %v", joins.Load(), err)
