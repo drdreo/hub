@@ -1,7 +1,11 @@
+export interface RailwayTarget {
+    serviceId: string;
+    environmentId: string;
+}
+
 export interface DeployDockerExecutorSchema {
-    projectId?: string;
     dockerFile?: string;
-    redeploy?: boolean;
+    railway?: RailwayTarget;
     registry?: string;
     imageTag?: string;
 }

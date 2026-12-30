@@ -254,3 +254,35 @@ func TestSignalsAreLimited(t *testing.T) {
 		t.Fatal("the bucket does not refill")
 	}
 }
+
+func TestPanicInTheClockIsContained(t *testing.T) {
+	panics := make(chan struct{}, 8)
+	g := &Game{rng: func() float64 {
+		panics <- struct{}{}
+		panic("broken dice")
+	}}
+	r := room.NewRoom(nil, "owedrahn2", nil)
+	if err := g.InitializeRoom(t.Context(), r, nil); err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	tb := r.State().(*table)
+	tb.mu.Lock()
+	first := "s1"
+	tb.state.Phase, tb.state.Turn = "playing", &first
+	tb.state.Players = []Player{{ID: "s1", Bot: true, Lives: 1}, {ID: "s2", Bot: true, Lives: 1}}
+	tb.turnAt = time.Now()
+	tb.mu.Unlock()
+	select {
+	case <-panics:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the clock never played")
+	}
+	// Still running, not locked, and not trying again at once.
+	time.Sleep(3 * tickEvery)
+	tb.mu.Lock()
+	defer tb.mu.Unlock()
+	if len(panics) != 0 {
+		t.Fatal("the broken move is repeated on every tick")
+	}
+}

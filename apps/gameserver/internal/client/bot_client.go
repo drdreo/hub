@@ -4,6 +4,7 @@ import (
 	"context"
 	"gameserver/internal/interfaces"
 	"gameserver/internal/protocol"
+	"gameserver/internal/safe"
 	"sync"
 
 	"github.com/rs/zerolog/log"
@@ -58,7 +59,8 @@ func (b *BotClient) Send(message *protocol.Response) error {
 		log.Error().Str("err", message.Error).Str("clientId", b.id).Msg("bot received error")
 	}
 	// Process the message asynchronously
-	go b.messageHandler(message)
+	handler := b.messageHandler
+	safe.Go("bot message", func() { handler(message) })
 	return nil
 }
 
@@ -83,8 +85,8 @@ func (b *BotClient) SetRoom(room interfaces.Room) {
 
 func (b *BotClient) Close() {
 	roomId := "no-room"
-	if b.room != nil && !b.room.IsClosed() {
-		roomId = b.room.ID()
+	if room := b.Room(); room != nil {
+		roomId = room.ID()
 	}
 	log.Info().
 		Str("clientId", b.id).
@@ -106,5 +108,7 @@ func (b *BotClient) defaultMessageHandler(message *protocol.Response) {
 }
 
 func (b *BotClient) SetMessageHandler(handler func(*protocol.Response)) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	b.messageHandler = handler
 }

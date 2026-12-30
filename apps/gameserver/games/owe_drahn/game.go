@@ -18,6 +18,13 @@ import (
 	"gameserver/internal/testicles"
 )
 
+const (
+	// minPlayers needed to start. A single player has nobody to win against.
+	minPlayers = 2
+	// dbTimeout limits how long a slow database can hold up a room
+	dbTimeout = 10 * time.Second
+)
+
 type Game struct {
 	dbService database.Database
 }
@@ -300,7 +307,9 @@ func (g *Game) setNextPlayer(room interfaces.Room, state *GameState) error {
 	// Find the next alive player
 	alivePlayers := g.GetPlayersAlive(state)
 
-	if len(alivePlayers) <= 1 {
+	if len(alivePlayers) == 0 {
+		g.gameOver(room, "Nobody", state)
+	} else if len(alivePlayers) == 1 {
 		winner := alivePlayers[0]
 		winner.Balance += state.MainBet * float64(len(state.Players)-1) // add winnings to the winner, -1 for their own bet
 		g.gameOver(room, winner.Name, state)
@@ -362,9 +371,13 @@ func (g *Game) gameOver(room interfaces.Room, winner string, state *GameState) {
 		"winner": winner,
 	})
 
-	g.dbService.StoreGame(state.Ctx, state.ToDBGame())
+	ctx, cancel := context.WithTimeout(state.Ctx, dbTimeout)
+	defer cancel()
+	if err := g.dbService.StoreGame(ctx, state.ToDBGame()); err != nil {
+		log.Error().Err(err).Msg("failed to store finished game")
+	}
 	// restart after 5s
-	time.AfterFunc(5*time.Second, func() {
+	room.After(5*time.Second, func() {
 		g.reset(state)
 		g.broadcastGameEvent(room, "gameInit", state.ToDTO())
 	})
@@ -407,10 +420,13 @@ func (g *Game) handleReady(client interfaces.Client, state *GameState, payload [
 
 	log.Debug().Str("clientID", client.ID()).Bool("ready", ready).Msg("player sends ready")
 
-	player := state.Players[client.ID()]
+	player := g.GetPlayer(client.ID(), state)
+	if player == nil {
+		return errors.New("client is not a player")
+	}
 	player.IsReady = ready
 
-	if g.IsEveryoneReady(state) {
+	if len(state.Players) >= minPlayers && g.IsEveryoneReady(state) {
 		g.start(state)
 		g.broadcastGameEvent(client.Room(), "gameStarted", nil)
 		// reset everyones ready state for UI purposes
@@ -451,7 +467,9 @@ func (g *Game) handleHandshake(client interfaces.Client, state *GameState, paylo
 	}
 	log.Debug().Str("clientId", client.ID()).Str("userId", handshake.UserID).Msg("handshake")
 	if handshake.UserID != "" {
-		if userStats, err := g.dbService.GetUserStats(state.Ctx, handshake.UserID); err == nil {
+		ctx, cancel := context.WithTimeout(state.Ctx, dbTimeout)
+		defer cancel()
+		if userStats, err := g.dbService.GetUserStats(ctx, handshake.UserID); err == nil {
 			g.SetStatsOnPlayer(client.ID(), handshake.UserID, userStats, state)
 		} else {
 			log.Error().Err(err).Msg("error getting user stats")
@@ -589,6 +607,10 @@ func (g *Game) resolveSideBets(state *GameState) {
 
 		challenger := state.Players[bet.ChallengerID]
 		opponent := state.Players[bet.OpponentID]
+		// One side left before the game started
+		if challenger == nil || opponent == nil {
+			continue
+		}
 
 		// Check if challenger lost (life = 0)
 		if challenger.Life == 0 {

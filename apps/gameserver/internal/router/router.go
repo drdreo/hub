@@ -65,6 +65,9 @@ func (r *Router) HandleMessage(client interfaces.Client, messageData []byte) {
 	}
 
 	switch message.Type {
+	case "ping":
+		// Browsers hide protocol level pings from scripts, so clients check their connection with this one
+		client.Send(protocol.NewSuccessResponse("pong", nil))
 	case "join_room":
 		r.handleJoinRoom(r.ctx, client, message.Data)
 	case "leave_room":

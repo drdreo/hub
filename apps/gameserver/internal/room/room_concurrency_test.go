@@ -7,7 +7,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 )
 
 // TestConcurrentStateAccess tests that concurrent access to room state is safe
@@ -59,8 +58,8 @@ func TestConcurrentStateAccess(t *testing.T) {
 		wg.Wait()
 	})
 
-	// Test 2: Concurrent writes with proper SetState pattern
-	t.Run("ConcurrentWritesWithSetState", func(t *testing.T) {
+	// Test 2: Concurrent writes as room events
+	t.Run("ConcurrentWritesInRun", func(t *testing.T) {
 		var wg sync.WaitGroup
 		iterations := 100
 
@@ -69,70 +68,28 @@ func TestConcurrentStateAccess(t *testing.T) {
 			go func(playerIndex int) {
 				defer wg.Done()
 
-				// Simulate the pattern used in actual game handlers
-				state := testRoom.State().(*dicegame.GameState)
-				playerID := string(rune('A' + (playerIndex % 5)))
-
-				// Modify state
-				if player, exists := state.Players[playerID]; exists {
-					player.Score += 10
-				}
-
-				// Immediately write back
-				testRoom.SetState(state)
+				// Game handlers only touch the state inside Run
+				testRoom.Run(func() error {
+					state := testRoom.State().(*dicegame.GameState)
+					playerID := string(rune('A' + (playerIndex % 5)))
+					if player, exists := state.Players[playerID]; exists {
+						player.Score += 10
+					}
+					testRoom.SetState(state)
+					return nil
+				})
 			}(i)
 		}
 
 		wg.Wait()
 
-		// Note: The final score may not be iterations * 10 / 5
-		// because multiple goroutines may get the same state snapshot
-		// This is expected behavior that demonstrates why immutability matters
+		// Events run one at a time, so no update is lost
 		finalState := testRoom.State().(*dicegame.GameState)
-		t.Logf("Final scores after %d concurrent updates:", iterations)
 		for id, player := range finalState.Players {
-			t.Logf("Player %s: %d", id, player.Score)
+			if want := iterations / 5 * 10; player.Score != want {
+				t.Errorf("player %s: expected score %d, got %d", id, want, player.Score)
+			}
 		}
-	})
-
-	// Test 3: Detect actual race conditions with unsafe pattern
-	t.Run("DetectRaceConditionWithUnsafePattern", func(t *testing.T) {
-		// Reset state
-		testRoom.SetState(&dicegame.GameState{
-			Players:      make(map[string]*dicegame.Player),
-			Started:      false,
-			Dice:         make([]int, 6),
-			SelectedDice: make([]int, 0),
-			SetAside:     make([]int, 0),
-			TargetScore:  10000,
-		})
-
-		state := testRoom.State().(*dicegame.GameState)
-		state.Players["A"] = &dicegame.Player{ID: "A", Name: "Player A", Score: 0}
-		testRoom.SetState(state)
-
-		var wg sync.WaitGroup
-		iterations := 100
-
-		// This pattern WOULD cause race conditions if we held state reference
-		// across async operations, but our pattern is safe because we don't
-		for range iterations {
-			wg.Go(func() {
-
-				// Safe pattern: get, modify, set immediately
-				state := testRoom.State().(*dicegame.GameState)
-				if player, exists := state.Players["A"]; exists {
-					player.Score += 1
-				}
-				testRoom.SetState(state)
-			})
-		}
-
-		wg.Wait()
-
-		finalState := testRoom.State().(*dicegame.GameState)
-		t.Logf("Player A final score: %d (expected: unpredictable due to lost updates)",
-			finalState.Players["A"].Score)
 	})
 }
 
@@ -181,7 +138,10 @@ func TestConcurrentStateAccessSimulatingRealGame(t *testing.T) {
 				defer wg.Done()
 
 				// Simulate a game action handler (like handleRoll or handleSelect)
-				simulateGameAction(testRoom, msgNum%2 == 0)
+				testRoom.Run(func() error {
+					simulateGameAction(testRoom, msgNum%2 == 0)
+					return nil
+				})
 				processedMessages.Add(1)
 			}(i)
 		}
@@ -190,9 +150,11 @@ func TestConcurrentStateAccessSimulatingRealGame(t *testing.T) {
 
 		t.Logf("Processed %d messages concurrently", processedMessages.Load())
 		finalState := testRoom.State().(*dicegame.GameState)
-		t.Logf("Final state - Player 1 score: %d, Player 2 score: %d",
-			finalState.Players["player1"].Score,
-			finalState.Players["player2"].Score)
+		for _, id := range []string{"player1", "player2"} {
+			if want := messageCount / 2 * 10; finalState.Players[id].Score != want {
+				t.Errorf("%s: expected score %d, got %d", id, want, finalState.Players[id].Score)
+			}
+		}
 	})
 }
 
@@ -216,7 +178,6 @@ func simulateGameAction(room interfaces.Room, isPlayer1 bool) {
 	state.Dice = []int{1, 2, 3, 4, 5, 6}
 	state.SelectedDice = make([]int, 0)
 
-	// Immediately set state (this is the safe pattern)
 	room.SetState(state)
 }
 
@@ -254,15 +215,18 @@ func TestStateIsolationBetweenRooms(t *testing.T) {
 	iterations := 50
 
 	for range iterations {
-		for roomIndex, room := range []*GameRoom{room1, room2, room3} {
+		for _, room := range []*GameRoom{room1, room2, room3} {
 			wg.Add(1)
-			go func(r *GameRoom, idx int) {
+			go func(r *GameRoom) {
 				defer wg.Done()
 
-				state := r.State().(*dicegame.GameState)
-				state.Players["A"].Score += 10
-				r.SetState(state)
-			}(room, roomIndex)
+				r.Run(func() error {
+					state := r.State().(*dicegame.GameState)
+					state.Players["A"].Score += 10
+					r.SetState(state)
+					return nil
+				})
+			}(room)
 		}
 	}
 
@@ -280,108 +244,6 @@ func TestStateIsolationBetweenRooms(t *testing.T) {
 	if state1.TargetScore != 10000 || state2.TargetScore != 20000 || state3.TargetScore != 30000 {
 		t.Error("Room states were not properly isolated")
 	}
-}
-
-// TestLongRunningOperationPattern tests the unsafe pattern we want to avoid
-func TestLongRunningOperationPattern(t *testing.T) {
-	registry := game.NewRegistry()
-	dicegame.RegisterDiceGame(registry)
-	manager := NewRoomManager(registry)
-
-	testRoom := NewRoom(manager, "dicegame", nil)
-
-	initialState := &dicegame.GameState{
-		Players:      make(map[string]*dicegame.Player),
-		Started:      false,
-		Dice:         make([]int, 6),
-		SelectedDice: make([]int, 0),
-		SetAside:     make([]int, 0),
-		TargetScore:  10000,
-	}
-	initialState.Players["A"] = &dicegame.Player{ID: "A", Name: "Player A", Score: 0}
-	testRoom.SetState(initialState)
-
-	t.Run("UnsafePatternWithDelay", func(t *testing.T) {
-		var wg sync.WaitGroup
-		iterations := 10
-
-		for i := range iterations {
-			wg.Add(1)
-			go func(idx int) {
-				defer wg.Done()
-
-				// BAD: Get state
-				state := testRoom.State().(*dicegame.GameState)
-
-				// BAD: Simulate long operation (e.g., external API call, database query)
-				time.Sleep(10 * time.Millisecond)
-
-				// BAD: Modify state after delay - other goroutines may have changed it!
-				state.Players["A"].Score += 100
-
-				// BAD: Write back potentially stale state
-				testRoom.SetState(state)
-			}(i)
-		}
-
-		wg.Wait()
-
-		finalState := testRoom.State().(*dicegame.GameState)
-		expectedScore := iterations * 100
-		actualScore := finalState.Players["A"].Score
-
-		t.Logf("Expected score: %d, Actual score: %d", expectedScore, actualScore)
-
-		if actualScore != expectedScore {
-			t.Logf("⚠️  Lost updates detected! This demonstrates why holding state references across async operations is unsafe.")
-			t.Logf("This is expected for this test - it shows the problem the architecture review is warning about.")
-		}
-	})
-
-	t.Run("SafePatternWithDelay", func(t *testing.T) {
-		// Reset state
-		initialState := &dicegame.GameState{
-			Players:      make(map[string]*dicegame.Player),
-			Started:      false,
-			Dice:         make([]int, 6),
-			SelectedDice: make([]int, 0),
-			SetAside:     make([]int, 0),
-			TargetScore:  10000,
-		}
-		initialState.Players["B"] = &dicegame.Player{ID: "B", Name: "Player B", Score: 0}
-		testRoom.SetState(initialState)
-
-		var wg sync.WaitGroup
-		iterations := 10
-
-		for i := range iterations {
-			wg.Add(1)
-			go func(idx int) {
-				defer wg.Done()
-
-				// GOOD: Do long operation first
-				time.Sleep(10 * time.Millisecond)
-
-				// GOOD: Get state right before using it
-				state := testRoom.State().(*dicegame.GameState)
-
-				// GOOD: Modify immediately
-				state.Players["B"].Score += 100
-
-				// GOOD: Set immediately after modifying
-				testRoom.SetState(state)
-			}(i)
-		}
-
-		wg.Wait()
-
-		finalState := testRoom.State().(*dicegame.GameState)
-		actualScore := finalState.Players["B"].Score
-
-		t.Logf("Player B score with safer pattern: %d", actualScore)
-		t.Logf("Note: Even this pattern can lose updates with concurrent access,")
-		t.Logf("but it's safer than holding state references across async operations.")
-	})
 }
 
 // BenchmarkConcurrentStateAccess benchmarks the performance of concurrent state access
@@ -407,9 +269,12 @@ func BenchmarkConcurrentStateAccess(b *testing.B) {
 
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
-			state := testRoom.State().(*dicegame.GameState)
-			state.Players["A"].Score += 1
-			testRoom.SetState(state)
+			testRoom.Run(func() error {
+				state := testRoom.State().(*dicegame.GameState)
+				state.Players["A"].Score += 1
+				testRoom.SetState(state)
+				return nil
+			})
 		}
 	})
 }

@@ -63,7 +63,7 @@ nx deploy <project>
 ```
 
 - **Web clients** → Cloudflare (via the local `@hub/plugin:cloudflare` executor and `wrangler`).
-- **APIs** → Docker images pushed to GHCR, deployed to Railway (via `@hub/plugin:deploy-docker`).
+- **APIs** → Docker images pushed to GHCR, deployed to Railway (via `@hub/plugin:deploy-docker`). The `railway` option names the service, and the target fails if that service does not start.
 
 ## TypeScript project references
 

@@ -109,7 +109,11 @@ func (g *Game) InitializeRoom(_ context.Context, room interfaces.Room, _ json.Ra
 			if room.IsClosed() {
 				return
 			}
-			g.tick(room, t, now)
+			// As an event of the room, so a panic in here costs one tick and not the whole server.
+			_ = room.Run(func() error {
+				g.tick(room, t, now)
+				return nil
+			})
 		}
 	}()
 	return nil
@@ -278,9 +282,8 @@ func (g *Game) tick(room interfaces.Room, t *table, now time.Time) {
 		g.try(room, t, Action{Type: "reset"})
 	}
 	if !t.turnAt.IsZero() && now.After(t.turnAt) && t.state.Turn != nil {
-		if !g.try(room, t, botAction(&t.state, *t.state.Turn, g.rng)) {
-			t.turnAt = now.Add(awayTime) // not again on every tick
-		}
+		t.turnAt = now.Add(awayTime) // if the move fails or panics, it is not tried again on every tick
+		g.try(room, t, botAction(&t.state, *t.state.Turn, g.rng))
 	}
 }
 

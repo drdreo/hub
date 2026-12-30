@@ -60,11 +60,7 @@
                 "executor": "@hub/plugin:deploy-docker",
                 "dependsOn": [
                     "build"
-                ],
-                "options": {
-                    "projectId": "43c1ac83-2fa7-40f1-9f85-d9745f3ef49b",
-                    "redeploy": true
-                }
+                ]
             },
             "docker-build": {
                 "command": "docker build -f apps/tell-it-api/Dockerfile . -t tell-it-api"

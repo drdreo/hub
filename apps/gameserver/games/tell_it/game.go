@@ -7,9 +7,15 @@ import (
 	"gameserver/games/tell_it/models"
 	"gameserver/internal/interfaces"
 	"gameserver/internal/protocol"
-	"github.com/rs/zerolog/log"
+	"gameserver/internal/safe"
 	"time"
+
+	"github.com/getsentry/sentry-go"
+	"github.com/rs/zerolog/log"
 )
+
+// storeTimeout leaves a sleeping database enough time to wake up
+const storeTimeout = time.Minute
 
 type GameStatus string
 
@@ -386,16 +392,21 @@ func (g *Game) EndGame(state *GameState, room interfaces.Room) {
 	})
 	room.Broadcast(msg)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
 	if g.dbService == nil {
 		log.Warn().Str("room", state.RoomName).Msg("dbService is nil; stories not persisted")
 		return
 	}
-	if err := g.dbService.StoreStories(ctx, state.RoomName, stories); err != nil {
-		log.Error().Err(err).Msg("Failed to persist stories")
-	}
+
+	// The database may need to wake up first, so the room does not wait for it
+	roomName := state.RoomName
+	safe.Go("store tell-it stories", func() {
+		ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+		defer cancel()
+		if err := g.dbService.StoreStories(ctx, roomName, stories); err != nil {
+			log.Error().Err(err).Str("room", roomName).Msg("Failed to persist stories")
+			sentry.CaptureException(err)
+		}
+	})
 }
 
 func (g *Game) RestartGame(state *GameState, room interfaces.Room) {
