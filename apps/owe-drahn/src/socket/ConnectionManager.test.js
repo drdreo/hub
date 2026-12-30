@@ -91,4 +91,23 @@ describe("ConnectionManager health check", () => {
         expect(sockets[0].readyState).toBe(FakeSocket.CLOSED);
         expect(sockets.length).toBeGreaterThan(1);
     });
+
+    it("does not reconnect by itself when the player continued in another tab", () => {
+        sockets[0].readyState = FakeSocket.CLOSED;
+        sockets[0].onclose({ code: 4001, reason: "" });
+        vi.advanceTimersByTime(60 * 1000);
+
+        expect(sockets).toHaveLength(1);
+    });
+
+    it("keeps its connection when an older one is reported as replaced", () => {
+        sockets[0].readyState = FakeSocket.CLOSED;
+        manager.connect();
+        sockets[1].onopen();
+        sockets[0].onclose({ code: 4001, reason: "" });
+        sockets[1].close();
+        vi.advanceTimersByTime(60 * 1000);
+
+        expect(sockets).toHaveLength(3);
+    });
 });

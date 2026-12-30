@@ -17,8 +17,11 @@ type Options struct {
 	Room    string // empty lets the server choose
 	// ReconnectAfter drops the connection of the first player after that many of its moves. 0 never does.
 	ReconnectAfter int
-	ReactionTime   time.Duration     // pause before each move, so that a browser at the table can show its animations
-	Print          func(line string) // called for each message, may be nil
+	// VanishAfter and LeaveAfter take the first player out of the game after that many of its moves, by a lost
+	// connection or on purpose. The others play on to the end.
+	VanishAfter, LeaveAfter int
+	ReactionTime            time.Duration     // pause before each move, so that a browser at the table can show its animations
+	Print                   func(line string) // called for each message, may be nil
 }
 
 // Result describes a finished game
@@ -115,6 +118,9 @@ func Play(ctx context.Context, o Options) (result Result, err error) {
 		}
 		idle := true
 		for i, p := range t.Players {
+			if p.gone {
+				continue
+			}
 			news, err := p.readAll()
 			if err != nil {
 				return result, err
@@ -133,6 +139,15 @@ func Play(ctx context.Context, o Options) (result Result, err error) {
 						return result, err
 					}
 				}
+				if i == 0 && (o.VanishAfter > 0 && p.moves == o.VanishAfter || o.LeaveAfter > 0 && p.moves == o.LeaveAfter) {
+					if o.LeaveAfter == p.moves {
+						if err := p.leave(); err != nil {
+							return result, err
+						}
+					}
+					p.drop()
+					continue
+				}
 				// The table may have changed during the pause, for example because a browser reloaded
 				if _, err := p.readAll(); err != nil {
 					return result, err
@@ -143,6 +158,9 @@ func Play(ctx context.Context, o Options) (result Result, err error) {
 				if o.ReconnectAfter > 0 {
 					return result, fmt.Errorf("%s before %s made %d moves, so it never reconnected",
 						result.Outcome, t.Players[0].Name, o.ReconnectAfter)
+				}
+				if o.VanishAfter+o.LeaveAfter > 0 && !t.Players[0].gone {
+					return result, fmt.Errorf("%s before %s was gone", result.Outcome, t.Players[0].Name)
 				}
 				return result, nil
 			}

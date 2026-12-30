@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"gameserver/internal/interfaces"
@@ -40,17 +41,21 @@ type roomListUpdate struct {
 type ReconnectPayload struct {
 	ClientID string `json:"clientId"`
 	RoomID   string `json:"roomId"`
+	Token    string `json:"token"`
+	TakeOver bool   `json:"takeOver"`
 }
 
 type ReconnectResponse struct {
 	RoomID   string `json:"roomId"`
 	ClientID string `json:"clientId"`
 	GameType string `json:"gameType"`
+	Token    string `json:"token,omitempty"` // secret, only for the owner
 }
 
 type JoinResponse struct {
 	ClientID string `json:"clientId"`
 	RoomID   string `json:"roomId"`
+	Token    string `json:"token,omitempty"` // secret, only for the owner
 }
 
 type RoomListInfo struct {
@@ -135,6 +140,7 @@ func (r *Router) handleJoinRoom(ctx context.Context, client interfaces.Client, d
 		response := &JoinResponse{
 			ClientID: client.ID(),
 			RoomID:   client.Room().ID(),
+			Token:    client.Room().Token(client.ID()),
 		}
 
 		// trying to auto-reconnect when client tries to join a room
@@ -184,6 +190,9 @@ func (r *Router) handleJoinRoom(ctx context.Context, client interfaces.Client, d
 		}
 	}
 
+	if joinOptions.UseToken {
+		room.SetToken(rand.Text(), client.ID())
+	}
 	err := r.gameRegistry.HandleClientJoin(client, room, joinOptions)
 	if err != nil {
 		client.Send(protocol.NewErrorResponse("join_room_result", err.Error()))
@@ -193,6 +202,7 @@ func (r *Router) handleJoinRoom(ctx context.Context, client interfaces.Client, d
 	response := &JoinResponse{
 		ClientID: client.ID(),
 		RoomID:   room.ID(),
+		Token:    room.Token(client.ID()),
 	}
 
 	// Configure Sentry scope for observability (isolated per request)
@@ -238,11 +248,23 @@ func (r *Router) handleLeaveRoom(client interfaces.Client) {
 	// Clear session since player explicitly left
 	sessionStore := session.GetSessionStore()
 	sessionStore.RemoveSession(client.ID())
+	room.RemoveToken(room.Token(client.ID()))
 
 	log.Info().Str("clientId", client.ID()).Str("roomID", roomID).Msg("client left room")
 
 	client.Send(protocol.NewSuccessResponse("leave_room_result", nil))
 	r.BroadcastRoomListChange(room.GameType())
+}
+
+// HandleDisconnect tells the game that a client lost its connection without leaving
+func (r *Router) HandleDisconnect(client interfaces.Client) {
+	room := client.Room()
+	if room == nil {
+		return
+	}
+	if err := r.gameRegistry.HandleClientDisconnect(client, room); err != nil {
+		log.Error().Err(err).Str("clientID", client.ID()).Msg("failed to notify game about lost connection")
+	}
 }
 
 // handleReconnect tries to reconnect the new socket to an existing room
@@ -261,20 +283,22 @@ func (r *Router) handleReconnect(client interfaces.Client, data json.RawMessage)
 	log.Debug().Str("oldClientID", recon.ClientID).Str("newClientID", client.ID()).Msg("client reconnecting to room")
 
 	sessionStore := session.GetSessionStore()
-	sessionData, exists := sessionStore.GetSession(recon.ClientID)
-	if !exists {
-		log.Warn().Str("clientId", recon.ClientID).Msg(ErrSessionInvalid.Error())
-		client.Send(protocol.NewErrorResponse("reconnect_result", ErrSessionInvalid.Error()))
-		// TODO: maybe auto-remove player from room if doesnt reconnect in a while?
-		return
-	}
+	roomID := recon.RoomID // knows the token
+	if recon.Token == "" {
+		sessionData, exists := sessionStore.GetSession(recon.ClientID)
+		if !exists {
+			log.Warn().Str("clientId", recon.ClientID).Msg(ErrSessionInvalid.Error())
+			client.Send(protocol.NewErrorResponse("reconnect_result", ErrSessionInvalid.Error()))
+			return
+		}
 
-	// The session decides about the room, naming it in the request is optional
-	roomID := sessionData.RoomID
-	if recon.RoomID != "" && recon.RoomID != roomID {
-		log.Warn().Str("recon_room", recon.RoomID).Str("session_room", roomID).Msg("room mismatch")
-		client.Send(protocol.NewErrorResponse("reconnect_result", ErrSessionRoomMismatch.Error()))
-		return
+		// The session decides about the room, naming it in the request is optional
+		roomID = sessionData.RoomID
+		if recon.RoomID != "" && recon.RoomID != roomID {
+			log.Warn().Str("recon_room", recon.RoomID).Str("session_room", roomID).Msg("room mismatch")
+			client.Send(protocol.NewErrorResponse("reconnect_result", ErrSessionRoomMismatch.Error()))
+			return
+		}
 	}
 
 	targetRoom, err := r.roomManager.GetRoom(roomID)
@@ -285,19 +309,23 @@ func (r *Router) handleReconnect(client interfaces.Client, data json.RawMessage)
 	}
 
 	// Join room and reconnect
-	if err = r.gameRegistry.HandleClientReconnect(client, targetRoom, recon.ClientID); err != nil {
+	claim := interfaces.SeatClaim{ClientID: recon.ClientID, Token: recon.Token, TakeOver: recon.TakeOver}
+	if err = r.gameRegistry.HandleClientReconnect(client, targetRoom, claim); err != nil {
 		log.Error().Str("room", roomID).Err(err).Msg("game failed to reconnect client")
 		client.Send(protocol.NewErrorResponse("reconnect_result", err.Error()))
 		return
 	}
 
-	// Remove the old session
-	sessionStore.RemoveSession(recon.ClientID)
+	// Remove the old session. With a token there is none, the room knows the seat.
+	if recon.Token == "" {
+		sessionStore.RemoveSession(recon.ClientID)
+	}
 
 	response := &ReconnectResponse{
 		RoomID:   targetRoom.ID(),
 		ClientID: client.ID(),
 		GameType: targetRoom.GameType(),
+		Token:    recon.Token,
 	}
 
 	// Configure Sentry scope for observability (isolated per request)

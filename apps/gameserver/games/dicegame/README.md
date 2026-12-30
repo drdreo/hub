@@ -15,6 +15,7 @@ A push-your-luck dice game inspired by Kingdom Come: Deliverance 2's dice game a
     4. End their turn to bank points, but only after setting aside at least one scoring die of the last roll
 - After all six dice were set aside, the player can roll six fresh dice
 - If a roll contains no scoring combinations, the player loses all points accumulated in that turn. They can not make another move, and the turn ends after a few seconds
+- A player who leaves, or is disconnected for 6 seconds, loses the unsaved points of the turn. Their turns are skipped until they are back
 - First player to reach the target score (3,000 points) wins
 
 ### Scoring Combinations

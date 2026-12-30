@@ -79,7 +79,7 @@ export const getRoomList = () => {
 export const joinRoom = (roomId, playerName) => {
     return {
         type: JOIN_ROOM,
-        data: { roomId, playerName, gameType: "owedrahn" }
+        data: { roomId, playerName, gameType: "owedrahn", useToken: true }
     };
 };
 

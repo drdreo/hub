@@ -17,8 +17,9 @@ const settle = 100 * time.Millisecond
 //	p1 ready true                                 p1 sends "ready" with the JSON data true
 //	turn roll                                     whoever has the turn sends "roll"
 //	turn chooseNextPlayer {"nextPlayerId":"$p2"}  $p2 is replaced by the ID of p2
-//	p1 reconnect                                  drops the connection of p1 and takes the seat back
-//	p1 drop                                       drops the connection of p1 for good
+//	p1 drop                                       drops the connection of p1
+//	p1 reconnect                                  takes the seat back, drops the connection first if p1 still has one
+//	p1 leave_room                                 leaves on purpose
 //	wait 5s                                       waits, for example for an animation or a timer
 //
 // Errors from the server are printed and do not stop it, so that forbidden moves can be tried as well.
@@ -58,7 +59,7 @@ func (t *Table) command(line string) error {
 		return nil
 	}
 
-	p := t.find(who)
+	p := t.find(who, action == "reconnect")
 	if p == nil {
 		return fmt.Errorf("no such player, or nobody has the turn")
 	}
@@ -66,9 +67,7 @@ func (t *Table) command(line string) error {
 	case "":
 		return fmt.Errorf("expected <player> <message type> [JSON data]")
 	case "drop":
-		p.log.add(p.Name, "--", "connection dropped", nil)
-		p.conn.Close()
-		p.gone = true
+		p.drop()
 	case "reconnect":
 		if err := p.Reconnect(); err != nil {
 			return err
@@ -92,10 +91,10 @@ func (t *Table) command(line string) error {
 }
 
 // find returns the player with that name, or the one whose turn it is for "turn"
-func (t *Table) find(name string) *Player {
+func (t *Table) find(name string, alsoGone bool) *Player {
 	for _, p := range t.Players {
 		var state struct{ CurrentTurn string }
-		if !p.gone && (p.Name == name || name == "turn" && read(p, "game_state", &state) && state.CurrentTurn == p.ID) {
+		if (!p.gone || alsoGone) && (p.Name == name || name == "turn" && read(p, "game_state", &state) && state.CurrentTurn == p.ID) {
 			return p
 		}
 	}

@@ -19,7 +19,6 @@ type DiceGameBot struct {
 	*client.BotClient
 	game   *DiceGame
 	myTurn bool
-	busted bool
 }
 
 func NewDiceGameBot(game *DiceGame, reg interfaces.GameRegistry) *DiceGameBot {
@@ -28,7 +27,6 @@ func NewDiceGameBot(game *DiceGame, reg interfaces.GameRegistry) *DiceGameBot {
 		BotClient: client.NewBotClient(id, reg),
 		game:      game,
 		myTurn:    false,
-		busted:    false,
 	}
 	bot.SetMessageHandler(bot.handleMessage)
 	return bot
@@ -54,18 +52,8 @@ func (b *DiceGameBot) handleMessage(message *protocol.Response) {
 			b.makeNextMove(gameState)
 		}
 
-	case "busted":
-		data, _ := message.Data.(*BustedResponse)
-
-		// Check for bust and if it includes the bots ID
-		b.inRoom(func() {
-			if b.myTurn && data.ClientID == b.ID() {
-				log.Warn().Msg("Bot detected bust and will wait for turn to end")
-				b.busted = true
-			}
-		})
-
 	// ignore these events
+	case "busted":
 	case "error":
 	case "client_join":
 	case "client_joined":
@@ -102,7 +90,7 @@ func (b *DiceGameBot) canMove(state *GameState) bool {
 		return false
 	}
 	// Don't make moves if we're busted
-	if b.busted {
+	if state.Busted {
 		log.Debug().Msg("i am busted, chilling")
 		return false
 	}
@@ -216,7 +204,6 @@ func (b *DiceGameBot) checkBotTurn(state *GameState) {
 		log.Debug().Msg("no longer my turn, cleaning up")
 		// Reset flags when it's no longer the bot's turn
 		b.myTurn = false
-		b.busted = false
 	}
 }
 

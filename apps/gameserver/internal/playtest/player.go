@@ -7,6 +7,7 @@ package playtest
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,8 +29,9 @@ type Player struct {
 	ID, RoomID string
 
 	url, game string
+	token     string // secret, see useToken
 	conn      *websocket.Conn
-	gone      bool // dropped, only used by Manual
+	gone      bool // dropped or left
 	inbox     chan Message
 	latest    map[string]Message // newest message of each type
 	received  map[string]int     // number of messages of each type
@@ -44,6 +46,16 @@ type transcript struct {
 	start time.Time
 	print func(line string)
 	lines []string
+	// secrets are replaced in every line
+	secrets []string
+}
+
+func (t *transcript) hide(secret string) {
+	if secret != "" {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		t.secrets = append(t.secrets, secret)
+	}
 }
 
 func (t *transcript) add(player, direction, msgType string, data any) {
@@ -54,6 +66,9 @@ func (t *transcript) add(player, direction, msgType string, data any) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	line := fmt.Sprintf("%6dms %-6s %s %s %s", time.Since(t.start).Milliseconds(), player, direction, msgType, raw)
+	for _, secret := range t.secrets {
+		line = strings.ReplaceAll(line, secret, "<secret>")
+	}
 	t.lines = append(t.lines, line)
 	if t.print != nil {
 		t.print(line)
@@ -120,6 +135,14 @@ func (p *Player) receive(timeout time.Duration) (m Message, ok bool, err error) 
 		if !open {
 			return m, false, fmt.Errorf("%s was disconnected", p.Name)
 		}
+		if m.Success && (m.Type == "join_room_result" || m.Type == "reconnect_result") {
+			var ids struct{ ClientID, RoomID, Token string }
+			if err := json.Unmarshal(m.Data, &ids); err != nil {
+				return m, true, err
+			}
+			p.ID, p.RoomID, p.token = ids.ClientID, ids.RoomID, ids.Token
+			p.log.hide(p.token)
+		}
 		if m.Success {
 			p.log.add(p.Name, "<-", m.Type, m.Data)
 		} else {
@@ -127,13 +150,6 @@ func (p *Player) receive(timeout time.Duration) (m Message, ok bool, err error) 
 		}
 		p.latest[m.Type] = m
 		p.received[m.Type]++
-		if m.Success && (m.Type == "join_room_result" || m.Type == "reconnect_result") {
-			var ids struct{ ClientID, RoomID string }
-			if err := json.Unmarshal(m.Data, &ids); err != nil {
-				return m, true, err
-			}
-			p.ID, p.RoomID = ids.ClientID, ids.RoomID
-		}
 		return m, true, nil
 	case <-timedOut:
 		return m, false, nil
@@ -159,6 +175,9 @@ func (p *Player) waitFor(msgType string, timeout time.Duration) (Message, error)
 
 func (p *Player) join(roomID string) error {
 	data := map[string]any{"gameType": p.game, "playerName": p.Name}
+	if strategies[p.game].useToken {
+		data["useToken"] = true
+	}
 	if roomID != "" {
 		data["roomId"] = roomID
 	}
@@ -172,18 +191,38 @@ func (p *Player) join(roomID string) error {
 	return err
 }
 
-// Reconnect drops the connection without leaving and takes the seat back on a new one
-func (p *Player) Reconnect() error {
-	oldID, roomID := p.ID, p.RoomID
+func (p *Player) leave() error {
+	if err := p.Send("leave_room", nil); err != nil {
+		return err
+	}
+	_, err := p.waitFor("leave_room_result", 5*time.Second)
+	return err
+}
+
+// drop ends the connection without leaving
+func (p *Player) drop() {
 	p.log.add(p.Name, "--", "connection dropped", nil)
 	p.conn.Close()
+	p.gone = true
+}
+
+// Reconnect drops the connection, if it still has one, and takes the seat back on a new one
+func (p *Player) Reconnect() error {
+	if !p.gone {
+		p.drop()
+	}
 	if err := p.connect(); err != nil {
 		return err
 	}
-	// The server only offers the seat once it noticed the drop
+	p.gone = false
+	claim := map[string]any{"clientId": p.ID, "roomId": p.RoomID}
+	if p.token != "" {
+		claim["token"], claim["takeOver"] = p.token, true
+	}
+	// Without a token the server only offers the seat once it noticed the drop
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		if err := p.Send("reconnect", map[string]any{"clientId": oldID, "roomId": roomID}); err != nil {
+		if err := p.Send("reconnect", claim); err != nil {
 			return err
 		}
 		m, err := p.waitFor("reconnect_result", 5*time.Second)

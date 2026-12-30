@@ -143,6 +143,16 @@ func TestEndTurn(t *testing.T) {
 		tb.assertScores(150, 0)
 		tb.assertNewTurn(tb.p2)
 	})
+	play(t, "gives the next turn to the same player while the other is away", "1,2,2,3,4,6, 1,2,2,3,4,6", func(t *testing.T, tb *table) {
+		tb.leave(tb.p2)
+		for turn := 1; turn <= 2; turn++ {
+			tb.mustSend(tb.p1, "roll", nil)
+			tb.setAside(tb.p1, false, 0)
+			tb.mustSend(tb.p1, "end_turn", nil)
+			tb.assertScores(turn*100, 0)
+			tb.assertNewTurn(tb.p1)
+		}
+	})
 	play(t, "can win", "1,2,3,4,5,6, 1,2,3,4,5,6", func(t *testing.T, tb *table) {
 		tb.room.State().(*GameState).Players["p1"].Name = "Ann"
 		for range 2 {
