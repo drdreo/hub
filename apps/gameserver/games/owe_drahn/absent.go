@@ -38,10 +38,11 @@ func (g *Game) setAbsent(room interfaces.Room, state *GameState, player *Player)
 	}
 }
 
-// expectReturn removes an absent player who is not back in time for the next game
+// expectReturn removes a player from the waiting room who is not back in time. The time starts with this call.
 func (g *Game) expectReturn(room interfaces.Room, state *GameState, player *Player) {
-	since := player.awaySince
-	wait := lobbyGrace - time.Since(since)
+	since := time.Now()
+	player.awaySince = since
+	wait := lobbyGrace
 	if player.left {
 		wait = 0
 	}

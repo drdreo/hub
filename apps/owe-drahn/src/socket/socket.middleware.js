@@ -121,6 +121,8 @@ export function createSocketMiddleware() {
                     setSessionData("clientId", null);
                     setSessionData("roomId", null);
                     setSessionData("token", null);
+                    // Without the seat, nothing keeps a tab offline whose player continued in another one
+                    connectionManager.connect();
                     break;
 
                 case CONNECTION_HANDSHAKE:

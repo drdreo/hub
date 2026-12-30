@@ -157,6 +157,73 @@ func TestLeavingEndsTheTurnWithoutPoints(t *testing.T) {
 	})
 }
 
+func TestJoiningAgainAfterLeaving(t *testing.T) {
+	onTable(t, "gets the turns again", "1,2,2,3,4,6, 1,2,2,3,4,6", func(t *testing.T, tb *table) {
+		tb.leave(tb.p1)
+		tb.expectTurn("after leaving", tb.p2)
+		if err := tb.room.Join(tb.p1); err != nil {
+			t.Fatal(err)
+		}
+		tb.room.Run(func() error {
+			tb.game.OnClientJoin(tb.p1, tb.room, interfaces.CreateRoomOptions{PlayerName: "again"})
+			return nil
+		})
+		tb.mustSend(tb.p2, "roll", nil)
+		tb.setAside(tb.p2, true, 0)
+		tb.expectTurn("after the turn of the other player", tb.p1)
+		tb.wait(time.Hour)
+		tb.expectTurn("later", tb.p1)
+		tb.mustSend(tb.p1, "roll", nil)
+	})
+}
+
+func TestGameWaitsWhileOnlySomebodyWatches(t *testing.T) {
+	onTable(t, "", "", func(t *testing.T, tb *table) {
+		watcher := client.NewClientMock("watcher")
+		if err := tb.room.Join(watcher); err != nil {
+			t.Fatal(err)
+		}
+		tb.drop(tb.p1)
+		tb.drop(tb.p2)
+		watcher.ClearMessages()
+		tb.wait(time.Hour)
+		tb.expectTurn("while both players are gone", tb.p1)
+		if got := tb.countMessages(watcher, "game_state"); got != 0 {
+			t.Errorf("the watcher got %d updates, want none", got)
+		}
+		back := tb.comeBack(tb.p2)
+		tb.wait(tb.game.AwayTime)
+		tb.expectTurn("after one came back", back)
+	})
+}
+
+func TestLeavingBeforeTheStartFreesTheSeat(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		registry := game.NewRegistry()
+		registry.RegisterGame(NewDiceGame())
+		r := room.NewRoom(nil, "dicegame", nil)
+		registry.InitializeRoom(t.Context(), r, nil)
+		join := func(id string) *client.ClientMock {
+			c := client.NewClientMock(id)
+			if err := registry.HandleClientJoin(c, r, interfaces.CreateRoomOptions{PlayerName: id}); err != nil {
+				t.Fatal(err)
+			}
+			return c
+		}
+		gone := join("gone")
+		registry.HandleClientLeave(gone, r)
+		r.Leave(gone)
+
+		for i, id := range []string{"p1", "p2"} {
+			join(id)
+			state := r.State().(*GameState)
+			if len(state.Players) != i+1 || state.Started != (i == 1) {
+				t.Fatalf("%d players, started %t after %s joined", len(state.Players), state.Started, id)
+			}
+		}
+	})
+}
+
 func TestAbsenceAndBusts(t *testing.T) {
 	onTable(t, "dropping after a bust ends the turn once", "2,2,3,3,4,6, 1,2,2,3,4,6", func(t *testing.T, tb *table) {
 		tb.mustSend(tb.p1, "roll", nil)

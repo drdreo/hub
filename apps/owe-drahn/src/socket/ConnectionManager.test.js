@@ -100,6 +100,31 @@ describe("ConnectionManager health check", () => {
         expect(sockets).toHaveLength(1);
     });
 
+    it("forgets moves made before and after the player continued in another tab", () => {
+        sockets[0].readyState = FakeSocket.CLOSED;
+        manager.send("roll");
+        sockets[0].onclose({ code: 4001, reason: "" });
+        manager.send("loseLife");
+
+        manager.connect(); // looking at the tab again
+        manager.send("ready", true);
+        sockets[1].onopen();
+
+        expect(sockets[1].sent).toEqual(["ready"]);
+    });
+
+    it("stays offline when the network is back, until the player looks at it again", () => {
+        sockets[0].readyState = FakeSocket.CLOSED;
+        sockets[0].onclose({ code: 4001, reason: "" });
+        const connect = vi.spyOn(manager, "connect"); // the managers of earlier tests also listen
+
+        window.dispatchEvent(new Event("online"));
+        expect(connect).not.toHaveBeenCalled();
+
+        document.dispatchEvent(new Event("visibilitychange"));
+        expect(connect).toHaveBeenCalledOnce();
+    });
+
     it("keeps its connection when an older one is reported as replaced", () => {
         sockets[0].readyState = FakeSocket.CLOSED;
         manager.connect();
