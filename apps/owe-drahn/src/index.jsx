@@ -20,6 +20,8 @@ Sentry.init({
     dsn: import.meta.env.VITE_SENTRY_DSN,
     integrations: [Sentry.browserTracingIntegration()],
     tracesSampleRate: 0.1,
+    // Sentry 11 collects all of this by default, earlier versions did not
+    dataCollection: { userInfo: false, cookies: false, httpHeaders: false, httpBodies: [] },
     // Set `tracePropagationTargets` to control for which URLs distributed tracing should be enabled
     tracePropagationTargets: [
         "localhost",
