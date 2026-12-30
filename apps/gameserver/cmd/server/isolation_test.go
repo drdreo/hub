@@ -70,16 +70,11 @@ func startTestServer(t *testing.T, games ...interfaces.Game) *testServer {
 	rt := router.NewRouter(context.Background(), clients, rooms, registry)
 	rooms.SetRoomListChangeCallback(rt.BroadcastRoomListChange)
 
-	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
+	previousCheck := upgrader.CheckOrigin
+	upgrader.CheckOrigin = func(*http.Request) bool { return true }
+	t.Cleanup(func() { upgrader.CheckOrigin = previousCheck })
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		conn, err := upgrader.Upgrade(w, r, nil)
-		if err != nil {
-			return
-		}
-		c := client.NewWebsocketClient(conn, clients, r.URL.Query().Get("game"))
-		c.OnMessage = func(m []byte) { rt.HandleMessage(c, m) }
-		c.OnDisconnect = func() { rt.HandleDisconnect(c) }
-		c.StartPumps()
+		wsHandler(w, r, rt, clients)
 	}))
 	t.Cleanup(srv.Close)
 	return &testServer{router: rt, rooms: rooms, url: "ws" + strings.TrimPrefix(srv.URL, "http")}

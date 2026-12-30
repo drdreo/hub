@@ -32,6 +32,13 @@ func NewPlayer(id string, name string) *Player {
 	}
 }
 
+// comeBack ends the absence of a player
+func (p *Player) comeBack() {
+	p.IsConnected = true
+	p.awaySince = time.Time{}
+	p.left = false
+}
+
 func (p *Player) Reset() {
 	p.Life = 6
 	p.IsReady = false

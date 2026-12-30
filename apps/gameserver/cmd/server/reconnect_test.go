@@ -9,6 +9,7 @@ import (
 
 	"gameserver/games/owe_drahn"
 	owedrahndb "gameserver/games/owe_drahn/database"
+	"gameserver/internal/session"
 
 	"github.com/gorilla/websocket"
 )
@@ -235,5 +236,31 @@ func TestReconnectWithATokenKeepsOtherSessions(t *testing.T) {
 	}
 	if _, err := srv.reconnect(t, other, false); err != "" {
 		t.Errorf("the other player can not come back: %s", err)
+	}
+}
+
+func TestOnlySeatsWithoutATokenLeaveASession(t *testing.T) {
+	srv := startOweDrahn(t)
+	legacyConn, legacy := srv.sit(t, "room", false)
+	droppedConn, dropped := srv.sit(t, "room", true)
+	replacedConn, replaced := srv.sit(t, "room", true)
+
+	srv.drop(t, legacyConn, "room", legacy.ClientID)
+	srv.drop(t, droppedConn, "room", dropped.ClientID)
+	if _, err := srv.reconnect(t, replaced, true); err != "" {
+		t.Fatal(err)
+	}
+	if err := replacedConn.waitFor("nothing"); err == nil {
+		t.Fatal("the old connection is still open")
+	}
+
+	time.Sleep(50 * time.Millisecond) // the server stores sessions right before or after the connection ends
+	for name, tt := range map[string]struct {
+		seat seat
+		want bool
+	}{"legacy": {legacy, true}, "dropped": {dropped, false}, "replaced": {replaced, false}} {
+		if _, got := session.GetSessionStore().GetSession(tt.seat.ClientID); got != tt.want {
+			t.Errorf("%s: session exists %t, want %t", name, got, tt.want)
+		}
 	}
 }

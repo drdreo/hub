@@ -74,6 +74,16 @@ func (g *Game) InitializeRoom(ctx context.Context, room interfaces.Room, options
 func (g *Game) OnClientJoin(client interfaces.Client, room interfaces.Room, options interfaces.CreateRoomOptions) {
 	state := room.State().(*GameState)
 
+	// Somebody who left and joins again on the same connection still has the seat
+	if player := g.GetPlayer(client.ID(), state); player != nil {
+		player.comeBack()
+		if state.CurrentTurn == player.ID {
+			g.expectMove(room, state)
+		}
+		g.broadcastGameState(room)
+		return
+	}
+
 	// If the game has started, the new client becomes a spectator
 	if state.Started {
 		client.Send(protocol.NewErrorResponse("error", "game has started"))
@@ -124,8 +134,7 @@ func (g *Game) OnClientReconnect(client interfaces.Client, room interfaces.Room,
 		return errors.New("no player found with provided ID")
 	}
 
-	oldPlayer.IsConnected = true
-	oldPlayer.awaySince = time.Time{}
+	oldPlayer.comeBack()
 
 	// Update player ID and state map references
 	oldPlayer.ID = client.ID()

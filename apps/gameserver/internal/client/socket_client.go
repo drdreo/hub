@@ -130,6 +130,11 @@ func (c *WebSocketClient) SetRoom(room interfaces.Room) {
 
 // Close terminates the client connection
 func (c *WebSocketClient) Close() {
+	c.close(true)
+}
+
+// close stores a session for a reconnect with only the client ID, if wanted and if the seat has no token
+func (c *WebSocketClient) close(storeSession bool) {
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
@@ -142,17 +147,15 @@ func (c *WebSocketClient) Close() {
 
 	// The lock is released before calling the room. The room calls back into clients, so holding both can deadlock.
 
-	// Store session if client is in a room
 	if room != nil {
-		// Get the global session store (see integration notes below)
-		sessionStore := session.GetSessionStore()
-
-		sessionStore.StoreSession(c.id, session.SessionData{
-			ClientID: c.id,
-			RoomID:   room.ID(),
-			GameType: room.GameType(),
-			LeftAt:   time.Now(),
-		})
+		if storeSession && room.Token(c.id) == "" {
+			session.GetSessionStore().StoreSession(c.id, session.SessionData{
+				ClientID: c.id,
+				RoomID:   room.ID(),
+				GameType: room.GameType(),
+				LeftAt:   time.Now(),
+			})
+		}
 		room.Leave(c)
 	}
 
@@ -165,7 +168,7 @@ func (c *WebSocketClient) Close() {
 func (c *WebSocketClient) CloseReplaced() {
 	reason := websocket.FormatCloseMessage(closeReplaced, "continued on another connection")
 	c.conn.WriteControl(websocket.CloseMessage, reason, time.Now().Add(time.Second))
-	c.Close()
+	c.close(false) // the seat is taken
 }
 
 // StartPumps begins reading from and writing to the websocket

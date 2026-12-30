@@ -279,6 +279,36 @@ func TestLeavingARunningGame(t *testing.T) {
 	})
 }
 
+// The client keeps its connection, and with it the client ID, when somebody goes to the start page and joins again
+func TestJoiningAgainAfterLeaving(t *testing.T) {
+	joinAgain := func(t *testing.T, tb *liveTable, player int) {
+		t.Helper()
+		if err := tb.registry.HandleClientJoin(tb.clients[player], tb.room, interfaces.CreateRoomOptions{PlayerName: "again"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	onLiveTable(t, "gives the turn back", 2, func(t *testing.T, tb *liveTable) {
+		tb.start("4")
+		tb.leave(0)
+		tb.wait(playDelay - time.Second)
+		joinAgain(t, tb, 0)
+		tb.wait(time.Hour)
+		tb.expect("after joining again", 0, 0)
+		tb.must(0, "roll", nil)
+		tb.expect("after their move", 1, 4)
+	})
+	onLiveTable(t, "keeps the seat for the next game", 2, func(t *testing.T, tb *liveTable) {
+		tb.start("6")
+		tb.leave(1)
+		joinAgain(t, tb, 1)
+		tb.change(func(s *GameState) { s.CurrentValue = 15 })
+		tb.must(0, "roll", nil)
+		tb.wait(time.Hour)
+		tb.expectLobby("after the game", 2, false)
+		tb.must(1, "ready", true)
+	})
+}
+
 func TestGameWaitsWhileNobodyIsThere(t *testing.T) {
 	onLiveTable(t, "and continues with the first one back", 2, func(t *testing.T, tb *liveTable) {
 		tb.start("4")
@@ -304,7 +334,7 @@ func TestGameWaitsWhileNobodyIsThere(t *testing.T) {
 }
 
 func TestAbsentPlayersAfterTheGame(t *testing.T) {
-	onLiveTable(t, "lose their seat", 4, func(t *testing.T, tb *liveTable) {
+	onLiveTable(t, "have the grace time of the waiting room", 4, func(t *testing.T, tb *liveTable) {
 		tb.start("6")
 		tb.drop(1) // long before the end
 		tb.wait(time.Minute)
@@ -316,11 +346,11 @@ func TestAbsentPlayersAfterTheGame(t *testing.T) {
 		tb.must(0, "roll", nil)
 		tb.drop(2) // just now
 		tb.wait(5 * time.Second)
-		tb.expectLobby("after the reset", 3, false)
+		tb.expectLobby("after the reset", 4, false)
 		tb.must(0, "ready", true)
 		tb.must(3, "ready", true)
-		tb.wait(lobbyGrace - 6*time.Second)
-		tb.expectLobby("before the time is up", 3, false)
+		tb.wait(lobbyGrace - time.Second)
+		tb.expectLobby("before the time is up", 4, false)
 		tb.wait(time.Second)
 		tb.expectLobby("after it", 2, true)
 	})
