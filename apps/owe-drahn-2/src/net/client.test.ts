@@ -9,7 +9,7 @@ class Socket {
     onopen?: () => void;
     onclose?: () => void;
     onmessage?: (e: { data: string }) => void;
-    constructor() {
+    constructor(readonly url: string) {
         sockets.push(this);
     }
     send(m: string) {
@@ -28,7 +28,10 @@ class Socket {
         this.onclose?.();
     }
     say(data: ServerMsg) {
-        this.onmessage?.({ data: JSON.stringify([{ type: "od2", success: true, data }]) });
+        this.hear({ type: "od2", success: true, data });
+    }
+    hear(m: { type: string; success: boolean; error?: string; data?: unknown }) {
+        this.onmessage?.({ data: JSON.stringify([m]) });
     }
 }
 const welcome = (key?: string) => ({ t: "welcome", you: "s1", state: {}, key }) as ServerMsg;
@@ -91,4 +94,52 @@ it("tells the server when it leaves", () => {
     sockets[0]!.up();
     room.close();
     expect(sockets[0]!.sent.at(-1)!.type).toBe("leave_room");
+});
+
+it("speaks the language of the game server", () => {
+    const got: ServerMsg[] = [],
+        status: string[] = [],
+        room = onlineRoom(
+            "A-b",
+            { name: "Resi" },
+            m => got.push(m),
+            s => status.push(s)
+        ),
+        line = sockets[0]!;
+    expect(line.url).toMatch(/^ws:.*\/ws\?game=owedrahn2$/);
+    line.up();
+    expect(line.sent[0]).toMatchObject({
+        type: "join_room",
+        data: { gameType: "owedrahn2", roomId: "od2-a-b", playerName: "Resi" }
+    });
+    line.hear({ type: "join_room_result", success: true });
+    expect(status).toEqual(["open"]);
+    // Bots are the server's business, everything else is ours.
+    room.send({ t: "addBot" });
+    room.send({ t: "choose", target: "s2" });
+    expect(line.sent.slice(1)).toEqual([
+        { type: "add_bot", data: {} },
+        { type: "od2", data: { t: "choose", target: "s2" } }
+    ]);
+});
+
+it("says why something was refused", () => {
+    const got: ServerMsg[] = [];
+    onlineRoom("a-b", { name: "Resi" }, m => got.push(m));
+    sockets[0]!.up();
+    for (const type of ["error", "add_bot_result", "join_room_result"])
+        sockets[0]!.hear({ type, success: false, error: `no ${type}` });
+    expect(got).toEqual([
+        { t: "error", message: "no error" },
+        { t: "error", message: "no add_bot_result" },
+        { t: "error", message: "no join_room_result" }
+    ]);
+});
+
+it("forgets the key once it only watches", () => {
+    onlineRoom("a-b", { name: "Resi" }, () => {});
+    sockets[0]!.up();
+    sockets[0]!.say(welcome("secret"));
+    sockets[0]!.say(welcome());
+    expect(hasSeat("a-b")).toBe(false);
 });

@@ -1,5 +1,6 @@
 import { useDispatch } from "react-redux";
 import { useEffect } from "react";
+import { storeAuthUser } from "../auth.actions.js";
 import { useFirebase } from "../Firebase/index.js";
 
 export const useAuth = () => {
@@ -16,8 +17,7 @@ export const useAuth = () => {
         // Optional auth listener
         firebase.onAuthUserListener(
             authUser => {
-                localStorage.setItem("authUser", JSON.stringify(authUser));
-                dispatch({ type: "AUTH_USER_SET", authUser });
+                dispatch(storeAuthUser(authUser));
             },
             () => {
                 localStorage.removeItem("authUser");

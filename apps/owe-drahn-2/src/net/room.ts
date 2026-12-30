@@ -102,7 +102,8 @@ export class RoomCore {
                 if (bot && this.state.phase === "lobby") this.act({ type: "leave", id: bot.id }, id);
                 return;
             }
-            case "stake":
+            case "stake": // Local keeps the amount. Here it only matters who has to get ready again.
+                return this.act({ type: "stake", id }, id);
             case "bet":
             case "answer":
             case "cancel":

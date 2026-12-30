@@ -36,6 +36,9 @@ func TestGolden(t *testing.T) {
 	if err := json.Unmarshal(raw, &games); err != nil {
 		t.Fatal(err)
 	}
+	if len(games) < 19 {
+		t.Fatalf("only %d games recorded", len(games))
+	}
 	for gi, game := range games {
 		s := newState()
 		for i, st := range game {
@@ -56,6 +59,9 @@ func TestGolden(t *testing.T) {
 			}
 			if err != nil {
 				t.Fatalf("game %d step %d %+v: %v", gi, i, st.Action, err)
+			}
+			if n != len(st.Rng) {
+				t.Fatalf("game %d step %d %+v: %d random numbers used, want %d", gi, i, st.Action, n, len(st.Rng))
 			}
 			if got := norm(t, ev); !reflect.DeepEqual(got, st.Events) {
 				t.Fatalf("game %d step %d events\n got %v\nwant %v", gi, i, got, st.Events)
@@ -95,7 +101,7 @@ func TestBotsAlwaysFinish(t *testing.T) {
 
 func TestTableIsFullAtMaxPlayers(t *testing.T) {
 	s := newState()
-	for i := range maxPlayers {
+	for i := range 30 {
 		id := string(rune('A' + i))
 		if _, err := s.step(Action{Type: "join", ID: id, Name: id}, rand.Float64); err != nil {
 			t.Fatalf("player %d: %v", i+1, err)

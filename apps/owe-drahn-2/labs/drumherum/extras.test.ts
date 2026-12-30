@@ -33,3 +33,15 @@ it("allows one running bet per pair", () => {
     x.offer("b", "c", 10);
     expect(x.bets.value.map(b => b.to)).toEqual(["b", "c"]);
 });
+
+it("tells the table about a new stake, but only in the lobby", () => {
+    const x = new Local(),
+        sent: unknown[] = [],
+        view = { value: { phase: "lobby" } };
+    x.bind({ d: { view, send: (m: unknown) => sent.push(m) } } as never);
+    x.setStake(5);
+    x.setStake(10);
+    view.value.phase = "playing";
+    x.setStake(25);
+    expect([x.stake.value, sent]).toEqual([10, [{ t: "stake", amount: 10 }]]);
+});

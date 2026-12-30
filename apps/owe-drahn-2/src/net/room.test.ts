@@ -93,3 +93,39 @@ it("tells only the asker about a refused move", () => {
     room.message("b", { t: "roll" });
     expect(sent).toEqual([{ to: "b", msg: { t: "error", message: "Not your turn." } }]);
 });
+it("lets the one who turned it down choose who is next", () => {
+    start("a", "b", "c");
+    room.state.total = 12;
+    room.message("a", { t: "owe" });
+    room.message("a", { t: "choose", target: "c" });
+    expect([room.state.turn, room.state.total]).toEqual(["c", 0]);
+});
+it("does not wait long for whoever is away when their turn comes", () => {
+    start("a", "b");
+    room.disconnect("b");
+    room.message("a", { t: "roll" });
+    expect(room.timers.turn! - room.timers.from).toBe(6000);
+});
+it("sends bots home, but only from the lobby", () => {
+    room.connect("a", "a");
+    room.connect("b", "b");
+    for (let i = 0; i < 2; i++) {
+        room.state.players.forEach(p => p.bot && (p.id = `bot-${i}`)); // the rng is not random here
+        room.message("a", { t: "addBot" });
+    }
+    const [first, second] = room.state.players.filter(p => p.bot);
+    expect(first!.name).not.toBe(second!.name);
+    room.message("a", { t: "removeBot", target: "b" });
+    expect(seat("b")).toBeDefined();
+    room.message("a", { t: "removeBot", target: first!.id });
+    expect(room.state.players.map(p => p.id)).toEqual(["a", "b", second!.id]);
+    for (const id of ["a", "b"]) room.message(id, { t: "ready", ready: true });
+    room.message("a", { t: "removeBot" });
+    expect(seat(second!.id)).toBeDefined();
+});
+it("asks everybody again after a new stake", () => {
+    for (const id of ["a", "b", "c"]) room.connect(id, id);
+    for (const id of ["a", "b"]) room.message(id, { t: "ready", ready: true });
+    room.message("b", { t: "stake", amount: 50 });
+    expect(room.state.players.map(p => p.ready)).toEqual([false, true, false]);
+});

@@ -103,8 +103,14 @@ async function friends() {
     ok(pa.players[0].look === pb.players[0].look, `and the face that was picked: ${face}`);
     ok(pa.players[0].look !== pa.players[1].look, "no two have the same one");
     ok(!(await b.getByText("your friends are made up").count()), "nobody is made up");
+    await act(a, "ready").click();
+    await until(b, "one is ready", () => game.view.value.players[0].ready);
     await button(b, "Raise the stake").click();
-    await until(a, "a new stake shows up for everybody", () => extras.stake.value === 10);
+    await until(
+        a,
+        "a new stake shows up for everybody, and has to be agreed to",
+        () => extras.stake.value === 10 && !game.view.value.players[0].ready
+    );
     // Bets are made here, before the round.
     await button(b, "Bet against Gustl").tap();
     await button(b, "5 chips").tap();
