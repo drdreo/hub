@@ -21,7 +21,7 @@ type BustedResponse struct {
 }
 
 func NewDiceGame() *DiceGame {
-	return &DiceGame{BustDelay: 4 * time.Second}
+	return &DiceGame{BustDelay: 4 * time.Second, AwayTime: 6 * time.Second}
 }
 
 func RegisterDiceGame(r interfaces.GameRegistry) {
@@ -66,6 +66,7 @@ func (g *DiceGame) OnClientJoin(client interfaces.Client, room interfaces.Room, 
 	// If we now have 2 players, start the game
 	if len(state.Players) == 2 {
 		g.start(state)
+		g.expectMove(room, state)
 	}
 
 	room.SetState(state)
@@ -86,10 +87,14 @@ func (g *DiceGame) OnBotAdd(client interfaces.Client, room interfaces.Room, reg 
 
 func (g *DiceGame) OnClientLeave(client interfaces.Client, room interfaces.Room) {
 	state := room.State().(*GameState)
+	if player, exists := state.Players[client.ID()]; exists {
+		player.awaySince = time.Now()
+		player.left = true
+	}
 	// after a bust the turn already ends on its own
 	if state.CurrentTurn == client.ID() && !state.Busted {
 		log.Info().Str("clientId", client.ID()).Msg("client left. Ending players turn")
-		g.EndTurn(room, state)
+		g.forfeitTurn(room, state)
 	}
 	room.SetState(state)
 }
@@ -111,11 +116,13 @@ func (g *DiceGame) OnClientReconnect(client interfaces.Client, room interfaces.R
 	// Replace the old client ID with the new one, maintaining the same player info
 	delete(state.Players, oldClientID)
 	playerInfo.ID = client.ID()
+	playerInfo.awaySince = time.Time{}
 	state.Players[client.ID()] = playerInfo
 
 	// If it was this player's turn, update the current turn
 	if state.CurrentTurn == oldClientID {
 		state.CurrentTurn = client.ID()
+		g.expectMove(room, state)
 	}
 
 	room.SetState(state)
@@ -150,26 +157,13 @@ func (g *DiceGame) HandleMessage(client interfaces.Client, room interfaces.Room,
 			log.Info().Msgf("%s busted on roll", state.Players[state.CurrentTurn].Name)
 
 			bustedPlayer := state.Players[state.CurrentTurn]
-			// bot filters if it was its bust or not
-			bustedMsg := func() *protocol.Response {
-				return protocol.NewSuccessResponse("busted", &BustedResponse{
-					ClientID: bustedPlayer.ID,
-					Name:     bustedPlayer.Name,
-				})
-			}
-
-			// if the bot busted, tell them immediately
-			if client.IsBot() {
-				room.BroadcastTo(bustedMsg(), client)
-			}
-
 			// Schedule the turn end after a delay to allow for animations
 			room.After(g.BustDelay, func() {
-				room.Broadcast(bustedMsg()) // the player may have a new ID after a reconnect
-				bustedPlayer.TurnScore = 0
-				bustedPlayer.RoundScore = 0
-				g.handleEndTurn(room)
-				broadcastGameState(room)
+				room.Broadcast(protocol.NewSuccessResponse("busted", &BustedResponse{
+					ClientID: bustedPlayer.ID, // may have changed with a reconnect
+					Name:     bustedPlayer.Name,
+				}))
+				g.forfeitTurn(room, state)
 			})
 		}
 	case "select":
@@ -208,8 +202,12 @@ func (g *DiceGame) HandleMessage(client interfaces.Client, room interfaces.Room,
 			log.Error().Err(err).Msg(ErrSetAsideInvalid.Error())
 			return ErrSetAsideInvalid
 		}
-	//case "end_turn":
-	//	g.handleEndTurn(room)
+	case "end_turn":
+		// dice of the last roll have to be set aside first
+		if rolled || state.Players[state.CurrentTurn].RoundScore == 0 {
+			return ErrNothingToBank
+		}
+		g.handleEndTurn(room)
 	default:
 		client.Send(protocol.NewErrorResponse("error", "Unknown message type: "+msgType))
 	}
@@ -254,6 +252,7 @@ var (
 	ErrBusted                 = errors.New("busted")
 	ErrNotRolled              = errors.New("roll the dice first")
 	ErrNothingSetAside        = errors.New("set dice aside before rolling again")
+	ErrNothingToBank          = errors.New("set dice aside before ending the turn")
 	ErrSelectPayloadInvalid   = errors.New("select payload invalid")
 	ErrSelectInvalid          = errors.New("select invalid")
 	ErrSetAsidePayloadInvalid = errors.New("set aside payload invalid ")

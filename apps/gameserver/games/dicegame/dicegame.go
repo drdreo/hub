@@ -19,6 +19,8 @@ const MAX_DICE = 6
 type DiceGame struct {
 	// BustDelay gives clients time to show the bust before the turn ends
 	BustDelay time.Duration
+	// AwayTime is how long a turn waits for a player who lost the connection
+	AwayTime time.Duration
 }
 
 type Player struct {
@@ -27,6 +29,9 @@ type Player struct {
 	Score      int    `json:"score"`
 	TurnScore  int    `json:"turnScore"`
 	RoundScore int    `json:"roundScore"`
+
+	awaySince time.Time // zero while the player is here
+	left      bool      // on purpose, so nobody waits for them
 }
 
 type GameState struct {
@@ -39,6 +44,7 @@ type GameState struct {
 	SetAside     []int              `json:"setAside"`
 	TargetScore  int                `json:"targetScore"`
 	Busted       bool               `json:"busted"` // no moves until the turn ends
+	turnTimer    int                // number of the only valid timer that ends the turn of an absent player
 }
 
 type SelectActionPayload struct {
@@ -215,14 +221,17 @@ func (g *DiceGame) EndTurn(room interfaces.Room, state *GameState) {
 	players := slices.Collect(maps.Values(state.Players))
 	for idx, player := range players {
 		if player.ID == state.CurrentTurn {
-			nextIndex := (idx + 1) % len(state.Players)
-			newPlayerId := players[nextIndex].ID
+			next := players[(idx+1)%len(players)]
+			if g.skips(room, next) && !g.skips(room, player) {
+				next = player
+			}
 
-			log.Info().Msgf("Switching turn from %s to %s", state.CurrentTurn, newPlayerId)
-			state.CurrentTurn = newPlayerId
+			log.Info().Msgf("Switching turn from %s to %s", state.CurrentTurn, next.ID)
+			state.CurrentTurn = next.ID
 			break
 		}
 	}
+	g.expectMove(room, state)
 }
 
 func (g *DiceGame) handleRoll(room interfaces.Room) bool {
@@ -378,18 +387,6 @@ func (g *DiceGame) handleEndTurn(room interfaces.Room) {
 	state := room.State().(*GameState)
 	g.EndTurn(room, state)
 	room.SetState(state)
-}
-
-func (g *DiceGame) RemoveDice(dice []int, diceIndxes []int) []int {
-	// Remove selected dice from main dice pool
-	newDice := make([]int, 0)
-	for i, die := range dice {
-		selected := slices.Contains(diceIndxes, i)
-		if !selected {
-			newDice = append(newDice, die)
-		}
-	}
-	return newDice
 }
 
 func (g *DiceGame) start(state *GameState) {

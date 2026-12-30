@@ -25,6 +25,8 @@ func main() {
 	flag.IntVar(&o.Players, "players", 0, "number of players (default: the minimum of the game)")
 	flag.StringVar(&o.Room, "room", "", "room to join, so that a browser can sit at the same table (default: a new room)")
 	flag.IntVar(&o.ReconnectAfter, "reconnect-after", 0, "drop and reconnect the first player after this many of its moves")
+	flag.IntVar(&o.VanishAfter, "vanish-after", 0, "drop the first player for good after this many of its moves")
+	flag.IntVar(&o.LeaveAfter, "leave-after", 0, "let the first player leave after this many of its moves")
 	flag.DurationVar(&o.ReactionTime, "reaction-time", 0, "pause before each move, use 2s when a browser plays along")
 	manual := flag.Bool("manual", false, "read moves from stdin instead of playing automatically")
 	quiet := flag.Bool("quiet", false, "print only the result")
@@ -49,7 +51,7 @@ func main() {
 func checkFlags(manual bool) (err error) {
 	flag.Visit(func(f *flag.Flag) {
 		switch f.Name {
-		case "timeout", "reconnect-after", "reaction-time":
+		case "timeout", "reconnect-after", "vanish-after", "leave-after", "reaction-time":
 			if manual {
 				err = errors.Join(err, fmt.Errorf("-%s has no effect with -manual, see playtest.Manual for its commands", f.Name))
 			}

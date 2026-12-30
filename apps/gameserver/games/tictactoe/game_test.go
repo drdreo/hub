@@ -71,7 +71,7 @@ func (tb *table) leave(id string) {
 func (tb *table) reconnect(oldID, newID string) error {
 	c := client.NewClientMock(newID)
 	tb.clients[newID] = c
-	return tb.registry.HandleClientReconnect(c, tb.room, oldID)
+	return tb.registry.HandleClientReconnect(c, tb.room, interfaces.SeatClaim{ClientID: oldID})
 }
 
 // send returns the error that the client gets as the answer, or an empty string

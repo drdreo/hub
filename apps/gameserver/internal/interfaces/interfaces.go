@@ -40,6 +40,13 @@ type Room interface {
 	Broadcast(message *protocol.Response, exclude ...Client)
 	BroadcastTo(message *protocol.Response, clients ...Client)
 	Clients() map[string]Client
+	// SetToken makes a secret token the only way back to the seat of a client. A known token moves to the new client.
+	SetToken(token, clientID string)
+	// Token returns the token of a client, or "" if it has none
+	Token(clientID string) string
+	// TokenOwner returns the ID of the client with this token, or "" if nobody has it
+	TokenOwner(token string) string
+	RemoveToken(token string)
 	State() any
 	SetState(state any)
 	Close()
@@ -50,6 +57,14 @@ type CreateRoomOptions struct {
 	PlayerName string          `json:"playerName"`
 	RoomID     *string         `json:"roomId,omitempty"`
 	Options    json.RawMessage `json:"options,omitempty"`
+	UseToken   bool            `json:"useToken"` // the client wants a token and reconnects with it
+}
+
+// SeatClaim is how a client asks for its seat after it lost the connection
+type SeatClaim struct {
+	ClientID string // for a seat without a token
+	Token    string
+	TakeOver bool // also take the seat from a connection that is still open. Needs the token.
 }
 
 type ClientManager interface {
@@ -76,6 +91,12 @@ type Game interface {
 	OnBotAdd(client Client, room Room, registry GameRegistry) (Client, string, error)
 }
 
+// DisconnectHandler is implemented by games that react when a client loses its connection.
+// It is not called for a client that leaves, or whose seat already belongs to a new connection.
+type DisconnectHandler interface {
+	OnClientDisconnect(client Client, room Room)
+}
+
 type GameRegistry interface {
 	RegisterGame(game Game)
 	GetGame(gameType string) (Game, error)
@@ -84,7 +105,8 @@ type GameRegistry interface {
 	HandleMessage(client Client, msgType string, data []byte) error
 	HandleClientJoin(client Client, room Room, options CreateRoomOptions) error
 	HandleClientLeave(client Client, room Room) error
-	HandleClientReconnect(client Client, room Room, oldClientId string) error
+	HandleClientDisconnect(client Client, room Room) error
+	HandleClientReconnect(client Client, room Room, claim SeatClaim) error
 	HandleAddBot(client Client, room Room) error
 }
 
