@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"regexp"
 	"testing"
 	"time"
@@ -70,5 +71,63 @@ func TestPlaythrough(t *testing.T) {
 			}
 			t.Logf("%s after %d moves in %s", result.Outcome, result.Moves, result.Took.Round(time.Millisecond))
 		})
+	}
+}
+
+// TestPlayersGetReadyAgainAfterANewBet seats two automatic players with somebody who changes the main bet,
+// like a person in a browser
+func TestPlayersGetReadyAgainAfterANewBet(t *testing.T) {
+	srv := startOweDrahn(t)
+	person, _ := srv.sit(t, "room", false)
+	ctx, cancel := context.WithCancel(t.Context())
+	played := make(chan playtest.Result, 1)
+	go func() {
+		result, _ := playtest.Play(ctx, playtest.Options{
+			URL: srv.url, Game: "owedrahn", Room: "room", Players: 2, ReactionTime: 100 * time.Millisecond,
+		})
+		played <- result
+	}()
+	defer func() {
+		cancel()
+		for _, line := range (<-played).Lines {
+			t.Log(line)
+		}
+	}()
+
+	waitForReady := func(want int) {
+		t.Helper()
+		for {
+			m, err := person.receive("game_state")
+			if err != nil {
+				t.Fatalf("%d players should be ready: %v", want, err)
+			}
+			var state struct{ Players []struct{ Ready bool } }
+			if err := json.Unmarshal(m.Data, &state); err != nil {
+				t.Fatal(err)
+			}
+			ready := 0
+			for _, p := range state.Players {
+				if p.Ready {
+					ready++
+				}
+			}
+			if ready == want {
+				return
+			}
+		}
+	}
+	bet := func(amount int) { person.send("set_main_bet", map[string]any{"amount": amount}) }
+
+	waitForReady(1)
+	bet(5) // the first player is ready while the second one still thinks
+	waitForReady(0)
+	waitForReady(2)
+	bet(7) // back to the same bet before anybody reacts
+	bet(5)
+	waitForReady(0)
+	waitForReady(2)
+	person.send("ready", true)
+	if err := person.waitFor("gameStarted"); err != nil {
+		t.Error(err)
 	}
 }

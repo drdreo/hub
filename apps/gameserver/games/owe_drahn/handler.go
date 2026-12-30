@@ -194,7 +194,7 @@ func (g *Game) HandleMessage(client interfaces.Client, room interfaces.Room, msg
 		g.broadcastGameState(room)
 		return nil
 	case "set_main_bet":
-		err := g.handleSetMainBet(state, payload)
+		err := g.handleSetMainBet(client, state, payload)
 		if err != nil {
 			log.Error().Err(err).Msg("set main bet failed")
 			return err
