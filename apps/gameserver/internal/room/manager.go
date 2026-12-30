@@ -146,6 +146,8 @@ func (m *RoomManager) CreateRoom(ctx context.Context, createOptions interfaces.C
 	m.mu.Unlock()
 
 	if gone != nil {
+		log.Info().Str("roomId", gone.ID()).Str("type", gone.GameType()).Str("newRoomId", room.ID()).
+			Msg("server is full, a waiting room made way")
 		gone.shutdown()
 		if m.onRoomListChange != nil && gone.GameType() != room.GameType() {
 			m.onRoomListChange(gone.GameType())

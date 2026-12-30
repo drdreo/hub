@@ -74,6 +74,11 @@ func TestLongWaitingRoomsMakeWayForNewOnes(t *testing.T) {
 			r.Leave(c)
 		}
 
+		bot := client.NewBotClient("bot", registry)
+		if err := waits.Join(bot); err != nil {
+			t.Fatal(err)
+		}
+
 		time.Sleep(closeDelay - time.Second)
 		if _, err := create(); !errors.Is(err, ErrTooManyRooms) {
 			t.Fatalf("a room lost its place within the usual time: %v", err)
@@ -87,6 +92,9 @@ func TestLongWaitingRoomsMakeWayForNewOnes(t *testing.T) {
 		}
 		if _, err := manager.GetRoom(waits.ID()); err == nil || !waits.IsClosed() || back.IsClosed() {
 			t.Fatal("want only the empty room gone")
+		}
+		if bot.Context().Err() == nil {
+			t.Fatal("the bot of the closed room goes on")
 		}
 		if _, err := create(); !errors.Is(err, ErrTooManyRooms) {
 			t.Fatalf("a room with somebody in it made way: %v", err)
