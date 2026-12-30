@@ -36,7 +36,11 @@ var beats = map[string]time.Duration{
 	"chose": 900 * time.Millisecond, "turn": 700 * time.Millisecond, "started": 1800 * time.Millisecond,
 }
 
-var botNames = []string{"Resi", "Sepp", "Vroni", "Franzl", "Mitzi", "Poldi", "Burgi"}
+var botNames = []string{
+	"Resi", "Sepp", "Vroni", "Franzl", "Mitzi", "Poldi", "Burgi", "Ferdl", "Traudl", "Schorsch",
+	"Leni", "Xaver", "Zenzi", "Wastl", "Gretl", "Hiasl", "Moidl", "Pepi", "Liesl", "Toni",
+	"Rosl", "Alois", "Kathi", "Loisl", "Steffi", "Girgl", "Hanni", "Muckl", "Evi", "Korbi",
+}
 
 // Game keeps no data and touches no database. Everything lives in the room's table.
 type Game struct{ rng Rng }

@@ -1,6 +1,37 @@
 import { alive, canOwe, player, type Action, type Rng, type State } from "./engine.ts";
 
-export const BOT_NAMES = ["Resi", "Sepp", "Vroni", "Franzl", "Mitzi", "Poldi", "Burgi"];
+export const BOT_NAMES = [
+    "Resi",
+    "Sepp",
+    "Vroni",
+    "Franzl",
+    "Mitzi",
+    "Poldi",
+    "Burgi",
+    "Ferdl",
+    "Traudl",
+    "Schorsch",
+    "Leni",
+    "Xaver",
+    "Zenzi",
+    "Wastl",
+    "Gretl",
+    "Hiasl",
+    "Moidl",
+    "Pepi",
+    "Liesl",
+    "Toni",
+    "Rosl",
+    "Alois",
+    "Kathi",
+    "Loisl",
+    "Steffi",
+    "Girgl",
+    "Hanni",
+    "Muckl",
+    "Evi",
+    "Korbi"
+];
 
 /** Each bot has a nerve: the count from which it would rather burn a life than roll. */
 export function botAction(s: State, id: string, rng: Rng): Action {

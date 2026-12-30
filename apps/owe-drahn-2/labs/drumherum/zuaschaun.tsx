@@ -1,14 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import {
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+    useSyncExternalStore,
+    type CSSProperties
+} from "react";
 import { createRoot } from "react-dom/client";
 import { Cell, useCell } from "../../src/cell.ts";
-import {
-    canOwe,
-    LIMIT,
-    OWE_MIN,
-    START_LIVES,
-    type GameEvent,
-    type Player
-} from "../../src/game/engine.ts";
+import { canOwe, LIMIT, OWE_MIN, type GameEvent, type Player } from "../../src/game/engine.ts";
 import { runLab } from "../../src/labs/lab.ts";
 import type { Act, View } from "../../src/stage/act.ts";
 import { ease } from "../../src/stage/clock.ts";
@@ -159,11 +159,13 @@ export function reporter(desk: Desk, x: Local): Act {
                 for (const b of x.bets.value) {
                     if ((b.status !== "won" && b.status !== "lost") || paid.has(b.id)) continue;
                     paid.add(b.id);
-                    if (b.from !== me && !(b.kind === "duel" && b.to === me)) continue;
+                    if (b.from !== me && b.to !== me) continue;
                     const won = (b.status === "won") === (b.from === me);
                     desk.stamp.value = {
-                        n: won ? b.amount * b.pays : -b.amount,
-                        why: won ? `Thank you, ${name(e.id)}` : `${name(e.id)} fell. Wrong one.`,
+                        n: won ? b.amount : -b.amount,
+                        why: won
+                            ? `You outlived ${name(e.id)}`
+                            : `${name(b.from === me ? b.to : b.from)} outlived you`,
                         key: ++stamps
                     };
                 }
@@ -190,9 +192,10 @@ interface Props {
     x: Local;
     desk: Desk;
     /** Another screen handles the lobby. */ noLobby?: boolean;
+    /** On phones, heckles and bets stay in a drawer until somebody wants them. */ tray?: boolean;
 }
 type Tab = "say" | "bet" | "tally";
-export function Table({ d, x, desk, noLobby }: Props) {
+export function Table({ d, x, desk, noLobby, tray }: Props) {
     const v = useCell(d.view),
         me = useCell(d.me) ?? "",
         error = useCell(d.error),
@@ -204,6 +207,7 @@ export function Table({ d, x, desk, noLobby }: Props) {
     const [tab, setTab] = useState<Tab>("say"),
         [pinned, setPinned] = useState<string | null>(null),
         [hoarse, setHoarse] = useState(false),
+        [open, setOpen] = useState(false),
         panel = useRef<HTMLElement>(null);
     useLayoutEffect(() => {
         const el = panel.current!,
@@ -231,6 +235,15 @@ export function Table({ d, x, desk, noLobby }: Props) {
         dead = playing && !!I && !I.lives,
         mine = playing && v.turn === me && !v.busy,
         picking = playing && v.turn === me && v.choosing;
+    // The drawer gets out of the way when it's my turn, and opens for the dead.
+    const up = playing && v.turn === me;
+    useEffect(() => {
+        if (up) setOpen(false);
+    }, [up]);
+    useEffect(() => {
+        if (dead) setOpen(true);
+    }, [dead]);
+    const shut = useNarrow() && !!tray && !open && !picking;
     const target =
         others.find(p => p.id === pinned) ??
         others.find(p => p.id === v.turn) ??
@@ -244,7 +257,7 @@ export function Table({ d, x, desk, noLobby }: Props) {
         setTimeout(() => setHoarse(false), 700);
     };
     const kills = [1, 2, 4, 5, 6].filter(n => v.total + n > LIMIT);
-    const asked = bets.find(b => b.kind === "duel" && b.to === me && b.status === "open");
+    const asked = bets.find(b => b.to === me && b.status === "open");
     const words = dead
         ? ["kumm", "trau", "nix", "geh", "oida", "baba"]
         : ["trau", "owe", "geh", "nix", "oida", "baba"];
@@ -263,12 +276,12 @@ export function Table({ d, x, desk, noLobby }: Props) {
                 <Tag
                     key={p.id}
                     {...{ p, v, desk }}
-                    aimed={tab === "say" && target?.id === p.id}
+                    aimed={tab === "say" && !shut && target?.id === p.id}
                     onAim={() => setPinned(o => (o === p.id ? null : p.id))}
                 />
             ))}
             <section
-                className="zs-panel"
+                className={`zs-panel ${tray ? "tray" : ""} ${shut ? "shut" : ""}`}
                 ref={panel}
                 aria-label="Controls">
                 {asked && (
@@ -277,7 +290,7 @@ export function Table({ d, x, desk, noLobby }: Props) {
                         role="alertdialog"
                         aria-label="A bet for you">
                         <p>
-                            <b>{name(asked.from)}</b> bets {asked.amount} that you fall first.
+                            <b>{name(asked.from)}</b> bets {asked.amount} on living longer than you.
                         </p>
                         <button onClick={() => x.answer(asked.id, false)}>Na</button>
                         <button
@@ -296,7 +309,7 @@ export function Table({ d, x, desk, noLobby }: Props) {
                     <span
                         role="img"
                         aria-label={`You: ${livesLeft(I?.lives ?? 0)}`}>
-                        You <Sticks lives={I?.lives ?? 0} />
+                        You <LifeDie lives={I?.lives ?? 0} />
                     </span>
                 </div>
                 <div
@@ -314,11 +327,14 @@ export function Table({ d, x, desk, noLobby }: Props) {
                             role="tab"
                             id={`zs-tab-${id}`}
                             aria-controls="zs-body"
-                            aria-selected={tab === id}
+                            aria-selected={tab === id && !shut}
                             aria-label={
                                 id === "tally" ? `Your chips: ${label}. Open the table.` : undefined
                             }
-                            onClick={() => setTab(id)}>
+                            onClick={() => {
+                                setOpen(o => tab !== id || !o);
+                                setTab(id);
+                            }}>
                             {id === "tally" && <Chip />}
                             {label}
                         </button>
@@ -400,7 +416,7 @@ export function Table({ d, x, desk, noLobby }: Props) {
                     ) : dead ? (
                         <p>
                             You're dead. Best seat in the house.
-                            <small>Bet on who's next, or just be unpleasant.</small>
+                            <small>Heckle the living, and see whose bets hold.</small>
                         </p>
                     ) : (
                         <>
@@ -429,7 +445,16 @@ export function Table({ d, x, desk, noLobby }: Props) {
                                         ? "last life, not for sale"
                                         : v.total < OWE_MIN
                                           ? `from ${OWE_MIN} up`
-                                          : "costs a life"}
+                                          : I && (
+                                                <span
+                                                    className="zs-down"
+                                                    role="img"
+                                                    aria-label={`Turns your die from ${I.lives} to ${I.lives - 1}`}>
+                                                    <LifeDie lives={I.lives} />
+                                                    &rarr;
+                                                    <LifeDie lives={I.lives - 1} />
+                                                </span>
+                                            )}
                                 </small>
                             </button>
                         </>
@@ -464,18 +489,45 @@ const Chip = () => (
     </svg>
 );
 
-const Sticks = ({ lives }: { lives: number }) => (
+/** An upright phone. */
+const NARROW = matchMedia("(orientation: portrait) and (max-width: 759px)");
+const useNarrow = () =>
+    useSyncExternalStore(
+        fn => {
+            NARROW.addEventListener("change", fn);
+            return () => NARROW.removeEventListener("change", fn);
+        },
+        () => NARROW.matches
+    );
+
+const PIPS = ["", "4", "08", "048", "0268", "02468", "035268"];
+/** Lives are a die lying in front of you. Owe drahn is turning it down by one. */
+export const LifeDie = ({ lives }: { lives: number }) => (
     <svg
-        viewBox="0 0 54 14"
+        // A new number is a new die to React, so the css can turn it over.
+        key={lives}
+        viewBox="0 0 32 32"
         aria-hidden="true"
-        className="zs-sticks">
-        {Array.from({ length: START_LIVES }, (_, i) => (
-            <path
-                key={i}
-                d={`M${4 + i * 9 + (i > 2 ? 2 : 0)} 1v12`}
-                className={i < lives ? "on" : "off"}
-            />
-        ))}
+        className={`zs-die ${lives ? "" : "none"} ${lives === 1 ? "last" : ""}`}>
+        <rect
+            x="1.5"
+            y="1.5"
+            width="29"
+            height="29"
+            rx="6"
+        />
+        {lives ? (
+            [...PIPS[lives]!].map(c => (
+                <circle
+                    key={c}
+                    cx={8 + (+c % 3) * 8}
+                    cy={8 + Math.floor(+c / 3) * 8}
+                    r="3.1"
+                />
+            ))
+        ) : (
+            <path d="M9 9l14 14M23 9L9 23" />
+        )}
     </svg>
 );
 const livesLeft = (n: number) => (n ? `${n} ${n > 1 ? "lives" : "life"}` : "dead");
@@ -504,7 +556,7 @@ function Tag({ p, v, desk, aimed, onAim }: TagProps) {
             aria-pressed={aimed}
             onClick={onAim}>
             <span>{p.name}</span>
-            <Sticks lives={p.lives} />
+            <LifeDie lives={p.lives} />
         </button>
     );
 }
@@ -517,109 +569,124 @@ interface SlipProps {
     bets: Bet[];
     name(id: string): string;
 }
-/** The living bet against each other, first to fall pays. The dead bet on who falls next. */
+/** Two players bet on themselves: whoever survives longer gets the money. The dead can only watch. */
 function Slip({ v, me, dead, x, bets, name }: SlipProps) {
     const [on, setOn] = useState<string | null>(null),
         [amount, setAmount] = useState(5);
-    const field = v.players.filter(p => p.lives && p.id !== me),
+    const live = (b: Bet) => b.status === "open" || b.status === "on",
+        taken = (id: string) =>
+            bets.some(b => live(b) && [b.from, b.to].includes(id) && [b.from, b.to].includes(me)),
+        field = v.players.filter(p => p.lives && p.id !== me),
         closed = v.phase === "playing" && v.total >= BETS_CLOSE,
-        kind = dead ? "next" : "duel",
-        mine = bets.filter(b => b.from === me || b.to === me),
-        running = mine.find(
-            b => b.kind === kind && b.from === me && (b.status === "open" || b.status === "on")
-        ),
-        pays = Math.max(1, field.length - 1);
-    const who = field.find(p => p.id === on);
-    const text = (b: Bet) => {
-        const what =
-            b.kind === "next"
-                ? `${name(b.from)}: ${name(b.to)} falls next, ${b.amount}`
-                : `${name(b.from)} against ${name(b.to)}, ${b.amount}`;
-        const how = {
-            open: "asked",
-            on: "running",
-            declined: "chickened out",
-            won: "paid",
-            lost: "paid",
-            void: "off"
-        }[b.status];
-        return `${what[0]!.toUpperCase()}${what.slice(1)}: ${how}.`;
-    };
-    // The newest thing worth knowing. My own bets first, then what the other dead are up to.
-    const lines = [...mine, ...bets.filter(b => !mine.includes(b) && b.status === "on")]
-        .slice(-2)
-        .reverse();
+        asking = bets.find(b => b.from === me && b.status === "open"),
+        who = field.find(p => p.id === on && !taken(p.id));
+    // My own bets first, then everybody else's.
+    const own = (b: Bet) => b.from === me || b.to === me,
+        rows = [
+            ...bets.filter(b => own(b)).reverse(),
+            ...bets.filter(b => !own(b) && b.status !== "open" && b.status !== "declined").reverse()
+        ].slice(0, dead ? 4 : 2);
+    const seat = (id: string) => v.players.find(p => p.id === id);
     return (
-        <div className="zs-slip">
+        <div className={`zs-slip ${dead ? "watch" : ""}`}>
             <h2>
-                {dead ? "Who falls next?" : "You or them?"}
+                {dead ? "Who lives longer?" : "You or them?"}
                 <small>
-                    {closed
-                        ? `closed from ${BETS_CLOSE} up`
-                        : dead
-                          ? `pays ${pays} to 1`
-                          : "first to fall pays"}
+                    {dead
+                        ? "the winner takes the chips"
+                        : closed
+                          ? `closed from ${BETS_CLOSE} up`
+                          : "whoever lives longer gets it"}
                 </small>
             </h2>
-            <div
-                className="field"
-                role="radiogroup"
-                aria-label={dead ? "Who falls next" : "Bet against"}>
-                {field.map(p => (
-                    <button
-                        key={p.id}
-                        role="radio"
-                        aria-checked={who?.id === p.id}
-                        aria-label={p.name}
-                        style={{ "--look": lookColour(p.look) } as CSSProperties}
-                        onClick={() => setOn(p.id)}>
-                        <Face
-                            look={p.look}
-                            bare
-                        />
-                    </button>
-                ))}
-            </div>
-            <div className="put">
-                {[1, 5, 10].map(n => (
-                    <button
-                        key={n}
-                        aria-pressed={amount === n}
-                        aria-label={`${n} chips`}
-                        onClick={() => setAmount(n)}>
-                        {n}
-                    </button>
-                ))}
-                {running?.status === "open" ? (
-                    <button
-                        className="go"
-                        onClick={() => x.cancel(running.id)}>
-                        Take it back
-                    </button>
-                ) : (
-                    <button
-                        className="go"
-                        disabled={!who || closed || !!running}
-                        onClick={() => {
-                            buzz(14);
-                            if (dead) x.fallsNext(who!.id, amount);
-                            else x.propose(who!.id, amount);
-                        }}>
-                        {running
-                            ? "Bet's on"
-                            : closed
-                              ? "Nix geht mehr"
-                              : who
-                                ? `${amount} on ${dead ? "" : "me over "}${who.name}`
-                                : "Pick a face"}
-                    </button>
-                )}
-            </div>
+            {!dead && (
+                <>
+                    <div
+                        className="field"
+                        role="radiogroup"
+                        aria-label="Bet against">
+                        {field.map(p => (
+                            <button
+                                key={p.id}
+                                role="radio"
+                                aria-checked={who?.id === p.id}
+                                aria-label={p.name}
+                                disabled={taken(p.id)}
+                                style={{ "--look": lookColour(p.look) } as CSSProperties}
+                                onClick={() => setOn(p.id)}>
+                                <Face
+                                    look={p.look}
+                                    bare
+                                />
+                            </button>
+                        ))}
+                    </div>
+                    <div className="put">
+                        {[1, 5, 10].map(n => (
+                            <button
+                                key={n}
+                                aria-pressed={amount === n}
+                                aria-label={`${n} chips`}
+                                onClick={() => setAmount(n)}>
+                                {n}
+                            </button>
+                        ))}
+                        {asking ? (
+                            <button
+                                className="go"
+                                onClick={() => x.cancel(asking.id)}>
+                                Take it back
+                            </button>
+                        ) : (
+                            <button
+                                className="go"
+                                disabled={!who || closed}
+                                onClick={() => {
+                                    buzz(14);
+                                    x.propose(who!.id, amount);
+                                    setOn(null);
+                                }}>
+                                {closed ? "Nix geht mehr" : who ? `Outlive ${who.name}` : "Pick a face"}
+                            </button>
+                        )}
+                    </div>
+                </>
+            )}
             <ul>
-                {lines.length ? (
-                    lines.map(b => <li key={b.id}>{text(b)}</li>)
+                {rows.length ? (
+                    rows.map(b => {
+                        const out = b.status === "won" ? b.to : b.status === "lost" ? b.from : null,
+                            side = (id: string) => (
+                                <span className={out === id ? "out" : out ? "won" : ""}>
+                                    <Face look={seat(id)?.look ?? 0} />
+                                    {id === me ? "You" : name(id)}
+                                </span>
+                            );
+                        const how = {
+                            open: "asked",
+                            on: "running",
+                            declined: "chickened out",
+                            won: `${b.from === me ? "you" : name(b.from)} got it`,
+                            lost: `${b.to === me ? "you" : name(b.to)} got it`,
+                            void: "off"
+                        }[b.status];
+                        return (
+                            <li
+                                key={b.id}
+                                className={b.status}>
+                                {side(b.from)}
+                                <b aria-label={`${b.amount} chips against`}>{b.amount}</b>
+                                {side(b.to)}
+                                <small>{how}</small>
+                            </li>
+                        );
+                    })
                 ) : (
-                    <li>No bets yet. Chips only, pride extra.</li>
+                    <li className="none">
+                        {dead
+                            ? "No bets running. Cowards, all of them."
+                            : "No bets yet. Chips only, pride extra."}
+                    </li>
                 )}
             </ul>
         </div>

@@ -124,7 +124,7 @@ if (!only || only === "c") {
     ok((await p.locator(".zs-fling.toss").count()) > 0, "so does a tomato");
     await p.getByRole("tab", { name: "Bet" }).click();
     await p.getByRole("radio", { name: "Sepp" }).click();
-    await button("5 on me over Sepp").click();
+    await button("Outlive Sepp").click();
     ok(
         await p.waitForFunction(
             () => lab.x.bets.value.some(b => b.from === "me" && b.status !== "open"),
@@ -146,20 +146,11 @@ if (!only || only === "c") {
             });
             if (s.phase === "over") break;
             if (s.dead && bet && !backed && s.phase === "playing") {
-                backed = await p.evaluate(() => {
-                    document.querySelector("#zs-tab-bet").click();
-                    return new Promise(r =>
-                        setTimeout(() => {
-                            document.querySelector('.field [role="radio"]')?.click();
-                            setTimeout(() => {
-                                const go = document.querySelector(".zs-slip .go");
-                                if (!go || go.disabled) return r(false);
-                                go.click();
-                                r(true);
-                            }, 60);
-                        }, 60)
-                    );
-                });
+                // The dead only watch.
+                await p.evaluate(() => document.querySelector("#zs-tab-bet").click());
+                await p.waitForTimeout(80);
+                ok(!(await p.locator(".zs-slip .go").count()), "the dead cannot bet");
+                backed = true;
                 continue;
             }
             await p.evaluate(() => document.querySelector('[data-act="roll"]:not(:disabled)')?.click());
@@ -167,24 +158,22 @@ if (!only || only === "c") {
         return backed;
     };
     await p.locator('.zs-act [data-act="ready"]').click();
-    const backed = await round(true);
+    await round(true);
     await p.locator(".zs-paper").waitFor({ timeout: 15000 });
     await p.waitForTimeout(900);
     await p.screenshot({ path: `${out}/c-paper-live.png` });
     const at = await p.evaluate(() => ({
         sum: Object.values(lab.x.chips.value).length,
-        next: lab.x.bets.value.filter(b => b.from === "me" && b.kind === "next").map(b => b.status),
+        duels: lab.x.bets.value.filter(b => b.from === "me" || b.to === "me").map(b => b.status),
         head: document.querySelector(".lead h2").textContent,
         awards: [...document.querySelectorAll(".stories h3")].map(e => e.textContent)
     }));
-    console.log(
-        "      ",
-        at.head,
-        at.awards,
-        backed ? `dead bet: ${at.next}` : "won or no chance to bet"
-    );
+    console.log("      ", at.head, at.awards, `my bets: ${at.duels}`);
     ok(at.sum === 4 && at.awards.length > 0, "the paper has stories and the chips are counted");
-    ok(!backed || at.next.every(s => s !== "open"), "the dead bet is settled or running");
+    ok(
+        at.duels.every(s => s !== "open" && s !== "on"),
+        "every bet between two is settled once the round is over"
+    );
     await button(/^Revanche/).click();
     await p.waitForFunction(
         () => lab.d.view.value.round === 2 && lab.d.view.value.phase === "playing",

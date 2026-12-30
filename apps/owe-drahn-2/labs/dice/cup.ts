@@ -680,7 +680,7 @@ export function cupDice(o: CupHost = {}): Act {
             frame = o.framed ? () => undefined : framing(ctx);
             frame();
             help = hint(ctx, o.hint ?? "Grab the cup. Shake. Let go.", hand, () =>
-                cup.position.clone().add(V(0, -TALL - 0.2, 0.9))
+                cup.position.clone().add(o.reach ? V(0, 0.5, -1.9) : V(0, -TALL - 0.2, 0.9))
             );
         },
         sync(view, ctx) {

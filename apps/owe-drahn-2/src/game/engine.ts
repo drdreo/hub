@@ -5,7 +5,7 @@
 export const LIMIT = 15;
 export const OWE_MIN = 10;
 export const START_LIVES = 6;
-export const MAX_PLAYERS = 8;
+export const MAX_PLAYERS = 30;
 
 /** How a player threw the die. Cosmetic: it is replayed on every screen and never affects the result. */
 export interface Throw {
@@ -18,7 +18,7 @@ export interface Player {
     name: string;
     bot: boolean;
     connected: boolean;
-    /** Stable 0..7 index: use for colour and character. */ look: number;
+    /** Stable seat index, 0 to 29: use for colour and character. */ look: number;
     lives: number;
     ready: boolean;
     wins: number;

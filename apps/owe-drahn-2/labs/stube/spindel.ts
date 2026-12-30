@@ -32,9 +32,11 @@ import {
     SpotLight,
     TorusGeometry,
     Vector2,
+    Vector3,
     type BufferGeometry
 } from "three";
 import { ToneMappingMode } from "postprocessing";
+import { MAX_PLAYERS } from "../../src/game/engine.ts";
 import type { Act, Ctx } from "../../src/stage/act.ts";
 import { ease } from "../../src/stage/clock.ts";
 import {
@@ -72,6 +74,10 @@ const SLOTS = 17,
     FLOOR = -2.7,
     DEAD = 16;
 const riseAt = (c: number) => (c <= 15 ? c * STEP : 15 * STEP + (c - 15) * 1.55);
+
+const S3 = new Vector3();
+/** Seats shrink so that thirty fit round one table. */
+export const seatSize = (n: number) => (n > 8 ? Math.min(0.7, 19 / n) : n > 6 ? 0.78 : n > 4 ? 0.9 : 1);
 
 /** The still table: a ring that starts bottom left and climbs clockwise to bottom right, like a volume knob. */
 export const RING = {
@@ -281,10 +287,10 @@ function tableTop(px: number, still = false) {
         carve(
             g => {
                 g.save();
-                g.translate(C, C + 4.3 * U);
+                g.translate(C - 0.45 * U, C + 4.3 * U);
                 g.scale(U, U);
                 g.textAlign = "center";
-                g.font = "900 0.8px 'Grenze Gotisch', serif";
+                g.font = "900 0.72px 'Grenze Gotisch', serif";
                 g.fillText("owe drahn", 0, 0.2);
                 g.restore();
             },
@@ -379,7 +385,8 @@ export function spindel(
     const still = !!o.still;
     let dimmed = 1,
         ember: ShaderMaterial | undefined,
-        marker: Group | undefined;
+        marker: Group | undefined,
+        hoods: Mesh[] = [];
     const seatY = o.seatY ?? -0.8;
     let room: Group,
         top: Group,
@@ -426,33 +433,29 @@ export function spindel(
         const ps = ctx.view().players,
             spin = still ? 0 : shown * SLOT * 1.6;
         seatCount = ps.length;
-        for (let i = 0; i < 8; i++) {
+        const size = seatSize(ps.length);
+        for (let i = 0; i < MAX_PLAYERS; i++) {
             const p = ps[i];
             if (!p) {
                 M4.makeScale(0, 0, 0);
                 for (const m of [stools, shafts, feet]) m.setMatrixAt(i, M4);
                 continue;
             }
-            const a = Math.PI / 2 + seatAngle(ctx, i, ps.length),
-                x = Math.cos(a) * 6.3,
-                z = Math.sin(a) * 6.3;
-            M4.makeRotationY(spin + i).setPosition(x, seatY, z);
+            const { x, z } = ctx.seat(p.id).pos;
+            M4.makeRotationY(spin + i)
+                .scale(S3.set(size, 1, size))
+                .setPosition(x, seatY, z);
             stools.setMatrixAt(i, M4);
             shafts.setMatrixAt(i, M4);
-            M4.makeRotationY(i * 1.1).setPosition(x, 0, z);
+            M4.makeRotationY(i * 1.1)
+                .scale(S3.set(size, 1, size))
+                .setPosition(x, 0, z);
             feet.setMatrixAt(i, M4);
         }
         stools.instanceMatrix.needsUpdate =
             shafts.instanceMatrix.needsUpdate =
             feet.instanceMatrix.needsUpdate =
                 true;
-    };
-    const seatAngle = (ctx: Ctx, i: number, n: number) => {
-        const me = ctx.me(),
-            ps = ctx.view().players;
-        let mine = 0;
-        for (let k = 0; k < n; k++) if (ps[k]!.id === me) mine = k;
-        return (((i - mine + n) % n) / n) * TAU;
     };
     /** Crank the screw. */
     const crank = (ctx: Ctx, to: number, ms: number, e = ease.inOut) => {
@@ -681,7 +684,8 @@ gl_FragColor=vec4(c*soft*on*power*live*(2.6+edge*2.4+now*2.6+bad*3.4),1.);}`.rep
         glass.add(schnapps, wall);
         const ga = still ? Math.PI / 2 - 0.42 : Math.PI / 2 + 12.5 * SLOT;
         glass.position.set(Math.cos(ga) * 4.45, 0, Math.sin(ga) * 4.45);
-        top.add(glass);
+        // On the still table that spot belongs to your own life die.
+        if (!still) top.add(glass);
         scene.add(top);
 
         // ---- what the table frame carries: the brass sight and the stools ----
@@ -704,8 +708,8 @@ gl_FragColor=vec4(c*soft*on*power*live*(2.6+edge*2.4+now*2.6+bad*3.4),1.);}`.rep
         if (!still) scene.add(sight);
         const seat = uv(cyl(0.62, 0.56, 0.16, 24), 2.4, 3, "#c79a6c").translate(0, -0.08, 0),
             rod = thread(0.17, 0.12, 9, 0.62, 2, low ? 14 : 22, low ? 90 : 150).translate(0, -0.16, 0);
-        stools = new InstancedMesh(seat, old, 8);
-        shafts = new InstancedMesh(paint(rod, "#8f6a45"), old, 8);
+        stools = new InstancedMesh(seat, old, MAX_PLAYERS);
+        shafts = new InstancedMesh(paint(rod, "#8f6a45"), old, MAX_PLAYERS);
         const legs: BufferGeometry[] = [
             uv(cyl(0.26, 0.3, 0.42, 12), 2, 1, "#9b6f49").translate(0, FLOOR + 1.25, 0)
         ];
@@ -724,7 +728,7 @@ gl_FragColor=vec4(c*soft*on*power*live*(2.6+edge*2.4+now*2.6+bad*3.4),1.);}`.rep
                 )
             );
         }
-        feet = new InstancedMesh(merge(legs), old, 8);
+        feet = new InstancedMesh(merge(legs), old, MAX_PLAYERS);
         for (const m of [stools, shafts, feet]) {
             m.castShadow = m.receiveShadow = true;
             m.frustumCulled = false;
@@ -1091,6 +1095,7 @@ gl_FragColor=vec4(c*soft*on*power*live*(2.6+edge*2.4+now*2.6+bad*3.4),1.);}`.rep
         spot.shadow.radius = 5;
         spot.target.position.set(0, -6, 0);
         L.add(hood, fit, globe, spot, spot.target);
+        hoods = [hood, fit, globe];
         // Smoke hanging in the cone of light.
         haze = new ShaderMaterial({
             transparent: true,
@@ -1259,6 +1264,11 @@ gl_FragColor=vec4(vec3(1.,.62,.3)*a*.16,1.);}`
             if (ember) {
                 ember.uniforms["t"]!.value = calm ? 0 : t;
                 ember.uniforms["power"]!.value = mix(1, 0.25, dark) * (0.75 + 0.25 * power);
+            }
+            // Seen from above, the shade would hang in front of whoever sits opposite. The light stays.
+            if (still) {
+                const c = ctx.stage.camera.position;
+                hoods.forEach(m => (m.visible = c.y < Math.hypot(c.x, c.z) * 1.15));
             }
             lamp.rotation.z = swing.x + Math.sin(t * 0.7) * 0.006;
             lamp.rotation.x = -swing.z + Math.cos(t * 0.53) * 0.005;

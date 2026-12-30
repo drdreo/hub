@@ -127,18 +127,46 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.zs-sticks {
-    width: 56px;
-    height: 14px;
-    stroke-width: 4;
+.zs-die {
+    display: block;
+    width: 26px;
+    height: 26px;
+    flex: none;
+    fill: var(--ink);
+    animation: zs-turn 0.45s ease-out;
 }
-.zs-sticks .on {
-    stroke: currentColor;
+.zs-die rect {
+    fill: #fffaf0;
+    stroke: var(--ink);
+    stroke-width: 2.5;
 }
-.zs-sticks .off {
-    stroke: currentColor;
-    stroke-width: 1.2;
-    opacity: 0.55;
+.zs-die.last rect {
+    fill: #ff6a4a;
+}
+.zs-die.none rect {
+    fill: none;
+    stroke-dasharray: 4 3;
+}
+.zs-die path {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 3.5;
+    stroke-linecap: round;
+}
+@keyframes zs-turn {
+    from {
+        transform: perspective(90px) rotateX(-90deg);
+    }
+}
+.zs-down {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 20px;
+    line-height: 1;
+}
+.zs-down .zs-die {
+    animation: none;
 }
 .zs .zs-tag.aimed {
     background: #fff;
@@ -433,10 +461,57 @@
     margin-top: 7px;
 }
 .zs-slip li {
-    white-space: nowrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 6px;
+    align-items: center;
+    height: 30px;
+}
+.zs-slip li.none {
+    display: block;
+}
+.zs-slip li span {
+    display: flex;
+    align-items: center;
+    gap: 5px;
     overflow: hidden;
+    white-space: nowrap;
+}
+.zs-slip li .face {
+    flex: none;
+    width: 26px;
+    height: 26px;
+}
+.zs-slip li b {
+    min-width: 24px;
+    padding: 1px 4px;
+    text-align: center;
+    background: var(--ink);
+    color: var(--page);
+    border-radius: 12px;
+}
+.zs-slip li .out {
+    text-decoration: line-through;
+    opacity: 0.6;
+}
+.zs-slip li .won {
+    font-weight: 700;
+}
+.zs-slip li small {
+    font-size: 14px;
+    text-align: right;
+    overflow: hidden;
+    white-space: nowrap;
     text-overflow: ellipsis;
-    line-height: 20px;
+}
+.zs-slip.watch ul {
+    margin-top: 10px;
+}
+.zs-slip.watch li {
+    height: 38px;
+}
+.zs .zs-slip .field button:disabled {
+    opacity: 0.4;
 }
 .zs-asked {
     position: absolute;
@@ -816,5 +891,16 @@
     .zs {
         animation: none !important;
         transition: none !important;
+    }
+}
+
+/* The drawer: on an upright phone the table comes first. */
+@media (orientation: portrait) and (max-width: 759px) {
+    .zs-panel.shut .zs-body {
+        display: none;
+    }
+    .zs-panel.shut .zs-tabs {
+        border-bottom-color: #0000;
+        margin-bottom: 8px;
     }
 }

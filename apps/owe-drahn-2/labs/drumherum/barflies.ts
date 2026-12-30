@@ -29,11 +29,7 @@ export function barflies(x: Local, lab: () => ReturnType<typeof runLab>): Act {
     const offer = (ctx: Ctx) => {
         const from = any(ctx),
             me = ctx.view().players.find(p => p.id === ctx.me());
-        if (
-            !from ||
-            !me?.lives ||
-            x.bets.value.some(b => b.kind === "duel" && b.to === me.id && b.status === "open")
-        )
+        if (!from || !me?.lives || x.bets.value.some(b => b.to === me.id && b.status === "open"))
             return;
         if (!ctx.view().players.find(p => p.id === from)?.lives) return;
         x.offer(from, me.id, pick([1, 5, 5, 10]));
@@ -44,19 +40,16 @@ export function barflies(x: Local, lab: () => ReturnType<typeof runLab>): Act {
     return {
         name: "barflies",
         init(ctx) {
-            let answered = "";
+            const answered = new Set<string>();
             x.bets.subscribe(() => {
-                const mine = x.bets.value.find(
-                    b =>
-                        b.status === "open" &&
-                        b.from === ctx.me() &&
-                        ctx.view().players.some(p => p.bot && p.id === b.to)
-                );
-                if (!mine || mine.id === answered) return;
-                answered = mine.id;
-                void ctx.clock
-                    .wait(900 + Math.random() * 1200)
-                    .then(() => x.answer(mine.id, Math.random() < 0.75));
+                for (const b of x.bets.value) {
+                    if (b.status !== "open" || answered.has(b.id)) continue;
+                    if (!ctx.view().players.some(p => p.bot && p.id === b.to)) continue;
+                    answered.add(b.id);
+                    void ctx.clock
+                        .wait(900 + Math.random() * 1200)
+                        .then(() => x.answer(b.id, Math.random() < 0.75));
+                }
             });
             if (!new URLSearchParams(location.search).has("idle"))
                 void ctx.clock.wait(2500).then(() => ctx.view().phase === "lobby" && offer(ctx));
@@ -72,10 +65,12 @@ export function barflies(x: Local, lab: () => ReturnType<typeof runLab>): Act {
                     speak(ctx, 0.5, any(ctx, e.id), "say", pick(["trau", "nix", "owe"]), e.id);
                 else if (v.total >= BETS_CLOSE) speak(ctx, 0.25, any(ctx, e.id), "say", "trau", e.id);
                 if (v.total >= BETS_CLOSE) return;
-                const alive = v.players.filter(p => p.lives);
-                for (const p of bots(ctx))
-                    if (!p.lives && alive.length > 1 && Math.random() < 0.3)
-                        x.back(p.id, pick(alive).id, pick([1, 5, 10]));
+                // They bet against each other too, so there is always something to watch.
+                const alive = v.players.filter(p => p.lives),
+                    a = pick(alive),
+                    b = pick(alive);
+                if (Math.random() < 0.14 && a.id !== b.id && a.bot && b.bot)
+                    x.offer(a.id, b.id, pick([1, 5, 10]));
                 if (Math.random() < 0.08) offer(ctx);
             },
             died(e, ctx) {

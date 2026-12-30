@@ -28,7 +28,7 @@ function record() {
                 log.push({ a, r, error: e.message });
             }
         };
-        const n = 2 + (g % 7);
+        const n = g === 7 ? 11 : 2 + (g % 7);
         for (let i = 0; i < n; i++)
             act({ type: "join", id: `p${i}`, name: ` Player ${i} with a long name`, bot: i > 2 });
         act({ type: "roll", id: "p0" });

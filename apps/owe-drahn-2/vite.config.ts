@@ -27,5 +27,10 @@ export default defineConfig(({ mode }) => ({
             input: mode === "labs" ? Object.fromEntries(labs) : { main: at("index.html") }
         }
     },
-    test: { watch: false, environment: "node", include: ["src/**/*.test.ts"], passWithNoTests: true }
+    test: {
+        watch: false,
+        environment: "node",
+        include: ["src/**/*.test.ts", "labs/**/*.test.ts"],
+        passWithNoTests: true
+    }
 }));

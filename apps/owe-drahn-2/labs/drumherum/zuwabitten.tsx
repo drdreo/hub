@@ -491,6 +491,7 @@ function Table({ d, x, word, friends, leave }: TableProps) {
     const I = v.players.find(p => p.id === me),
         ready = v.players.filter(p => p.ready).length,
         alone = v.players.length < 2,
+        slots = Math.min(MAX_PLAYERS, Math.max(8, Math.ceil((v.players.length + 1) / 4) * 4)),
         [a, b] = word.split("-") as [string, string];
     const say = (s: string) => {
         setSaid(s);
@@ -600,7 +601,8 @@ function Table({ d, x, word, friends, leave }: TableProps) {
             <ul
                 className="zu-seats"
                 aria-label="Seats">
-                {Array.from({ length: MAX_PLAYERS }, (_, i) => {
+                {/* Always a few free seats in sight, up to the full thirty. */}
+                {Array.from({ length: slots }, (_, i) => {
                     const p = v.players[i];
                     return (
                         <li key={p?.id ?? `free-${i}`}>
