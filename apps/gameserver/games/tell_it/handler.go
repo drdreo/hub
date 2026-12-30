@@ -9,7 +9,6 @@ import (
 	"gameserver/internal/interfaces"
 	"gameserver/internal/protocol"
 	"github.com/rs/zerolog/log"
-	"time"
 )
 
 type GameConfig struct {
@@ -22,14 +21,9 @@ func NewGame(dbService database.Database) *Game {
 	}
 }
 
-func RegisterGame(ctx context.Context, r interfaces.GameRegistry, config GameConfig) error {
-	dbInitCtx, dbInitCancel := context.WithTimeout(ctx, 10*time.Second)
-	defer dbInitCancel()
-
-	dbFactory := database.NewDatabaseFactory(config.Stage)
-	dbService, err := dbFactory.CreateDatabaseService(dbInitCtx)
+func RegisterGame(r interfaces.GameRegistry, config GameConfig) error {
+	dbService, err := database.NewDatabaseFactory(config.Stage).OnDemand()
 	if err != nil {
-		log.Error().Err(err).Msg("failed to initialize database service for tell-it")
 		return err
 	}
 
