@@ -23,6 +23,11 @@ export function isPullRequest(): boolean {
     return process.env.GITHUB_EVENT_NAME === "pull_request";
 }
 
+/** Whether CI is building anything other than main. False locally, where no branch variables are set. */
+export function isNonMainBuild(branch = getCurrentBranch()): boolean {
+    return isPullRequest() || (branch !== "" && !isMainBranch(branch));
+}
+
 /** Determine if we should treat this execution as a preview (e.g. PR builds). */
 export function shouldPreviewDeploy(branch = getCurrentBranch()): boolean {
     return isPullRequest() && !isMainBranch(branch);

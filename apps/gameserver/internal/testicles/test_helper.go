@@ -100,7 +100,7 @@ func (th *TestHelper) ClearAllMessages() {
 }
 
 // SendMessage sends a message from a client to the router
-func (th *TestHelper) SendMessage(clientID string, msgType string, data interface{}) {
+func (th *TestHelper) SendMessage(clientID string, msgType string, data any) {
 	c, exists := th.Clients[clientID]
 	if !exists {
 		th.t.Fatalf("Client with ID %s not found", clientID)
@@ -189,7 +189,7 @@ func FloatEqualsWithEpsilon(a, b, epsilon float64) bool {
 }
 
 // AssertFloatEquals asserts that two float64 values are equal within a small epsilon
-func AssertFloatEquals(t *testing.T, actual, expected float64, msgAndArgs ...interface{}) {
+func AssertFloatEquals(t *testing.T, actual, expected float64, msgAndArgs ...any) {
 	t.Helper()
 	if !FloatEquals(expected, actual) {
 		msg := fmt.Sprintf("Expected %f to equal %f (diff: %e)", actual, expected, math.Abs(expected-actual))
@@ -203,7 +203,7 @@ func AssertFloatEquals(t *testing.T, actual, expected float64, msgAndArgs ...int
 }
 
 // AssertFloatEqualsWithEpsilon asserts that two float64 values are equal within a specified epsilon
-func AssertFloatEqualsWithEpsilon(t *testing.T, expected, actual, epsilon float64, msgAndArgs ...interface{}) {
+func AssertFloatEqualsWithEpsilon(t *testing.T, expected, actual, epsilon float64, msgAndArgs ...any) {
 	t.Helper()
 	if !FloatEqualsWithEpsilon(expected, actual, epsilon) {
 		msg := fmt.Sprintf("Expected %f to equal %f within epsilon %e (diff: %e)", actual, expected, epsilon, math.Abs(expected-actual))

@@ -66,9 +66,9 @@ func (room *GameRoom) State() interface{} {
 
 **Impact**:
 
--   Data races in concurrent game state updates
--   Potential corruption of game state
--   Unpredictable behavior under load
+- Data races in concurrent game state updates
+- Potential corruption of game state
+- Unpredictable behavior under load
 
 **Recommendation**:
 
@@ -122,9 +122,9 @@ default:
 
 **Impact**:
 
--   Players miss important game updates
--   Game state desynchronization
--   Poor user experience under load
+- Players miss important game updates
+- Game state desynchronization
+- Poor user experience under load
 
 **Recommendation**:
 
@@ -172,9 +172,9 @@ type Game interface {
 
 **Impact**:
 
--   Cannot deploy multiple game server instances behind a load balancer
--   Players reconnecting to a different instance will fail
--   Single point of failure
+- Cannot deploy multiple game server instances behind a load balancer
+- Players reconnecting to a different instance will fail
+- Single point of failure
 
 **Recommendation**:
 
@@ -210,8 +210,8 @@ func (m *RoomManager) Cleanup() {
 
 **Impact**:
 
--   Brief service degradation during cleanup
--   Scales poorly with large numbers of rooms
+- Brief service degradation during cleanup
+- Scales poorly with large numbers of rooms
 
 **Recommendation**:
 
@@ -271,9 +271,9 @@ type Response struct {
 
 **Benefits**:
 
--   Clients can handle errors programmatically
--   Support for internationalization
--   Structured error details for debugging
+- Clients can handle errors programmatically
+- Support for internationalization
+- Structured error details for debugging
 
 #### 4.2 No Request Validation Framework
 
@@ -313,9 +313,9 @@ func validateRequest(data []byte, target interface{}) error {
 
 **Recommendation**:
 
--   Define a generic `GameStorage` interface in `internal/interfaces`
--   Allow games to optionally implement persistent storage
--   Provide memory, Firestore, and SQL implementations
+- Define a generic `GameStorage` interface in `internal/interfaces`
+- Allow games to optionally implement persistent storage
+- Provide memory, Firestore, and SQL implementations
 
 ```go
 type GameStorage interface {
@@ -332,9 +332,9 @@ type GameStorage interface {
 **Current**: Basic logging with zerolog  
 **Missing**:
 
--   Metrics (game duration, player count, message rates)
--   Distributed tracing
--   Performance profiling hooks
+- Metrics (game duration, player count, message rates)
+- Distributed tracing
+- Performance profiling hooks
 
 **Recommendation**:
 
@@ -357,9 +357,9 @@ type Metrics interface {
 
 **Recommendation**:
 
--   Rename to `internal/testing` or `internal/testutil`
--   Add more comprehensive test fixtures
--   Create a test game for integration testing
+- Rename to `internal/testing` or `internal/testutil`
+- Add more comprehensive test fixtures
+- Create a test game for integration testing
 
 ---
 
@@ -386,9 +386,9 @@ type Metrics interface {
 
 **Assessment**: This might be intentional for public games, but consider:
 
--   Optional auth for private rooms
--   Room passwords
--   Player identity verification for ranked games
+- Optional auth for private rooms
+- Room passwords
+- Player identity verification for ranked games
 
 **Recommendation**: Add optional authentication middleware:
 
@@ -518,10 +518,10 @@ if rtGame, ok := game.(RealtimeGame); ok {
 
 **Strengths:**
 
--   Proper ping/pong for connection health
--   Message batching for efficiency
--   Graceful connection handling
--   Configurable buffer sizes
+- Proper ping/pong for connection health
+- Message batching for efficiency
+- Graceful connection handling
+- Configurable buffer sizes
 
 **Improvements:**
 
@@ -545,18 +545,18 @@ type MessageConfig struct {
 
 **Current REST Endpoints:**
 
--   `GET /` - Health check ✅
--   `GET /games` - List games ✅
--   `GET /rooms` - List rooms ✅
--   `GET /ws` - WebSocket upgrade ✅
+- `GET /` - Health check ✅
+- `GET /games` - List games ✅
+- `GET /rooms` - List rooms ✅
+- `GET /ws` - WebSocket upgrade ✅
 
 **Missing:**
 
--   `POST /rooms` - Create room without joining (for lobby systems)
--   `GET /rooms/:id` - Get specific room details
--   `DELETE /rooms/:id` - Admin endpoint to close room
--   `GET /health` - Proper health check with dependencies
--   `GET /metrics` - Prometheus metrics endpoint
+- `POST /rooms` - Create room without joining (for lobby systems)
+- `GET /rooms/:id` - Get specific room details
+- `DELETE /rooms/:id` - Admin endpoint to close room
+- `GET /health` - Proper health check with dependencies
+- `GET /metrics` - Prometheus metrics endpoint
 
 **Recommendation**: Add REST API versioning:
 
@@ -634,9 +634,9 @@ type MessageConfig struct {
 
 **Exists:**
 
--   Unit tests for games (dicegame, tictactoe)
--   Integration tests for router
--   Room manager tests
+- Unit tests for games (dicegame, tictactoe)
+- Integration tests for router
+- Room manager tests
 
 **Missing:**
 
@@ -671,24 +671,24 @@ If you need to refactor, here's a safe migration strategy:
 
 ### Phase 1: Foundation (Week 1-2)
 
--   [ ] Fix race conditions with immutable state
--   [ ] Add structured error responses
--   [ ] Implement SessionStore interface
--   [ ] Add metrics infrastructure
+- [ ] Fix race conditions with immutable state
+- [ ] Add structured error responses
+- [ ] Implement SessionStore interface
+- [ ] Add metrics infrastructure
 
 ### Phase 2: Scaling (Week 3-4)
 
--   [ ] Implement Redis session store
--   [x] Optimize cleanup routines
--   [ ] Add health check endpoints
--   [ ] Load testing and optimization
+- [ ] Implement Redis session store
+- [x] Optimize cleanup routines
+- [ ] Add health check endpoints
+- [ ] Load testing and optimization
 
 ### Phase 3: Polish (Week 5-6)
 
--   [ ] Refactor router
--   [ ] Add validation framework
--   [ ] Enhanced game APIs
--   [ ] Documentation improvements
+- [ ] Refactor router
+- [ ] Add validation framework
+- [ ] Enhanced game APIs
+- [ ] Documentation improvements
 
 ---
 
@@ -698,16 +698,16 @@ If you need to refactor, here's a safe migration strategy:
 
 **Strengths:**
 
--   Solid architectural foundation with clear separation of concerns
--   Good use of Go interfaces and concurrency primitives
--   Flexible plugin system for games
--   Working session management for reconnections
+- Solid architectural foundation with clear separation of concerns
+- Good use of Go interfaces and concurrency primitives
+- Flexible plugin system for games
+- Working session management for reconnections
 
 **Critical Issues:**
 
--   Race conditions in state management (HIGH)
--   No horizontal scaling support (HIGH)
--   Limited error handling and resilience (MEDIUM)
+- Race conditions in state management (HIGH)
+- No horizontal scaling support (HIGH)
+- Limited error handling and resilience (MEDIUM)
 
 **Overall Assessment:**
 This is a **well-architected system** that demonstrates good software engineering practices. The identified issues are common in v1 implementations and can be addressed incrementally without major rewrites.
@@ -741,15 +741,15 @@ This is a **well-architected system** that demonstrates good software engineerin
 
 ### Recommended Reading
 
--   "Designing Data-Intensive Applications" by Martin Kleppmann (for scaling patterns)
--   "Real-Time Gaming with WebSockets" - various online resources
--   Go concurrency patterns: https://go.dev/blog/pipelines
+- "Designing Data-Intensive Applications" by Martin Kleppmann (for scaling patterns)
+- "Real-Time Gaming with WebSockets" - various online resources
+- Go concurrency patterns: https://go.dev/blog/pipelines
 
 ### Similar Open Source Projects
 
--   [Colyseus](https://github.com/colyseus/colyseus) - TypeScript game server
--   [Nakama](https://github.com/heroiclabs/nakama) - Go game server (more complex)
--   [Photon](https://www.photonengine.com/) - Commercial option for comparison
+- [Colyseus](https://github.com/colyseus/colyseus) - TypeScript game server
+- [Nakama](https://github.com/heroiclabs/nakama) - Go game server (more complex)
+- [Photon](https://www.photonengine.com/) - Commercial option for comparison
 
 ---
 

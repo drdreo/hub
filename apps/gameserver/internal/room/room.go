@@ -19,7 +19,7 @@ type GameRoom struct {
 	gameType string
 	manager  interfaces.RoomManager
 	clients  map[string]interfaces.Client
-	state    interface{}
+	state    any
 	closed   bool
 	mu       sync.RWMutex
 
@@ -155,14 +155,14 @@ func (room *GameRoom) Clients() map[string]interfaces.Client {
 }
 
 // State returns the room's current state
-func (room *GameRoom) State() interface{} {
+func (room *GameRoom) State() any {
 	room.mu.RLock()
 	defer room.mu.RUnlock()
 	return room.state
 }
 
 // SetState updates the room's state
-func (room *GameRoom) SetState(state interface{}) {
+func (room *GameRoom) SetState(state any) {
 	room.mu.Lock()
 	defer room.mu.Unlock()
 	room.state = state
@@ -211,7 +211,7 @@ func (room *GameRoom) Close() {
 	room.closed = true
 
 	// Notify all clients
-	closeMessage := protocol.NewSuccessResponse("room_closed", map[string]interface{}{
+	closeMessage := protocol.NewSuccessResponse("room_closed", map[string]any{
 		"roomId": room.id,
 	})
 

@@ -2,22 +2,23 @@
     "name": "owe-drahn",
     "version": "2.0.1",
     "private": true,
+    "type": "module",
     "nx": {
         "name": "owe-drahn",
         "projectType": "application",
         "sourceRoot": "apps/owe-drahn/src",
         "targets": {
             "build": {
-                "executor": "@nx/vite:build",
-                "options": {
-                    "outputPath": "apps/{projectName}/dist"
-                },
                 "configurations": {
                     "development": {
-                        "mode": "development"
+                        "args": [
+                            "--mode=development"
+                        ]
                     },
                     "production": {
-                        "mode": "production"
+                        "args": [
+                            "--mode=production"
+                        ]
                     }
                 },
                 "defaultConfiguration": "production"
@@ -34,24 +35,6 @@
                     },
                     "production": {
                         "buildTarget": "owe-drahn:build:production"
-                    }
-                },
-                "defaultConfiguration": "production"
-            },
-            "deploy_old": {
-                "executor": "nx:run-commands",
-                "dependsOn": [
-                    "build"
-                ],
-                "inheritEnvironment": true,
-                "options": {
-                    "parallel": false
-                },
-                "configurations": {
-                    "production": {
-                        "commands": [
-                            "wrangler pages deploy apps/{projectName}/dist --project-name={projectName} --branch=$NX_BRANCH --commit-dirty=true"
-                        ]
                     }
                 },
                 "defaultConfiguration": "production"

@@ -179,7 +179,7 @@ func (r *Router) handleJoinRoom(ctx context.Context, client interfaces.Client, d
 		scope.SetTag("game.room", room.ID())
 		scope.SetTag("game.type", room.GameType())
 		scope.SetTag("client.id", client.ID())
-		scope.SetContext("room_info", map[string]interface{}{
+		scope.SetContext("room_info", map[string]any{
 			"room_id":   room.ID(),
 			"game_type": room.GameType(),
 			"client_id": client.ID(),
@@ -292,7 +292,7 @@ func (r *Router) handleReconnect(client interfaces.Client, data json.RawMessage)
 		scope.SetTag("game.room", targetRoom.ID())
 		scope.SetTag("game.type", targetRoom.GameType())
 		scope.SetTag("client.id", client.ID())
-		scope.SetContext("room_info", map[string]interface{}{
+		scope.SetContext("room_info", map[string]any{
 			"room_id":   targetRoom.ID(),
 			"game_type": targetRoom.GameType(),
 			"client_id": client.ID(),
@@ -317,7 +317,7 @@ func (r *Router) handleGameAction(client interfaces.Client, data json.RawMessage
 		scope.SetTag("game.room", room.ID())
 		scope.SetTag("game.type", room.GameType())
 		scope.SetTag("client.id", client.ID())
-		scope.SetContext("room_info", map[string]interface{}{
+		scope.SetContext("room_info", map[string]any{
 			"room_id":   room.ID(),
 			"game_type": room.GameType(),
 			"client_id": client.ID(),
@@ -359,7 +359,7 @@ func (r *Router) getRoomList(gameType string) []RoomListInfo {
 		// Safely check the Started property from room state
 		started := false
 		if state := room.State(); state != nil {
-			if stateMap, ok := state.(map[string]interface{}); ok {
+			if stateMap, ok := state.(map[string]any); ok {
 				if startedVal, exists := stateMap["Started"]; exists {
 					started, _ = startedVal.(bool)
 				}

@@ -295,14 +295,14 @@ func (g *TicTacToe) handleRestartGame(client interfaces.Client, room interfaces.
 // checkWin returns true if there's a winning condition on the board
 func checkWin(board [3][3]string) bool {
 	// Check rows
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		if board[i][0] != "" && board[i][0] == board[i][1] && board[i][1] == board[i][2] {
 			return true
 		}
 	}
 
 	// Check columns
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		if board[0][i] != "" && board[0][i] == board[1][i] && board[1][i] == board[2][i] {
 			return true
 		}
@@ -321,8 +321,8 @@ func checkWin(board [3][3]string) bool {
 
 // checkDraw returns true if the board is full
 func checkDraw(board [3][3]string) bool {
-	for i := 0; i < 3; i++ {
-		for j := 0; j < 3; j++ {
+	for i := range 3 {
+		for j := range 3 {
 			if board[i][j] == "" {
 				return false
 			}

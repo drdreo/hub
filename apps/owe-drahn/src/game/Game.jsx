@@ -2,7 +2,7 @@ import diceRoller from "dice-roller-3d";
 import { Howl } from "howler";
 import { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router";
 import yourTurnAudio from "../assets/sounds/your_turn.mp3";
 import Settings from "../settings/Settings";
 

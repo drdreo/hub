@@ -114,9 +114,9 @@ func (c *WebSocketClient) Close() {
 		sessionStore := session.GetSessionStore()
 
 		// Extract relevant player info from room state
-		var playerInfo interface{}
-		if state, ok := c.room.State().(map[string]interface{}); ok {
-			if players, exists := state["players"].(map[string]interface{}); exists {
+		var playerInfo any
+		if state, ok := c.room.State().(map[string]any); ok {
+			if players, exists := state["players"].(map[string]any); exists {
 				playerInfo = players[c.id]
 			}
 		}
@@ -127,7 +127,7 @@ func (c *WebSocketClient) Close() {
 			GameType: c.room.GameType(),
 			LeftAt:   time.Now(),
 			// Add game-specific data if needed
-			ExtraData: map[string]interface{}{
+			ExtraData: map[string]any{
 				"playerInfo": playerInfo,
 			},
 		})
@@ -203,7 +203,7 @@ func (c *WebSocketClient) writePump() {
 
 			// Add queued messages to the current websocket message with a delimiter
 			n := len(c.send)
-			for i := 0; i < n; i++ {
+			for range n {
 				w.Write([]byte(","))
 				w.Write(<-c.send)
 			}

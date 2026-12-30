@@ -214,7 +214,7 @@ func (b *DiceGameBot) checkBotTurn(state *GameState) {
 	}
 }
 
-func (b *DiceGameBot) sendAction(action string, payload interface{}) error {
+func (b *DiceGameBot) sendAction(action string, payload any) error {
 	messageData, _ := json.Marshal(payload)
 	if err := b.SendMessage(action, messageData); err != nil {
 		log.Error().Err(err).Str("action", action).Msg("failed to send action")
@@ -271,7 +271,7 @@ func (b *DiceGameBot) detectOtherDiceToSelect(stateDice []int) []int {
 	for num, count := range counts {
 		if count >= 3 {
 			log.Debug().Int("num", num).Int("count", count).Msg("Found three or more of a kind")
-			for i := 0; i < count; i++ {
+			for range count {
 				combinations = append(combinations, num)
 			}
 		}

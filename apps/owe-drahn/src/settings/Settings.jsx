@@ -12,7 +12,7 @@ import { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
 import "./Settings.scss";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { gameLeave } from "../game/game.actions";
 import { toggleFeed, toggleSound, toggleStandings, toggleSideBets } from "./settings.actions";
 

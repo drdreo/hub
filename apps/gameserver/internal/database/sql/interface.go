@@ -7,17 +7,17 @@ import (
 
 // Repository defines CRUD operations for database records
 type Repository interface {
-	Create(ctx context.Context, table string, data interface{}) error
-	Get(ctx context.Context, table string, id string, dest interface{}) error
-	Update(ctx context.Context, table string, id string, data interface{}) error
+	Create(ctx context.Context, table string, data any) error
+	Get(ctx context.Context, table string, id string, dest any) error
+	Update(ctx context.Context, table string, id string, data any) error
 	Delete(ctx context.Context, table string, id string) error
 }
 
 // Querier defines custom query execution capabilities
 type Querier interface {
-	Query(ctx context.Context, query string, dest interface{}, args ...interface{}) error
+	Query(ctx context.Context, query string, dest any, args ...any) error
 	// Exec executes a query without returning any rows
-	Exec(ctx context.Context, query string, args ...interface{}) error
+	Exec(ctx context.Context, query string, args ...any) error
 }
 
 // TransactionManager defines transaction lifecycle management

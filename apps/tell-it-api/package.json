@@ -10,7 +10,7 @@
         "db:migration:run": "typeorm migration:run -d ./src/app/migrations/1669146694911-CreateDB.ts"
     },
     "dependencies": {
-        "pg": "^8.14.1"
+        "pg": "^8.23.1"
     },
     "devDependencies": {
         "@tell-it-api/data-access": "workspace:*",

@@ -36,7 +36,7 @@ func TestRouter(t *testing.T) {
 
 	t.Run("create room with invalid options", func(t *testing.T) {
 		client1 := client.NewClientMock("test1")
-		msgData := CreateMessage("create_room", map[string]interface{}{
+		msgData := CreateMessage("create_room", map[string]any{
 			"invalid": "json",
 		})
 		router.HandleMessage(client1, msgData)
@@ -74,7 +74,7 @@ func TestRouter(t *testing.T) {
 
 	t.Run("create and join room flow", func(t *testing.T) {
 		client1 := client.NewClientMock("client1")
-		msg := CreateMessage("join_room", map[string]interface{}{
+		msg := CreateMessage("join_room", map[string]any{
 			"gameType":   "testGame",
 			"playerName": "tester-1",
 		})
@@ -94,7 +94,7 @@ func TestRouter(t *testing.T) {
 
 		// Create second client and join room
 		client2 := client.NewClientMock("client2")
-		msg = CreateMessage("join_room", map[string]interface{}{
+		msg = CreateMessage("join_room", map[string]any{
 			"roomId":     roomID,
 			"playerName": "tester-2",
 		})
@@ -112,7 +112,7 @@ func TestRouter(t *testing.T) {
 
 	t.Run("leave room flow", func(t *testing.T) {
 		client1 := client.NewClientMock("client3")
-		msg := CreateMessage("create_room", map[string]interface{}{
+		msg := CreateMessage("create_room", map[string]any{
 			"gameType": "testGame",
 		})
 		router.HandleMessage(client1, msg)
@@ -135,7 +135,7 @@ func TestRouter(t *testing.T) {
 	t.Run("successful reconnect flow", func(t *testing.T) {
 		client1 := client.NewClientMock("client6")
 
-		msg := CreateMessage("join_room", map[string]interface{}{
+		msg := CreateMessage("join_room", map[string]any{
 			"gameType":   "testGame",
 			"playerName": "tester-1",
 		})
@@ -154,7 +154,7 @@ func TestRouter(t *testing.T) {
 
 		// Create a new client for reconnection
 		client2 := client.NewClientMock("client7")
-		reconnectMsg := CreateMessage("reconnect", map[string]interface{}{
+		reconnectMsg := CreateMessage("reconnect", map[string]any{
 			"clientId": client1ID,
 			"roomID":   roomID,
 		})
@@ -186,7 +186,7 @@ func TestRouter(t *testing.T) {
 
 	t.Run("reconnect flow of foreign client should fail", func(t *testing.T) {
 		client1 := client.NewClientMock("client4")
-		msg := CreateMessage("join_room", map[string]interface{}{
+		msg := CreateMessage("join_room", map[string]any{
 			"gameType":   "testGame",
 			"playerName": "tester-1",
 		})
@@ -199,7 +199,7 @@ func TestRouter(t *testing.T) {
 
 		// Create new client for reconnection
 		client2 := client.NewClientMock("client5")
-		reconnectMsg := CreateMessage("reconnect", map[string]interface{}{
+		reconnectMsg := CreateMessage("reconnect", map[string]any{
 			"clientId": client1.ID(),
 			"roomID":   roomID,
 		})
@@ -220,7 +220,7 @@ func TestRouter(t *testing.T) {
 
 	t.Run("add bot flow", func(t *testing.T) {
 		client1 := client.NewClientMock("client9")
-		joinMsg := CreateMessage("join_room", map[string]interface{}{
+		joinMsg := CreateMessage("join_room", map[string]any{
 			"gameType":   "testGame",
 			"playerName": "tester-1",
 		})
@@ -261,7 +261,7 @@ func TestRouter(t *testing.T) {
 	t.Run("game action without room should fail", func(t *testing.T) {
 		clientF := client.NewClientMock("client_no_room")
 
-		msg := CreateMessage("game_action", map[string]interface{}{
+		msg := CreateMessage("game_action", map[string]any{
 			"action": "test_action",
 		})
 		router.HandleMessage(clientF, msg)

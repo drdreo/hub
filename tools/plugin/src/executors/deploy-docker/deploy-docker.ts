@@ -1,12 +1,21 @@
-import { ExecutorContext, getPackageManagerCommand, logger } from "@nx/devkit";
+import { type ExecutorContext, logger } from "@nx/devkit";
 import { default as axios } from "axios";
 import { exec } from "child_process";
 import { promisify } from "util";
+import { getCurrentBranch, isNonMainBuild } from "../../lib/branch.ts";
 import type { DeployDockerExecutorSchema } from "./schema.d.ts";
 
 const asyncExec = promisify(exec);
 
 const runExecutor = async (options: DeployDockerExecutorSchema, context: ExecutorContext) => {
+    // The image is tagged "latest" and redeploys the live Railway service, so CI may only push it from main.
+    const branch = getCurrentBranch();
+    if (isNonMainBuild(branch)) {
+        const message = `Skipping docker deploy of ${context.projectName} on non-main branch '${branch}'`;
+        logger.info(message);
+        return { success: true, message };
+    }
+
     try {
         // Default registry and image name if not provided
         const registry = options.registry || "ghcr.io";
@@ -112,7 +121,6 @@ async function redeployService(projectId?: string) {
     if (!process.env.RAILWAY_TOKEN) {
         throw new Error("RAILWAY_TOKEN environment variable is not set");
     }
-    await ensureRailwayInstalled();
 
     try {
         const { id } = await getLastDeployment(projectId);
@@ -120,20 +128,6 @@ async function redeployService(projectId?: string) {
     } catch (e) {
         logger.error(`Failed to redeploy service for project ${projectId}:`);
         logger.error(e);
-    }
-
-    // await asyncExec(`railway redeploy --service "${serviceName}" --yes`);
-}
-
-async function ensureRailwayInstalled() {
-    try {
-        const pm = getPackageManagerCommand();
-        await asyncExec(`${pm.addDev} @railway/cli`);
-        logger.log("Railway CLI installed successfully");
-    } catch (error) {
-        logger.error("Failed to install Railway CLI");
-        logger.error(error);
-        throw error;
     }
 }
 

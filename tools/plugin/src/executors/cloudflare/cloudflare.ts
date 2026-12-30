@@ -1,4 +1,4 @@
-import { ExecutorContext, PromiseExecutor, runExecutor as nxRunExecutor } from "@nx/devkit";
+import { type ExecutorContext, type PromiseExecutor, runExecutor as nxRunExecutor } from "@nx/devkit";
 import { execSync } from "child_process";
 import type { CloudflareExecutorSchema } from "./schema.d.ts";
 import {
@@ -73,7 +73,7 @@ const runExecutor: PromiseExecutor<CloudflareExecutorSchema> = async (
             wranglerArgs.push("--env", env);
         }
 
-        const command = `pnpm dlx wrangler ${wranglerArgs.join(" ")}`;
+        const command = `pnpm exec wrangler ${wranglerArgs.join(" ")}`;
 
         console.log(`\nDeploying to Cloudflare...`);
         console.log(`Command: ${command}\n`);

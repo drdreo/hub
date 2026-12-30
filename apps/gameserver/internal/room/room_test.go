@@ -191,7 +191,7 @@ func TestRoom(t *testing.T) {
 			}
 
 			// Check room ID
-			if data, ok := msg.Data.(map[string]interface{}); !ok || data["roomId"] != room.ID() {
+			if data, ok := msg.Data.(map[string]any); !ok || data["roomId"] != room.ID() {
 				t.Errorf("expected roomId '%s', got '%v'", room.ID(), data["roomId"])
 			}
 		}
@@ -205,7 +205,7 @@ func TestRoom(t *testing.T) {
 			}
 
 			// Check room ID
-			if data, ok := msg.Data.(map[string]interface{}); !ok || data["roomId"] != room.ID() {
+			if data, ok := msg.Data.(map[string]any); !ok || data["roomId"] != room.ID() {
 				t.Errorf("expected roomId '%s', got '%v'", room.ID(), data["roomId"])
 			}
 		}

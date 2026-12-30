@@ -257,7 +257,7 @@ func (g *Game) HandleMessage(client interfaces.Client, room interfaces.Room, msg
 	return nil
 }
 
-func (g *Game) broadcastGameEvent(room interfaces.Room, eventName string, payload interface{}) {
+func (g *Game) broadcastGameEvent(room interfaces.Room, eventName string, payload any) {
 	msg := protocol.NewSuccessResponse(eventName, payload)
 	room.Broadcast(msg)
 }

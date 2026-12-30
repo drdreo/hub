@@ -6,7 +6,7 @@ import (
 )
 
 // CreateMessage creates a protocol.Message with the given type and data
-func CreateMessage(messageType string, data interface{}) []byte {
+func CreateMessage(messageType string, data any) []byte {
 	var jsonData []byte
 
 	if data == nil {

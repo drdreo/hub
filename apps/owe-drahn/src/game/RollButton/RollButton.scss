@@ -22,10 +22,14 @@ $animation-time: 1.25s;
     border: 1px solid utils.$primary-color;
     outline: none;
     border-radius: 20px;
-    box-shadow: 0 7px 14px rgba(0, 0, 0, 0.25), 0 5px 5px rgba(0, 0, 0, 0.22);
+    box-shadow:
+        0 7px 14px rgba(0, 0, 0, 0.25),
+        0 5px 5px rgba(0, 0, 0, 0.22);
     cursor: pointer;
 
-    transition: transform 0.17s ease, all 0.26s ease;
+    transition:
+        transform 0.17s ease,
+        all 0.26s ease;
 
     &:not(.disabled):hover {
         transform: translateY(-2px);

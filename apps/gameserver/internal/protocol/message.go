@@ -14,10 +14,10 @@ type Message struct {
 
 // Response represents a standard response format
 type Response struct {
-	Type    string      `json:"type"`
-	Success bool        `json:"success"`
-	Error   string      `json:"error,omitempty"` // TODO: look into using Error error type instead
-	Data    interface{} `json:"data,omitempty"`
+	Type    string `json:"type"`
+	Success bool   `json:"success"`
+	Error   string `json:"error,omitempty"` // TODO: look into using Error error type instead
+	Data    any    `json:"data,omitempty"`
 }
 
 func (r *Response) ToBytes() []byte {
@@ -26,7 +26,7 @@ func (r *Response) ToBytes() []byte {
 }
 
 // NewSuccessResponse creates a new success response
-func NewSuccessResponse(responseType string, data interface{}) *Response {
+func NewSuccessResponse(responseType string, data any) *Response {
 	return &Response{
 		Type:    responseType,
 		Success: true,

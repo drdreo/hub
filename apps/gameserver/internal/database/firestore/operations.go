@@ -14,7 +14,7 @@ import (
 
 // Create adds a new document to the specified collection with the given ID
 // using .Set over .Create (create fails if the document exists. Set, replaces an existing document or creates a new one)
-func (c *Client) Create(ctx context.Context, collection string, data interface{}) error {
+func (c *Client) Create(ctx context.Context, collection string, data any) error {
 	ref := c.client.Collection(collection).NewDoc()
 	_, err := ref.Set(ctx, data)
 	if err != nil {
@@ -24,7 +24,7 @@ func (c *Client) Create(ctx context.Context, collection string, data interface{}
 }
 
 // Get retrieves a document by ID from the specified collection
-func (c *Client) Get(ctx context.Context, collection string, id string, dest interface{}) error {
+func (c *Client) Get(ctx context.Context, collection string, id string, dest any) error {
 	doc, err := c.client.Collection(collection).Doc(id).Get(ctx)
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
@@ -62,7 +62,7 @@ func (c *Client) Delete(ctx context.Context, collection string, id string) error
 }
 
 // Query performs a query on the specified collection
-func (c *Client) Query(ctx context.Context, collection string, queries []Query, dest interface{}) error {
+func (c *Client) Query(ctx context.Context, collection string, queries []Query, dest any) error {
 	q := c.client.Collection(collection).Query
 
 	// Apply filters
@@ -83,7 +83,7 @@ func (c *Client) Query(ctx context.Context, collection string, queries []Query, 
 
 	// Check if the destination is a slice
 	destVal := reflect.ValueOf(dest)
-	if destVal.Kind() != reflect.Ptr || destVal.Elem().Kind() != reflect.Slice {
+	if destVal.Kind() != reflect.Pointer || destVal.Elem().Kind() != reflect.Slice {
 		return fmt.Errorf("destination must be a pointer to a slice")
 	}
 
