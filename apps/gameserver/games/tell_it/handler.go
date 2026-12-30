@@ -44,7 +44,7 @@ func (g *Game) InitializeRoom(ctx context.Context, room interfaces.Room, options
 		SpectatorsAllowed: true,
 		IsPublic:          true,
 		MinUsers:          2,
-		MaxUsers:          30,
+		MaxUsers:          maxPlayers,
 		AFKDelay:          30000, // 30 seconds
 	}
 
@@ -74,6 +74,12 @@ func (g *Game) InitializeRoom(ctx context.Context, room interfaces.Room, options
 func (g *Game) OnClientJoin(client interfaces.Client, room interfaces.Room, options interfaces.CreateRoomOptions) {
 	state := room.State().(*GameState)
 
+	// Without a seat they only watch, like in the other games
+	if g.countActiveUsers(state) >= maxPlayers {
+		client.Send(protocol.NewErrorResponse("error", "Game is full"))
+		return
+	}
+
 	// Add user to the game
 	userName := options.PlayerName
 
@@ -87,18 +93,29 @@ func (g *Game) OnClientJoin(client interfaces.Client, room interfaces.Room, opti
 }
 
 func (g *Game) OnClientLeave(client interfaces.Client, room interfaces.Room) {
+	g.markGone(client, room)
+}
+
+// OnClientDisconnect handles a dropped connection. The player can come back with OnClientReconnect.
+func (g *Game) OnClientDisconnect(client interfaces.Client, room interfaces.Room) {
+	g.markGone(client, room)
+}
+
+// markGone keeps the seat of a player who left, but nobody waits for their vote
+func (g *Game) markGone(client interfaces.Client, room interfaces.Room) {
 	state := room.State().(*GameState)
 
 	user := g.GetUser(client.ID(), state)
-	if user != nil {
-		log.Info().Str("user", user.Name).Str("room", room.ID()).Msg("User left tell-it room")
-
-		// Mark as disconnected instead of removing immediately
-		user.Disconnected = true
-		room.SetState(state)
-
-		g.SendUsersUpdate(state, room)
+	if user == nil {
+		return
 	}
+	log.Info().Str("user", user.Name).Str("room", room.ID()).Msg("User is gone from tell-it room")
+
+	user.Disconnected = true
+	room.SetState(state)
+
+	g.SendUsersUpdate(state, room)
+	g.recountVotes(state, room)
 }
 
 // OnClientReconnect handles when a client reconnects to the game
@@ -114,6 +131,7 @@ func (g *Game) OnClientReconnect(client interfaces.Client, room interfaces.Room,
 
 	g.handleRequestUpdate(client, state, room)
 	g.SendUsersUpdate(state, room)
+	g.recountVotes(state, room)
 
 	return nil
 }
@@ -251,12 +269,22 @@ func (g *Game) handleVoteKick(client interfaces.Client, state *GameState, room i
 		if kickClient, ok := clients[data.KickUserID]; ok {
 			kickClient.Close()
 		}
+
+		g.SendUsersUpdate(state, room)
+		g.recountVotes(state, room)
+		return
 	}
 
 	g.SendUsersUpdate(state, room)
 }
 
 func (g *Game) handleRequestStories(client interfaces.Client, state *GameState, room interfaces.Room) {
+	if state.GameStatus != GameStatusEnded {
+		log.Warn().Str("room", room.ID()).Str("status", state.GameStatus.String()).Msg("Stories are hidden until the game has ended")
+		client.Send(protocol.NewErrorResponse("request_stories", "the game has not ended"))
+		return
+	}
+
 	stories := g.GetStories(state)
 	msg := protocol.NewSuccessResponse("final_stories", interfaces.M{
 		"stories": stories,
