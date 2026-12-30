@@ -21,7 +21,7 @@ Tell-It is a real-time multiplayer game where players:
 3. **Start Game**: Any player can start once min players reached
 4. **Submit Text**: Players take turns adding to stories
 5. **Story Circulation**: Stories rotate between players
-6. **Vote Finish**: All players vote when stories complete
+6. **Vote Finish**: All players vote when stories complete. Votes only count while a game runs
 7. **View Stories**: All completed stories displayed
 8. **Vote Restart** (optional): All players vote to play again
 
