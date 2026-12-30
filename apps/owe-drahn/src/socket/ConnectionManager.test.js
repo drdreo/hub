@@ -24,6 +24,29 @@ class FakeSocket {
     }
 }
 
+describe("ConnectionManager server URL", () => {
+    afterEach(() => {
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+    });
+
+    it.each([
+        ["localhost", false, "http://localhost:6970", "http://localhost:6970"],
+        ["localhost", false, "", "http://localhost:6969"],
+        ["localhost", true, "https://live", "http://localhost:6969"],
+        ["owe-drahn.example", true, "https://live", "https://live"]
+    ])(
+        "on %s with PROD=%s and VITE_GAMESERVER_URL=%s is %s",
+        (hostname, prod, configured, expected) => {
+            vi.stubEnv("PROD", prod);
+            vi.stubEnv("VITE_GAMESERVER_URL", configured);
+            vi.stubGlobal("location", { hostname, protocol: "http:" });
+
+            expect(ConnectionManager.prototype._getServerUrl()).toBe(expected);
+        }
+    );
+});
+
 describe("ConnectionManager health check", () => {
     let sockets;
     let manager;
