@@ -8,6 +8,7 @@ import (
 	"gameserver/internal/interfaces"
 	"gameserver/internal/protocol"
 	"gameserver/internal/safe"
+	"strings"
 	"time"
 
 	"github.com/getsentry/sentry-go"
@@ -16,6 +17,10 @@ import (
 
 // storeTimeout leaves a sleeping database enough time to wake up
 const storeTimeout = time.Minute
+
+// maxPlayers is how many connected players a room seats. The maxUsers of a client is not enforced: clients send 8,
+// but larger groups play as well.
+const maxPlayers = 30
 
 type GameStatus string
 
@@ -100,6 +105,48 @@ func (g *Game) countActiveUsers(state *GameState) int {
 		}
 	}
 	return count
+}
+
+// presentVoters returns the players whose vote counts. Players who are gone keep their vote for when they return.
+func (g *Game) presentVoters(votes map[string]bool, state *GameState) []string {
+	voters := make([]string, 0, len(votes))
+	for _, id := range state.UserOrder {
+		if user, ok := state.Users[id]; ok && votes[id] && !user.Disconnected {
+			voters = append(voters, id)
+		}
+	}
+	return voters
+}
+
+// everyoneVoted reports if all players who are still here voted
+func (g *Game) everyoneVoted(votes map[string]bool, state *GameState) bool {
+	active := g.countActiveUsers(state)
+	return active > 0 && len(g.presentVoters(votes, state)) == active
+}
+
+func (g *Game) sendVotes(msgType string, votes map[string]bool, state *GameState, room interfaces.Room) {
+	room.Broadcast(protocol.NewSuccessResponse(msgType, interfaces.M{"votes": g.presentVoters(votes, state)}))
+}
+
+// refreshVotes shows the current vote again, after a player who voted may have left or returned
+func (g *Game) refreshVotes(state *GameState, room interfaces.Room) {
+	switch {
+	case state.GameStatus == GameStatusStarted && len(state.FinishVotes) > 0:
+		g.sendVotes("finish_vote_update", state.FinishVotes, state, room)
+	case state.GameStatus == GameStatusEnded && len(state.RestartVotes) > 0:
+		g.sendVotes("restart_vote_update", state.RestartVotes, state, room)
+	}
+}
+
+// recountVotes ends or restarts the game if only a player who is now gone had not voted
+func (g *Game) recountVotes(state *GameState, room interfaces.Room) {
+	g.refreshVotes(state, room)
+	switch {
+	case state.GameStatus == GameStatusStarted && g.everyoneVoted(state.FinishVotes, state):
+		g.EndGame(state, room)
+	case state.GameStatus == GameStatusEnded && g.everyoneVoted(state.RestartVotes, state):
+		g.RestartGame(state, room)
+	}
 }
 
 // ReconnectUser handles reconnecting a user with a new client ID
@@ -200,6 +247,10 @@ func (g *Game) SubmitText(userID string, text string, state *GameState, room int
 
 	if currentIndex == -1 {
 		return errors.New("user not found")
+	}
+
+	if strings.TrimSpace(text) == "" {
+		return errors.New("text is empty")
 	}
 
 	nextIndex := (currentIndex + 1) % len(state.UserOrder)
@@ -326,19 +377,10 @@ func (g *Game) VoteFinish(userID string, state *GameState, room interfaces.Room)
 		state.FinishVotes[user.ID] = true
 	}
 
-	// Send vote update
-	votedIDs := make([]string, 0, len(state.FinishVotes))
-	for id := range state.FinishVotes {
-		votedIDs = append(votedIDs, id)
-	}
-
 	room.SetState(state)
+	g.sendVotes("finish_vote_update", state.FinishVotes, state, room)
 
-	msg := protocol.NewSuccessResponse("finish_vote_update", interfaces.M{"votes": votedIDs})
-	room.Broadcast(msg)
-
-	// Check if all active users voted
-	if len(state.FinishVotes) >= g.countActiveUsers(state) {
+	if g.everyoneVoted(state.FinishVotes, state) {
 		g.EndGame(state, room)
 	}
 }
@@ -359,18 +401,10 @@ func (g *Game) VoteRestart(userID string, state *GameState, room interfaces.Room
 		state.RestartVotes[user.ID] = true
 	}
 
-	// Send vote update
-	votedIDs := make([]string, 0, len(state.RestartVotes))
-	for id := range state.RestartVotes {
-		votedIDs = append(votedIDs, id)
-	}
-
 	room.SetState(state)
-	msg := protocol.NewSuccessResponse("restart_vote_update", interfaces.M{"votes": votedIDs})
-	room.Broadcast(msg)
+	g.sendVotes("restart_vote_update", state.RestartVotes, state, room)
 
-	// Check if all active users voted
-	if len(state.RestartVotes) >= g.countActiveUsers(state) {
+	if g.everyoneVoted(state.RestartVotes, state) {
 		g.RestartGame(state, room)
 	}
 }
@@ -429,15 +463,11 @@ func (g *Game) RestartGame(state *GameState, room interfaces.Room) {
 	})
 	room.Broadcast(msg)
 
-	msg = protocol.NewSuccessResponse("story_update", interfaces.M{
-		"story": nil,
-	})
-	room.Broadcast(msg)
+	// No story, in the same shape as SendStoryUpdate sends it
+	room.Broadcast(protocol.NewSuccessResponse("story_update", (*models.StoryDTO)(nil)))
 
-	msg = protocol.NewSuccessResponse("finish_vote_update", interfaces.M{"votes": state.FinishVotes})
-	room.Broadcast(msg)
-	msg = protocol.NewSuccessResponse("restart_vote_update", interfaces.M{"votes": state.RestartVotes})
-	room.Broadcast(msg)
+	g.sendVotes("finish_vote_update", state.FinishVotes, state, room)
+	g.sendVotes("restart_vote_update", state.RestartVotes, state, room)
 
 	log.Info().Str("room", state.RoomName).Msg("Game restarted")
 }

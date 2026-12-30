@@ -529,21 +529,28 @@ func TestGame_SubmitText_MultipleUsersUpdateLogic(t *testing.T) {
 	}
 }
 
+// storedGame is what one call stored
+type storedGame struct {
+	stories  []models.StoryDTO
+	timeLeft time.Duration // until storing has to give up
+}
+
 // storeRecorder reports each call that stores stories
 type storeRecorder struct {
 	database.DatabaseServiceMock
-	stored chan []models.StoryDTO
+	stored chan storedGame
 }
 
 func (r *storeRecorder) StoreStories(ctx context.Context, roomName string, stories []models.StoryDTO) error {
-	r.stored <- stories
+	deadline, _ := ctx.Deadline()
+	r.stored <- storedGame{stories, time.Until(deadline)}
 	return nil
 }
 
 // Test: votes to finish count only while a game runs, and each game is stored once
 func TestGame_VoteFinish_OnlyWhileStarted(t *testing.T) {
 	helper := testicles.NewTestHelper(t)
-	db := &storeRecorder{stored: make(chan []models.StoryDTO, 10)}
+	db := &storeRecorder{stored: make(chan storedGame, 10)}
 	helper.RegisterGame(NewGame(db))
 	playerIds := helper.SetupGameRoom("tellit", 2)
 

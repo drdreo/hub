@@ -16,13 +16,13 @@ Tell-It is a real-time multiplayer game where players:
 ## Game Flow
 
 1. **Room Creation**: Create room with game type "tellit"
-2. **Players Join**: 2-30 players can join the room
+2. **Players Join**: 2-30 players can join the room. Everybody after that only watches
     > **Note:** While up to 30 players are supported, the recommended range for best gameplay is 2-8 players.
 3. **Start Game**: Any player can start once min players reached
-4. **Submit Text**: Players take turns adding to stories
+4. **Submit Text**: Players take turns adding to stories. Empty texts are refused
 5. **Story Circulation**: Stories rotate between players
-6. **Vote Finish**: All players vote when stories complete. Votes only count while a game runs
-7. **View Stories**: All completed stories displayed
+6. **Vote Finish**: All players vote when stories complete. Votes only count while a game runs. Players who are gone are not needed, and the votes are counted again when somebody leaves or is kicked
+7. **View Stories**: All completed stories displayed. They stay hidden until the game has ended
 8. **Vote Restart** (optional): All players vote to play again
 
 ## Story Circulation Pattern
@@ -50,11 +50,13 @@ If not set, defaults to SQLite in development mode.
 
 The game connects only to store finished stories and waits up to a minute for a sleeping database. The room does not wait for it.
 
+The Postgres test runs in CI and is skipped elsewhere, unless `TELLIT_TEST_POSTGRES_URL` names an empty database to test with.
+
 ### Schema
 
 ```sql
 CREATE TABLE stories (
-    id TEXT PRIMARY KEY,
+    id SERIAL PRIMARY KEY,
     text TEXT NOT NULL,
     author TEXT NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
