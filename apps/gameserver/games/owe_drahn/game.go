@@ -425,6 +425,10 @@ func (g *Game) handleReady(client interfaces.Client, state *GameState, payload [
 	if player == nil {
 		return errors.New("client is not a player")
 	}
+	// Stays started after the game is over, until the reset
+	if state.Started {
+		return errors.New("game already started")
+	}
 	player.IsReady = ready
 
 	if len(state.Players) >= minPlayers && g.IsEveryoneReady(state) {
@@ -439,10 +443,14 @@ func (g *Game) handleReady(client interfaces.Client, state *GameState, payload [
 	return nil
 }
 
-func (g *Game) handleLoseLife(client interfaces.Client, state *GameState) {
+func (g *Game) handleLoseLife(client interfaces.Client, state *GameState) error {
 	log.Debug().Str("clientID", client.ID()).Msg("player loses life")
 
 	player := g.GetCurrentPlayer(state)
+	// The last life can only be lost by rolling, which also settles the bets
+	if player.Life <= 1 {
+		return errors.New("can not lose the last life")
+	}
 	player.Life -= 1
 	player.IsChoosing = true
 	state.CurrentValue = 0
@@ -450,6 +458,7 @@ func (g *Game) handleLoseLife(client interfaces.Client, state *GameState) {
 	g.broadcastGameEvent(client.Room(), "lostLife", interfaces.M{
 		"player": player.ToFormattedPlayer(),
 	})
+	return nil
 }
 
 //	handleHandshake
@@ -539,19 +548,22 @@ func (g *Game) handleDeclineSideBet(client interfaces.Client, state *GameState, 
 	return g.setSideBeStatus(client.ID(), state, models.BetStatusDeclined, payload)
 }
 
-func (g *Game) handleCancelSideBet(state *GameState, payload []byte) error {
-	var cancelPayload SidebetIdPayload
-	if err := json.Unmarshal(payload, &cancelPayload); err != nil {
-
-		return err
-	}
-
+func (g *Game) handleCancelSideBet(client interfaces.Client, state *GameState, payload []byte) error {
 	state.mu.Lock()
 	defer state.mu.Unlock()
 
+	sideBet, err := findPendingSideBet(state, payload)
+	if err != nil {
+		return err
+	}
+
+	if sideBet.ChallengerID != client.ID() {
+		return errors.New("player can not cancel bets from other players")
+	}
+
 	newBets := make([]*models.SideBet, 0)
 	for _, bet := range state.SideBets {
-		if bet.ID != cancelPayload.BetId {
+		if bet != sideBet {
 			newBets = append(newBets, bet)
 		}
 	}
@@ -562,35 +574,51 @@ func (g *Game) handleCancelSideBet(state *GameState, payload []byte) error {
 }
 
 func (g *Game) setSideBeStatus(clientId string, state *GameState, status models.BetStatus, payload []byte) (*string, error) {
-	var acceptPayload SidebetIdPayload
-	if err := json.Unmarshal(payload, &acceptPayload); err != nil {
-
-		return nil, err
-	}
-
 	state.mu.Lock()
 	defer state.mu.Unlock()
 
-	var sideBet *models.SideBet
-	for _, bet := range state.SideBets {
-		if bet.ID == acceptPayload.BetId {
-			sideBet = bet
-			break
-		}
-	}
-
-	if sideBet == nil {
-		return nil, errors.New("side bet not found")
+	sideBet, err := findPendingSideBet(state, payload)
+	if err != nil {
+		return nil, err
 	}
 
 	if sideBet.OpponentID != clientId {
 		return nil, errors.New("player can not manage bets from other players")
 	}
 
+	if status == models.BetStatusAccepted && !(isAlive(state, sideBet.ChallengerID) && isAlive(state, sideBet.OpponentID)) {
+		return nil, errors.New("can not accept bet. both players must be alive")
+	}
+
 	log.Debug().Str("challenger", sideBet.ChallengerID).Str("opponentId", sideBet.OpponentID).Str("betId", sideBet.ID).Any("status", status).Float64("amount", sideBet.Amount).Msg("setting side bet status")
 	sideBet.Status = status
 
-	return &acceptPayload.BetId, nil
+	return &sideBet.ID, nil
+}
+
+// findPendingSideBet returns the bet named in the payload. All other bets are final for the players.
+func findPendingSideBet(state *GameState, payload []byte) (*models.SideBet, error) {
+	var betPayload SidebetIdPayload
+	if err := json.Unmarshal(payload, &betPayload); err != nil {
+		return nil, err
+	}
+
+	for _, bet := range state.SideBets {
+		if bet.ID != betPayload.BetId {
+			continue
+		}
+		if bet.Status != models.BetStatusPending {
+			return nil, errors.New("side bet is not pending")
+		}
+		return bet, nil
+	}
+	return nil, errors.New("side bet not found")
+}
+
+// isAlive is false for players who left
+func isAlive(state *GameState, id string) bool {
+	player := state.Players[id]
+	return player != nil && player.Life > 0
 }
 
 func (g *Game) resolveSideBets(state *GameState) {

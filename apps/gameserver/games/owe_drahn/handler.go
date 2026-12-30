@@ -223,7 +223,7 @@ func (g *Game) HandleMessage(client interfaces.Client, room interfaces.Room, msg
 		return nil
 
 	case "sidebet_cancel":
-		err := g.handleCancelSideBet(state, payload)
+		err := g.handleCancelSideBet(client, state, payload)
 		if err != nil {
 			log.Error().Err(err).Msg("bet cancel failed")
 			return err
@@ -234,6 +234,10 @@ func (g *Game) HandleMessage(client interfaces.Client, room interfaces.Room, msg
 	}
 
 	// Handle in-game actions
+	// The last turn stays set until the next game, but the result is final
+	if state.Over {
+		return ErrGameOver
+	}
 	// Validate it's the player's turn
 	if state.CurrentTurn != client.ID() {
 		log.Warn().Str("clientId", client.ID()).Str("currentTurn", state.CurrentTurn).Msg(ErrNotYourTurn.Error())
@@ -249,7 +253,10 @@ func (g *Game) HandleMessage(client interfaces.Client, room interfaces.Room, msg
 			return ErrRollFailed
 		}
 	case "loseLife":
-		g.handleLoseLife(client, state)
+		if err = g.handleLoseLife(client, state); err != nil {
+			log.Error().Err(err).Msg("loseLife failed")
+			return err
+		}
 	case "chooseNextPlayer":
 		if err = g.handleChooseNextPlayer(state, payload); err != nil {
 			log.Error().Err(err).Msg("chooseNextPlayer failed")
@@ -283,6 +290,7 @@ func (g *Game) broadcastPlayerUpdate(room interfaces.Room, players map[string]*P
 }
 
 var (
+	ErrGameOver          = errors.New("game is over")
 	ErrNotYourTurn       = errors.New("not your turn")
 	ErrRollFailed        = errors.New("roll failed")
 	ErrNextPlayerInvalid = errors.New("next player is invalid")
