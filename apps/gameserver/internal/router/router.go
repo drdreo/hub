@@ -31,8 +31,9 @@ type Router struct {
 
 // roomListUpdate tracks when a game type gets its room list
 type roomListUpdate struct {
-	lastSent  time.Time
-	scheduled bool
+	lastSent time.Time
+	active   bool // scheduled or being sent. There is only one at a time, so an older list never arrives last.
+	changed  bool // the rooms changed since the active update read them
 }
 
 // ReconnectPayload the reconnect message
@@ -400,10 +401,11 @@ func (r *Router) BroadcastRoomListChange(gameType string) {
 		update = &roomListUpdate{}
 		r.roomListUpdates[gameType] = update
 	}
-	if update.scheduled {
-		return // it reads the rooms once it runs, so it includes this change
+	update.changed = true
+	if update.active {
+		return // it includes this change, or schedules the next update if it already read the rooms
 	}
-	update.scheduled = true
+	update.active = true
 	time.AfterFunc(roomListInterval-time.Since(update.lastSent), func() {
 		safe.Do("room list update", func() error {
 			r.sendRoomList(gameType)
@@ -416,9 +418,19 @@ func (r *Router) BroadcastRoomListChange(gameType string) {
 func (r *Router) sendRoomList(gameType string) {
 	r.roomListMu.Lock()
 	update := r.roomListUpdates[gameType]
-	update.lastSent = time.Now()
-	update.scheduled = false // before reading the rooms, so that a change from here on schedules the next update
+	update.changed = false // before reading the rooms, so that a change from here on leads to another update
 	r.roomListMu.Unlock()
+
+	defer func() { // also runs if sending panics
+		r.roomListMu.Lock()
+		update.lastSent = time.Now()
+		update.active = false
+		changed := update.changed
+		r.roomListMu.Unlock()
+		if changed {
+			r.BroadcastRoomListChange(gameType)
+		}
+	}()
 
 	// find all clients that are connected to a certain game type and inform them of the room list change
 	roomList := r.getRoomList(gameType)

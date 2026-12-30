@@ -12,6 +12,8 @@ import (
 	"gameserver/internal/room"
 	"gameserver/internal/session"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -441,5 +443,81 @@ func TestRoomListUpdatesAreThrottled(t *testing.T) {
 		expect("without changes", 2, 21)
 		createRooms("third", 1)
 		expect("after a quiet time", 3, 22)
+	})
+}
+
+// slowClient takes a while to accept its first message
+type slowClient struct {
+	*client.ClientMock
+	slept atomic.Bool
+}
+
+func (c *slowClient) Send(message *protocol.Response) error {
+	if c.slept.CompareAndSwap(false, true) {
+		time.Sleep(3 * roomListInterval)
+	}
+	return c.ClientMock.Send(message)
+}
+
+func TestSlowRoomListUpdateDoesNotReplaceANewerOne(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		registry := game.NewRegistry()
+		testgame.RegisterTestGame(registry)
+		clientManager := client.NewManager()
+		roomManager := room.NewRoomManager(registry)
+		defer roomManager.Stop()
+		router := NewRouter(t.Context(), clientManager, roomManager, registry)
+		roomManager.SetRoomListChangeCallback(router.BroadcastRoomListChange)
+		lobby := &slowClient{ClientMock: client.NewClientMock("lobby")}
+		clientManager.RegisterClient(lobby, "testGame")
+
+		for _, name := range []string{"first", "second", "third"} {
+			options := interfaces.CreateRoomOptions{GameType: "testGame", RoomID: &name}
+			if _, err := roomManager.CreateRoom(t.Context(), options); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(roomListInterval / 2) // the first update is still being sent
+			synctest.Wait()
+		}
+		time.Sleep(10 * roomListInterval)
+		synctest.Wait()
+
+		messages := lobby.GetSentMessages()
+		if got := len(messages[len(messages)-1].Data.([]RoomListInfo)); got != 3 {
+			t.Errorf("expected 3 rooms in the last update, got %d", got)
+		}
+	})
+}
+
+// failingClient panics on its first message
+type failingClient struct {
+	*client.ClientMock
+	fail sync.Once
+}
+
+func (c *failingClient) Send(message *protocol.Response) error {
+	c.fail.Do(func() { panic("send") })
+	return c.ClientMock.Send(message)
+}
+
+func TestRoomListUpdatesContinueAfterAPanic(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		registry := game.NewRegistry()
+		testgame.RegisterTestGame(registry)
+		clientManager := client.NewManager()
+		roomManager := room.NewRoomManager(registry)
+		defer roomManager.Stop()
+		router := NewRouter(t.Context(), clientManager, roomManager, registry)
+		lobby := &failingClient{ClientMock: client.NewClientMock("lobby")}
+		clientManager.RegisterClient(lobby, "testGame")
+
+		router.BroadcastRoomListChange("testGame")
+		synctest.Wait()
+		router.BroadcastRoomListChange("testGame")
+		time.Sleep(roomListInterval)
+		synctest.Wait()
+		if got := len(lobby.GetSentMessages()); got != 1 {
+			t.Errorf("expected 1 update after the failed one, got %d", got)
+		}
 	})
 }
