@@ -24,7 +24,7 @@ import {
 } from "../game/game.actions";
 import { gameOverview } from "../home/home.actions.js";
 import { getConnectionManager } from "./ConnectionManager";
-import { setSessionData } from "./session";
+import { getSessionData, setSessionData } from "./session";
 import {
     CONNECTION_HANDSHAKE,
     connectionStatus,
@@ -60,7 +60,12 @@ function handleJoinData(data) {
     } else {
         setSessionData("roomId", null);
     }
+
+    // The proof that the seat is ours. Only the server and the session may see it, so it is not part of the state.
+    setSessionData("token", data?.token);
 }
+
+const withoutToken = (key, value) => (key === "token" ? undefined : value);
 
 /**
  * Create socket middleware
@@ -94,7 +99,7 @@ export function createSocketMiddleware() {
         connectionManager.on("message", event => {
             try {
                 const messages = JSON.parse(event.data);
-                console.log("Received messages:", messages);
+                console.log("Received messages:", JSON.parse(event.data, withoutToken));
 
                 // Handle multiple messages
                 messages.forEach(message => {
@@ -102,7 +107,7 @@ export function createSocketMiddleware() {
                     handleIncomingMessage(message, store);
                 });
             } catch (error) {
-                console.error("Error parsing WebSocket message:", error, event.data);
+                console.error("Error handling WebSocket message:", error);
             }
         });
 
@@ -115,6 +120,7 @@ export function createSocketMiddleware() {
                     // Clear session data when leaving room
                     setSessionData("clientId", null);
                     setSessionData("roomId", null);
+                    setSessionData("token", null);
                     break;
 
                 case CONNECTION_HANDSHAKE:
@@ -147,9 +153,16 @@ export function createSocketMiddleware() {
                     connectionManager.send(eventMap[JOIN_ROOM], action.data);
                     break;
 
-                case RECONNECT:
-                    connectionManager.send(eventMap[RECONNECT], action.data);
+                case RECONNECT: {
+                    // A session from the backup may belong to another tab, which keeps its seat while it is connected
+                    const takeOver = sessionStorage.getItem("token") !== null;
+                    connectionManager.send(eventMap[RECONNECT], {
+                        ...action.data,
+                        token: getSessionData("token") ?? undefined,
+                        takeOver
+                    });
                     break;
+                }
 
                 case SET_MAIN_BET:
                     connectionManager.send(eventMap[SET_MAIN_BET], action.data);
