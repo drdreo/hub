@@ -11,7 +11,8 @@ import (
 type Move struct {
 	Type string
 	Data any
-	// on identifies the situation the move answers, so that a repeated update is not answered twice
+	// on identifies the situation the move answers, so that a repeated update is not answered twice.
+	// Without a Type it says that the situation is over, and the next one like it is answered again.
 	on string
 }
 
@@ -45,6 +46,7 @@ type oweDrahnState struct {
 	Players []struct {
 		ID       string
 		Life     int
+		Ready    bool
 		Choosing bool
 	}
 	Started      bool
@@ -64,6 +66,11 @@ func oweDrahnMove(p *Player, t *Table) Move {
 		}
 		if p.sent["handshake"] == 0 {
 			return Move{Type: "handshake", Data: map[string]any{"uid": ""}, on: "handshake"} // shows the player as connected
+		}
+		for _, me := range s.Players {
+			if me.ID == p.ID && me.Ready {
+				return Move{on: "is ready"} // until somebody changes the bet
+			}
 		}
 		return Move{Type: "ready", Data: true, on: "ready"}
 	}

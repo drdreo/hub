@@ -100,7 +100,7 @@ func Play(ctx context.Context, o Options) (result Result, err error) {
 	}()
 
 	strategy := strategies[o.Game]
-	answered := make(map[*Player]string) // what each player already reacted to
+	answered := make(map[*Player]string) // the situation each player reacted to last
 	// next returns the move that p owes to what it received so far, or sets the outcome
 	next := func(p *Player) Move {
 		if result.Outcome = strategy.outcome(p); result.Outcome != "" {
@@ -112,6 +112,14 @@ func Play(ctx context.Context, o Options) (result Result, err error) {
 		}
 		return move
 	}
+	// readAll looks at every message, because the newest one does not tell what happened in between
+	readAll := func(p *Player) (news bool, err error) {
+		return p.readAll(func() {
+			if move := strategy.next(p, t); move.Type == "" && move.on != "" {
+				answered[p] = move.on
+			}
+		})
+	}
 	for first := true; ; first = false {
 		if ctx.Err() != nil {
 			return result, fmt.Errorf("no winner after %d moves: %w", result.Moves, ctx.Err())
@@ -121,7 +129,7 @@ func Play(ctx context.Context, o Options) (result Result, err error) {
 			if p.gone {
 				continue
 			}
-			news, err := p.readAll()
+			news, err := readAll(p)
 			if err != nil {
 				return result, err
 			}
@@ -149,7 +157,7 @@ func Play(ctx context.Context, o Options) (result Result, err error) {
 					continue
 				}
 				// The table may have changed during the pause, for example because a browser reloaded
-				if _, err := p.readAll(); err != nil {
+				if _, err := readAll(p); err != nil {
 					return result, err
 				}
 				move = next(p)
@@ -180,9 +188,9 @@ func Play(ctx context.Context, o Options) (result Result, err error) {
 	}
 }
 
-// readAll receives everything that already arrived and reports if there was anything.
+// readAll receives everything that already arrived, calls seen after each message and reports if there was anything.
 // An error from the server fails, because the strategies only make allowed moves.
-func (p *Player) readAll() (news bool, err error) {
+func (p *Player) readAll(seen func()) (news bool, err error) {
 	for {
 		m, ok, err := p.receive(0)
 		if err != nil || !ok {
@@ -192,5 +200,6 @@ func (p *Player) readAll() (news bool, err error) {
 			return true, fmt.Errorf("%s got %s: %s", p.Name, m.Type, m.Error)
 		}
 		news = true
+		seen()
 	}
 }
