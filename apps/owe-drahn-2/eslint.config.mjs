@@ -5,7 +5,7 @@ export default [
     ...baseConfig,
     ...nx.configs["flat/react"],
     // labs are throwaway prototypes. What survives moves to src and gets linted there.
-    { ignores: ["dist", "dist-gallery", "shots", "out-tsc", "scripts", "labs"] },
+    { ignores: ["dist", "dist-gallery", "shots", "out-tsc", "scripts", "labs", "gallery"] },
     {
         files: ["**/*.ts", "**/*.tsx"],
         rules: {

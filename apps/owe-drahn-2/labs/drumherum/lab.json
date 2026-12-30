@@ -1,0 +1,24 @@
+{
+    "title": "Drumherum",
+    "by": "Features and interface",
+    "takes": [
+        {
+            "id": "a",
+            "title": "Zuwabitten",
+            "pitch": "Your beer mat is your seat: make a table with one tap, friends slap their mats down, flip yours when you are ready.",
+            "try": "Tap 'Make a table', watch three friends arrive, flip your mat, and see the cloth get yanked away."
+        },
+        {
+            "id": "b",
+            "title": "Daumen",
+            "pitch": "The count is a cooker knob under your thumb: push the middle to roll, turn it down to owe drahn, and the lamps show where every number would land.",
+            "try": "Wait until the count is 10 or more, then grab the rim of the knob and really turn it down to 0."
+        },
+        {
+            "id": "c",
+            "title": "Zuaschaun",
+            "pitch": "Being dead is the best seat: heckle, throw tomatoes, bet on who falls next, then read about it in the paper.",
+            "try": "Die early, bet on who falls next, and stay for the front page."
+        }
+    ]
+}

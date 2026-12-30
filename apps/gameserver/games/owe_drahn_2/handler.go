@@ -21,12 +21,13 @@ import (
 const msgType = "od2"
 
 const (
-	tickEvery   = 200 * time.Millisecond
-	turnTime    = 45 * time.Second
-	awayTime    = 6 * time.Second
-	lobbyGrace  = 20 * time.Second
-	resetAfter  = 9 * time.Second
-	maxSignalKB = 512
+	tickEvery  = 200 * time.Millisecond
+	turnTime   = 45 * time.Second
+	awayTime   = 6 * time.Second
+	lobbyGrace = 20 * time.Second
+	resetAfter = 9 * time.Second
+	maxSignal  = 512                     // bytes
+	quickRoll  = 2200 * time.Millisecond // below the danger zone the throw is short
 )
 
 // beats is how long every screen needs to play an event before a bot or the turn clock may act.
@@ -174,7 +175,7 @@ func (g *Game) HandleMessage(c interfaces.Client, room interfaces.Room, kind str
 		}
 		return nil
 	case "signal":
-		if len(m.Kind) > 24 || len(m.Data) > maxSignalKB {
+		if len(m.Kind) > 24 || len(m.Data) > maxSignal {
 			return errors.New("signal too large")
 		}
 		send(room, M{"t": "signal", "from": seat, "kind": m.Kind, "data": m.Data})
@@ -234,7 +235,11 @@ func (g *Game) act(room interfaces.Room, t *table, a Action) error {
 	now := time.Now()
 	var beat time.Duration
 	for _, e := range ev {
-		beat += beats[e.kind()]
+		if total, ok := e["total"].(int); ok && e.kind() == "rolled" && total < oweMin {
+			beat += quickRoll
+		} else {
+			beat += beats[e.kind()]
+		}
 	}
 	if slices.ContainsFunc(ev, func(e Event) bool { return e.kind() == "over" }) {
 		t.resetAt = now.Add(beat + resetAfter)

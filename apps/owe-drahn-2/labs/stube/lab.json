@@ -1,0 +1,24 @@
+{
+    "title": "Stube",
+    "by": "World",
+    "takes": [
+        {
+            "id": "a",
+            "title": "Nach der Sperrstund",
+            "pitch": "The table is one big wooden screw in a tavern that closed hours ago, and every roll cranks it closer to the only lamp still on.",
+            "try": "Push the count to 15 and watch the wood start to burn, then turn it down. Or go over, once."
+        },
+        {
+            "id": "b",
+            "title": "Drehwerk",
+            "pitch": "The table is a machine you would like to own: every point clicks the ratchet round and pushes up one more pin, until fifteen of them fence you in.",
+            "try": "Climb past 10 to light the red pins, then press Owe drahn and watch it whirr back down."
+        },
+        {
+            "id": "c",
+            "title": "Nachtruhe",
+            "pitch": "The table is the volume knob of a radio in a council estate courtyard at night, and every point wakes one more neighbour.",
+            "try": "Get the count to 10 and read the bedsheet, then to 13 and read the other one. Going over calls the police."
+        }
+    ]
+}

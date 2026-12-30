@@ -12,7 +12,7 @@ import {
 import {
     HalfFloatType,
     NoToneMapping,
-    PCFSoftShadowMap,
+    PCFShadowMap,
     PerspectiveCamera,
     Scene,
     WebGLRenderer
@@ -37,7 +37,7 @@ export class Stage {
     readonly vignette = new VignetteEffect({ darkness: 0.55, offset: 0.28 });
     readonly tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
     private extra: Effect[] = [];
-    private pass?: EffectPass;
+    private passes: EffectPass[] = [];
     constructor(readonly el: HTMLElement, quality?: Quality) {
         this.quality =
             quality ??
@@ -51,7 +51,7 @@ export class Stage {
         }));
         r.toneMapping = NoToneMapping;
         r.shadowMap.enabled = true;
-        r.shadowMap.type = PCFSoftShadowMap;
+        r.shadowMap.type = PCFShadowMap;
         r.domElement.style.cssText =
             "position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none";
         el.append(r.domElement);
@@ -71,16 +71,13 @@ export class Stage {
         };
     }
     private rebuild() {
-        if (this.pass) this.composer.removePass(this.pass);
-        this.pass = new EffectPass(
-            this.camera,
-            ...this.extra,
-            this.bloom,
-            this.vignette,
-            this.tone,
-            ...(this.quality === "high" ? [new SMAAEffect()] : [])
-        );
-        this.composer.addPass(this.pass);
+        for (const p of this.passes) this.composer.removePass(p);
+        this.passes = [
+            new EffectPass(this.camera, ...this.extra, this.bloom, this.vignette, this.tone)
+        ];
+        // SMAA reads its input at edges, so it needs the finished picture and a pass of its own.
+        if (this.quality === "high") this.passes.push(new EffectPass(this.camera, new SMAAEffect()));
+        for (const p of this.passes) this.composer.addPass(p);
     }
     private resize() {
         const w = Math.max(1, this.el.clientWidth),

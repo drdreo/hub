@@ -1,0 +1,24 @@
+{
+    "title": "The four big moments",
+    "by": "Drama effects",
+    "takes": [
+        {
+            "id": "a",
+            "title": "Überdruck",
+            "pitch": "The table is a pressure gauge that strains and cracks until someone bursts, and its rim is the valve that vents it all.",
+            "try": "Get to 13 or more, then grab the red wheel and turn it counter-clockwise, or keep rolling until the glass breaks."
+        },
+        {
+            "id": "b",
+            "title": "Stille",
+            "pitch": "Danger takes away colour, light and motion until only the die is left, and turning it down lets the world breathe in again.",
+            "try": "Roll to exactly 15 and sit in the dark for a second, then turn the ring around the die back slowly."
+        },
+        {
+            "id": "c",
+            "title": "Vollgas",
+            "pitch": "The count is a fat number that gets slammed, cranked and blown up while the dead stick to your screen.",
+            "try": "Crank the red knob twice round at 14, and next round die with all six lives left."
+        }
+    ]
+}

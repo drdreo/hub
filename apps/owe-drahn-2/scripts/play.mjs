@@ -105,7 +105,9 @@ while (Date.now() - t0 < Number(v.max) * 1000 && !winner) {
             .join(" ")}`;
         if (i === 0 && line !== last)
             console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(6)}s ${(last = line)}`);
-        if (s.phase === "over") winner = s.players.find(x => x.id === s.winner)?.name ?? "nobody";
+        // `wins` too: fast-forwarded, the table can be back in the lobby before we look.
+        const won = s.players.find(x => (s.phase === "over" ? x.id === s.winner : x.wins > 0));
+        if (won) winner = won.name;
         if (
             s.phase === "lobby" &&
             s.on.ready &&

@@ -26,6 +26,8 @@ export class Director {
     send: (m: ClientMsg) => void = () => {};
     private queue: { events: GameEvent[]; state: State }[] = [];
     private playing = false;
+    /** False until every act's init has finished. */
+    private live = false;
     private ready: Promise<void>;
     private epoch = 0;
     private last = 0;
@@ -48,6 +50,7 @@ export class Director {
         });
         this.ready = (async () => {
             for (const a of acts) await a.init?.(ctx);
+            this.live = true;
             this.sync();
         })();
         if (!opts.manual)
@@ -59,7 +62,7 @@ export class Director {
     }
     frame(realDt: number) {
         const dt = this.clock.tick(realDt);
-        for (const a of this.acts) a.update?.(dt, this.clock.t, this.ctx);
+        if (this.live) for (const a of this.acts) a.update?.(dt, this.clock.t, this.ctx);
         this.rig.update(dt, this.clock.t);
         this.stage.composer.render(realDt);
     }

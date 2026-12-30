@@ -2,7 +2,8 @@
 /**
  * Builds every lab into one static, playable gallery: dist-gallery/.
  *   node scripts/gallery.mjs            build, take thumbnails, check that each take boots
- *   node scripts/gallery.mjs --serve    and then serve it on http://0.0.0.0:8092
+ *   node scripts/gallery.mjs --only plakat,base   leave out labs that are still being built
+ *   node scripts/gallery.mjs --serve    and then serve it on http://0.0.0.0:8093
  */
 import { execFileSync } from "node:child_process";
 import {
@@ -20,22 +21,39 @@ import { chromium } from "playwright-core";
 import sharp from "sharp";
 
 const OUT = "dist-gallery";
-const ORDER = [
-    "dice",
-    "stube",
-    "plakat",
-    "figuren",
-    "turns",
-    "drama",
-    "klang",
-    "regeln",
-    "drumherum",
-    "base"
-];
-execFileSync("npx", ["vite", "build", "--mode", "labs", "--logLevel", "warn"], { stdio: "inherit" });
+const only = process.argv.includes("--only")
+    ? process.argv[process.argv.indexOf("--only") + 1].split(",")
+    : null;
+// Section names and order in the gallery.
+const NAMES = {
+    dice: "The throw",
+    stube: "Worlds you could sit in",
+    plakat: "Worlds made of print",
+    figuren: "Who sits at the table",
+    turns: "Whose turn it is",
+    drama: "Tension, owe drahn, death and glory",
+    klang: "Sound and vibration",
+    regeln: "House rules",
+    drumherum: "Lobby, controls and heckling",
+    base: "For comparison"
+};
+const ORDER = Object.keys(NAMES);
+execFileSync("npx", ["vite", "build", "--mode", "labs", "--logLevel", "warn"], {
+    stdio: "inherit",
+    env: { ...process.env, LABS: only?.join(",") ?? "" }
+});
 const labs = readdirSync("labs")
-    .filter(n => existsSync(`labs/${n}/lab.json`) && existsSync(`${OUT}/labs/${n}/index.html`))
-    .map(lab => ({ lab, ...JSON.parse(readFileSync(`labs/${lab}/lab.json`, "utf8")) }))
+    .filter(
+        n =>
+            (!only || only.includes(n)) &&
+            existsSync(`labs/${n}/lab.json`) &&
+            existsSync(`${OUT}/labs/${n}/index.html`)
+    )
+    .map(lab => ({
+        lab,
+        ...JSON.parse(readFileSync(`labs/${lab}/lab.json`, "utf8")),
+        title: NAMES[lab] ?? lab
+    }))
     .sort((a, b) => ORDER.indexOf(a.lab) - ORDER.indexOf(b.lab));
 for (const l of labs) {
     const html = readFileSync(`${OUT}/labs/${l.lab}/index.html`, "utf8");
@@ -64,7 +82,7 @@ const server = createServer((q, r) => {
     if (!existsSync(p)) return r.writeHead(404).end();
     r.writeHead(200, { "content-type": TYPES[extname(p)] ?? "application/octet-stream" });
     createReadStream(p).pipe(r);
-}).listen(8092, "0.0.0.0");
+}).listen(8093, "0.0.0.0");
 mkdirSync(`${OUT}/thumbs`, { recursive: true });
 const b = await chromium.launch({
     executablePath: process.env.CHROMIUM ?? "/usr/bin/chromium",
@@ -83,7 +101,7 @@ await Promise.all(
         for (const { l, t } of jobs) {
             const p = await b.newPage({ viewport: { width: 640, height: 640 } });
             p.on("pageerror", e => (bad++, console.log(`${l.lab}/${t.id}`, e.message)));
-            await p.goto(`http://localhost:8092/labs/${l.lab}/${t.id}.html?manual&idle&seed=7`);
+            await p.goto(`http://localhost:8093/labs/${l.lab}/${t.id}.html?manual&idle&seed=7`);
             try {
                 await p.waitForFunction(() => window.lab, null, { timeout: 30000 });
                 await p.waitForTimeout(600);

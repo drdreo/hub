@@ -1,6 +1,7 @@
 import { BOT_NAMES, botAction } from "../game/bots.ts";
 import {
     newState,
+    OWE_MIN,
     player,
     RuleError,
     step as coreStep,
@@ -40,6 +41,9 @@ export class RoomCore {
         turn: 700,
         started: 1800
     } as Record<string, number>;
+    /** Rolls below the danger zone are quick on screen, so nobody has to wait for them. */
+    static beat = (e: { type: string; total?: number }) =>
+        e.type === "rolled" && e.total! < OWE_MIN ? 2200 : RoomCore.BEAT[e.type] ?? 0;
     /** Fast-forward for robots. */
     static rate = 1;
     static TURN_MS = 45_000;
@@ -138,7 +142,7 @@ export class RoomCore {
         }
         this.state = r.state;
         const now = this.host.now(),
-            beat = r.events.reduce((ms, e) => ms + (RoomCore.BEAT[e.type] ?? 0) / RoomCore.rate, 0);
+            beat = r.events.reduce((ms, e) => ms + RoomCore.beat(e) / RoomCore.rate, 0);
         if (r.events.some(e => e.type === "over"))
             this.timers.reset = now + beat + RoomCore.RESET_MS / RoomCore.rate;
         if (r.events.length || a.type === "connection") {

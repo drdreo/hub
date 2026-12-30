@@ -1,0 +1,24 @@
+{
+    "title": "Klang",
+    "by": "Sound and haptics",
+    "takes": [
+        {
+            "id": "a",
+            "title": "Holz und Darm",
+            "pitch": "One plucked string on an old table: every pip cranks the peg one click and one semitone tighter, and owe drahn lets the peg slip.",
+            "try": "Turn the sound up, press Eyes shut and play a round by ear, then open Sounds and compare the bust with 1 life and with 6."
+        },
+        {
+            "id": "b",
+            "title": "Pumpwerk",
+            "pitch": "The count is a beer-hall machine groove that fills up one bar step by step, and even the die lands on the beat.",
+            "try": "Get the count to 13 or more, listen for how little silence is left at the end of the bar, then pull the plug with Owe drahn."
+        },
+        {
+            "id": "c",
+            "title": "Stimmen",
+            "pitch": "The table is a choir of mumbling regulars who hum the count higher and higher and have an opinion on everything.",
+            "try": "Turn it down and pick somebody, wait for the answer, then sit on your own turn for half a minute."
+        }
+    ]
+}

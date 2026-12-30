@@ -9,6 +9,7 @@ const at = (p: string) => resolve(__dirname, p);
 const labs = existsSync(at("labs"))
     ? readdirSync(at("labs"))
           .filter(name => existsSync(at(`labs/${name}/index.html`)))
+          .filter(name => !process.env.LABS || process.env.LABS.split(",").includes(name))
           .map(name => [`lab-${name}`, at(`labs/${name}/index.html`)])
     : [];
 
