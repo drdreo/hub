@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch, useSelector, useStore } from "react-redux";
 import { useNavigate } from "react-router"; // Use this hook for navigation
 import { useFirebase } from "../auth/Firebase"; // Custom hook for Firebase context
 import SignInGoogle from "../auth/SignIn/SignIn";
@@ -13,7 +13,7 @@ import "./Home.scss";
 const Home = () => {
     const [room, setRoom] = useState("");
     const [username, setUsername] = useState("");
-    const accountUsername = useRef(null); // what the account last put into the field
+    const typedAs = useRef(null); // uid of the account that was signed in at the last key press
     const overview = useSelector(state => state.home.overview);
     const [formError, setFormError] = useState("");
     const reconnected = useSelector(state => state.socket.reconnected);
@@ -26,6 +26,7 @@ const Home = () => {
     const firebase = useFirebase();
     const authUser = useSelector(state => state.auth.authUser);
     const dispatch = useDispatch();
+    const store = useStore();
 
     // Request room list when connection is established
     useEffect(() => {
@@ -36,15 +37,11 @@ const Home = () => {
     }, [connectionStatus, dispatch]);
 
     useEffect(() => {
-        if (!authUser) {
-            accountUsername.current = null;
-            return;
+        // The stored user comes first and the one from the database later. Never replace what the player typed.
+        if (authUser && typedAs.current !== authUser.uid) {
+            typedAs.current = null;
+            setUsername(authUser.username ?? "");
         }
-        // The stored user comes first and the one from the database later. Never replace what is being typed.
-        const previous = accountUsername.current;
-        const next = authUser.username ?? "";
-        accountUsername.current = next;
-        setUsername(current => (previous === null || current === previous ? next : current));
     }, [authUser]);
 
     // Handle reconnection - offer to rejoin existing game
@@ -80,24 +77,25 @@ const Home = () => {
     }, [joinError, room]);
 
     const debouncedUpdateUsernameCallback = useCallback(
-        debounce(username => {
-            // Ensure authUser is available before trying to update the database
-            if (authUser && firebase) {
-                console.log("Saving username:", username);
-                firebase.userUpdate(authUser.uid, { username });
+        debounce((uid, username) => {
+            console.log("Saving username:", username);
+            firebase.userUpdate(uid, { username });
+            // The database may have answered or the player signed out since the key press
+            const { authUser } = store.getState().auth;
+            if (authUser?.uid === uid) {
                 dispatch(storeAuthUser({ ...authUser, username }));
             }
         }, 200),
-        // If authUser or firebase change, we need a new function instance.
-        [authUser, firebase, dispatch]
+        [firebase, store, dispatch]
     );
 
     const updateUsername = evt => {
         const newUsername = evt.target.value;
         setUsername(newUsername);
+        typedAs.current = authUser?.uid;
 
         if (authUser) {
-            debouncedUpdateUsernameCallback(newUsername);
+            debouncedUpdateUsernameCallback(authUser.uid, newUsername);
         }
     };
 
