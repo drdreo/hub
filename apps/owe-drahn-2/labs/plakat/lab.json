@@ -1,0 +1,24 @@
+{
+    "title": "Plakat",
+    "by": "Graphic world",
+    "takes": [
+        {
+            "id": "a",
+            "title": "Plakat",
+            "pitch": "The whole table is a two-ink screen print on pink paper, and every roll puts more red on the sheet and knocks the plates further out of register.",
+            "try": "Push the count past 10 until the print shakes itself loose, then turn it down and watch the sheet come back clean."
+        },
+        {
+            "id": "b",
+            "title": "Drehscheibe",
+            "pitch": "The number is a sound: every line on the screen is its echo, and the table is a combination lock that spins the next number into place. Strong moving patterns: skip it if those bother you.",
+            "try": "Let it climb to 13 and try to keep looking, then owe drahn unwinds everything to silence."
+        },
+        {
+            "id": "c",
+            "title": "Laut",
+            "pitch": "The count is a voice: 0 is a hairline whisper around the die, 15 is black type screaming past the edges of a yellow sheet.",
+            "try": "Follow the muttering at the top from stad to OWE!, and stay in long enough to hear somebody go hin."
+        }
+    ]
+}

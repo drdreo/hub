@@ -1,0 +1,24 @@
+{
+    "title": "House rules",
+    "by": "Mechanics",
+    "takes": [
+        {
+            "id": "a",
+            "title": "Schmeiß weiter",
+            "pitch": "Burn a life to throw the count at someone, exactly as high as it is, instead of turning it down.",
+            "try": "Wait for 12 or more, throw it at whoever has the most lives, and watch it come back."
+        },
+        {
+            "id": "b",
+            "title": "Die Toten drehen mit",
+            "pitch": "From 10 up the dead keep their turn: they turn the count up by one or leave it, and if the next player dies of it they are back with one life.",
+            "try": "Die early (just keep rolling), then haunt whoever sits after you."
+        },
+        {
+            "id": "c",
+            "title": "Aufdrahn",
+            "pitch": "Survive a roll to 10 or more and you may roll again: survive that too and you swap lives with someone who has more.",
+            "try": "Burn down to one or two lives, then push your luck on a 10 and rob the leader."
+        }
+    ]
+}

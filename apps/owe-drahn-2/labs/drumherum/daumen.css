@@ -1,0 +1,654 @@
+.da {
+    --ink: #10201f;
+    --enamel: #f4f7ee;
+    --mint: #a9dccb;
+    --deep: #0c4a4a;
+    --red: #d3200f;
+    --gas: #ff7a1a;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    font:
+        500 16px/1.2 "Familjen Grotesk",
+        "Avenir Next",
+        "Trebuchet MS",
+        sans-serif;
+    color: var(--ink);
+}
+.da button {
+    font: inherit;
+    color: inherit;
+    pointer-events: auto;
+    cursor: pointer;
+    touch-action: none;
+    -webkit-tap-highlight-color: #0000;
+    user-select: none;
+}
+.da button:disabled {
+    cursor: default;
+}
+.da :focus-visible {
+    outline: 4px solid #1450ff;
+    outline-offset: 3px;
+}
+
+/* Everyone, in turn order */
+.da-rail {
+    list-style: none;
+    margin: 0;
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 0
+        max(8px, env(safe-area-inset-left));
+    display: grid;
+    grid-template-columns: repeat(var(--cols), minmax(0, 104px));
+    justify-content: center;
+    gap: 17px 6px;
+}
+.da-rail li {
+    position: relative;
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    align-items: center;
+    column-gap: 5px;
+    padding: 4px 5px 5px 4px;
+    border-radius: 10px;
+    background: var(--enamel);
+    box-shadow:
+        inset 0 0 0 2px var(--ink),
+        0 3px 0 #061817;
+    transition: transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.da-rail .face {
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 8px;
+    background: var(--look);
+}
+.da-rail .n {
+    font-size: 15px;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.da-rail svg:not(.face) {
+    grid-column: 1 / 3;
+    width: 100%;
+    max-width: 88px;
+    margin-top: 4px;
+}
+.da-rail .on {
+    fill: #f0520a;
+    stroke: var(--ink);
+    stroke-width: 1;
+}
+.da-rail .off {
+    fill: none;
+    stroke: #8b9a93;
+    stroke-width: 1.4;
+}
+.da-rail .turn {
+    background: #ffd21f;
+    transform: translateY(5px);
+}
+.da-rail .turn .off {
+    stroke: #8a6d00;
+}
+.da-rail .dead {
+    background: #6d7a76;
+    color: #fff;
+    box-shadow: inset 0 0 0 2px var(--ink);
+}
+.da-rail .dead .n {
+    text-decoration: line-through 2px;
+}
+.da-rail .dead .off {
+    stroke: #a9b4b0;
+}
+.da-rail em {
+    position: absolute;
+    left: 50%;
+    bottom: -13px;
+    translate: -50% 0;
+    padding: 0 7px 1px;
+    border-radius: 6px;
+    background: var(--ink);
+    color: var(--enamel);
+    font:
+        700 14px/1.2 "Familjen Grotesk",
+        "Trebuchet MS",
+        sans-serif;
+}
+
+/* The cooker */
+.da-kitchen {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: grid;
+    justify-items: center;
+}
+.da-panel {
+    position: relative;
+    width: 100%;
+    max-width: 460px;
+    box-sizing: border-box;
+    padding: 12px max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
+        max(10px, env(safe-area-inset-left));
+    border-radius: 26px 26px 0 0;
+    background: var(--mint);
+    box-shadow:
+        inset 0 0 0 3px var(--ink),
+        inset 0 8px 0 3px #cdeee2,
+        0 -8px 30px #0006;
+    pointer-events: auto;
+}
+.da-line {
+    display: grid;
+    text-align: center;
+    height: 48px;
+    align-content: center;
+}
+.da-line strong {
+    font:
+        400 19px/1.45 "Dela Gothic One",
+        "Arial Black",
+        sans-serif;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.da-line.bad strong {
+    color: #a01005;
+}
+.da-stage {
+    position: relative;
+    height: 318px;
+    display: grid;
+    justify-items: center;
+}
+.da-dial {
+    position: relative;
+    width: 292px;
+    height: 292px;
+}
+.da-dial svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+.da-dial .redline {
+    fill: none;
+    stroke: var(--red);
+    stroke-width: 30;
+}
+.da-dial .owezone {
+    fill: none;
+    stroke: #ffd21f;
+    stroke-width: 10;
+}
+.da-dial .tick {
+    stroke: var(--ink);
+    stroke-width: 2.5;
+}
+.da-dial .tick.big {
+    stroke-width: 5;
+}
+.da-dial text {
+    text-anchor: middle;
+    dominant-baseline: central;
+    font:
+        700 17px "Familjen Grotesk",
+        "Trebuchet MS",
+        sans-serif;
+    fill: var(--ink);
+}
+.da-dial .num {
+    font:
+        400 16px "Dela Gothic One",
+        "Arial Black",
+        sans-serif;
+}
+.lamp {
+    transition: transform 0.45s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.lamp circle {
+    stroke: var(--ink);
+    stroke-width: 2.5;
+    fill: var(--enamel);
+}
+.lamp.free circle {
+    fill: #1ed07a;
+}
+.lamp.kills circle {
+    fill: #ffd9cf;
+    stroke: #fff;
+}
+.da-dial .lamp.kills text {
+    fill: #a01005;
+}
+.live .lamp.kills circle {
+    animation: da-glow 0.9s ease-in-out infinite alternate;
+}
+@keyframes da-glow {
+    to {
+        fill: #fff;
+        stroke-width: 5;
+    }
+}
+.knob {
+    transition: transform 0.5s cubic-bezier(0.3, 1.5, 0.45, 1);
+    pointer-events: auto;
+    touch-action: none;
+    cursor: grab;
+}
+.knob.held {
+    transition: none;
+    cursor: grabbing;
+}
+.knob .body {
+    fill: #1d1a19;
+    stroke: var(--ink);
+    stroke-width: 2;
+    filter: drop-shadow(0 6px 0 #0c4a4a88);
+}
+.knob .skirt {
+    fill: #35302e;
+}
+.knob .mark {
+    stroke: #fff;
+    stroke-width: 9;
+    stroke-linecap: round;
+}
+.idle .knob {
+    cursor: default;
+}
+.idle .knob .body {
+    fill: #3d4f4c;
+}
+.idle .knob .skirt {
+    fill: #51635f;
+}
+.idle .lamp {
+    opacity: 0.55;
+}
+/* You feel the risk: the more numbers kill, the harder the knob shivers. */
+.live .shake {
+    animation: da-shiver 0.13s linear infinite;
+}
+@keyframes da-shiver {
+    0%,
+    100% {
+        transform: translate(calc(var(--risk) * 0.32px), calc(var(--risk) * -0.16px));
+    }
+    50% {
+        transform: translate(calc(var(--risk) * -0.32px), calc(var(--risk) * 0.2px));
+    }
+}
+.rattle {
+    animation: da-rattle 0.32s linear;
+}
+@keyframes da-rattle {
+    25% {
+        transform: translateX(-5px);
+    }
+    75% {
+        transform: translateX(5px);
+    }
+}
+.da .da-push {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 128px;
+    height: 128px;
+    translate: -50% -50%;
+    padding: 0;
+    border: 4px solid var(--ink);
+    border-radius: 50%;
+    background: color-mix(in oklch, #fff6d8, var(--gas) calc(var(--risk) * 20%));
+    box-shadow:
+        0 7px 0 #050505,
+        inset 0 5px 0 #fff9;
+    display: grid;
+    align-content: center;
+    line-height: 1;
+    transition:
+        transform 0.07s,
+        box-shadow 0.07s,
+        background 0.3s;
+}
+.da .da-push b {
+    font:
+        400 58px/0.95 "Dela Gothic One",
+        "Arial Black",
+        sans-serif;
+    letter-spacing: -0.05em;
+}
+.da .da-push span {
+    font-weight: 700;
+    font-size: 20px;
+}
+.da .da-push:active:not(:disabled),
+.da .da-push.down {
+    transform: translateY(6px);
+    box-shadow:
+        0 1px 0 #050505,
+        inset 0 5px 0 #fff9;
+}
+.da .da-push:disabled {
+    background: #dbe5df;
+}
+.da .da-push:disabled span {
+    visibility: hidden;
+}
+.da .da-push[aria-pressed="true"] {
+    background: #1ed07a;
+}
+.da .da-owe {
+    position: absolute;
+    bottom: 0;
+    min-height: 50px;
+    padding: 0 16px 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 3px solid var(--ink);
+    border-radius: 16px;
+    background: #ffd21f;
+    box-shadow: 0 5px 0 var(--ink);
+    font:
+        400 17px/1.1 "Dela Gothic One",
+        "Arial Black",
+        sans-serif;
+    text-align: left;
+    white-space: nowrap;
+}
+.da .da-owe[hidden] {
+    display: none;
+}
+.da-owe svg {
+    width: 24px;
+}
+.da-owe small {
+    display: block;
+    font:
+        700 14px/1.1 "Familjen Grotesk",
+        "Trebuchet MS",
+        sans-serif;
+}
+.da .da-owe:active:not(:disabled) {
+    transform: translateY(4px);
+    box-shadow: 0 1px 0 var(--ink);
+}
+.da .da-owe:disabled {
+    background: #8fc7b5;
+    border-color: #3c6b62;
+    color: #133c38;
+    box-shadow: none;
+    font:
+        700 15px/1.1 "Familjen Grotesk",
+        "Trebuchet MS",
+        sans-serif;
+}
+.da .da-switch,
+.da-pilot {
+    position: absolute;
+    bottom: 0;
+    width: 56px;
+    height: 56px;
+    padding: 0;
+    display: grid;
+    justify-items: center;
+    align-content: end;
+    gap: 4px;
+    font-weight: 700;
+    font-size: 15px;
+}
+.da .da-switch {
+    left: 2px;
+    border: 0;
+    background: none;
+}
+.da-pilot {
+    right: 2px;
+}
+.da-switch i {
+    position: relative;
+    width: 44px;
+    height: 24px;
+    border-radius: 12px;
+    background: #3c6b62;
+    box-shadow: inset 0 0 0 2.5px var(--ink);
+}
+.da-switch i::after {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 2px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--enamel);
+    box-shadow: inset 0 0 0 2.5px var(--ink);
+    transition: transform 0.15s;
+}
+.da-switch[aria-checked="true"] i {
+    background: var(--gas);
+}
+.da-switch[aria-checked="true"] i::after {
+    transform: translateX(20px);
+}
+.da-pilot i {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #d8ffe9, #1ed07a 55%);
+    box-shadow: inset 0 0 0 2.5px var(--ink);
+}
+.da-pilot.retrying i {
+    background: #ffb21f;
+    animation: da-blink 1.1s steps(2, jump-none) infinite;
+}
+.da-pilot.closed i {
+    background: #6d7a76;
+}
+@keyframes da-blink {
+    to {
+        background: #5c4a1f;
+    }
+}
+.da-fuse {
+    position: absolute;
+    left: 24px;
+    right: 24px;
+    top: -5px;
+    height: 10px;
+    border-radius: 5px;
+    background: var(--ink);
+}
+.da-fuse i {
+    position: absolute;
+    inset: 2.5px;
+    border-radius: 3px;
+    background: #ffd21f;
+    transform-origin: 0 50%;
+    transition: transform 0.5s linear;
+}
+.da-fuse.short i {
+    background: #ff5a3c;
+}
+.da-fuse b {
+    position: absolute;
+    right: -10px;
+    top: -14px;
+    min-width: 36px;
+    padding: 4px 0;
+    border-radius: 12px;
+    background: var(--ink);
+    color: #ffd21f;
+    text-align: center;
+    font:
+        400 20px/1.3 "Dela Gothic One",
+        "Arial Black",
+        sans-serif;
+}
+
+/* Who gets it */
+.da-victims {
+    list-style: none;
+    margin: 0 0 16px;
+    padding: 0 8px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    max-width: 420px;
+}
+.da-victims li {
+    animation: da-up 0.28s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+}
+@keyframes da-up {
+    from {
+        transform: translateY(40px);
+        opacity: 0;
+    }
+}
+.da-victims button {
+    position: relative;
+    width: 104px;
+    height: 104px;
+    padding: 0;
+    border: 3px solid var(--ink);
+    border-radius: 18px;
+    background: var(--look);
+    box-shadow: 0 5px 0 var(--ink);
+    display: grid;
+    grid-template-rows: 1fr 26px;
+    justify-items: center;
+    overflow: hidden;
+}
+.da-victims.n4 button,
+.da-victims.n5 button,
+.da-victims.n6 button,
+.da-victims.n7 button {
+    width: 80px;
+    height: 84px;
+}
+.da-victims .face {
+    height: 100%;
+    min-height: 0;
+}
+.da-victims span {
+    width: 100%;
+    background: var(--enamel);
+    font-weight: 700;
+    line-height: 26px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.da-victims .aimed,
+.da-victims button:active {
+    transform: translateY(-6px) scale(1.08);
+    box-shadow: 0 11px 0 var(--ink);
+}
+.da kbd {
+    display: none;
+}
+
+@media (min-width: 760px), (orientation: landscape) {
+    .da-kitchen {
+        left: auto;
+        right: max(20px, env(safe-area-inset-right));
+        bottom: max(16px, env(safe-area-inset-bottom));
+        width: 348px;
+    }
+    .da-panel {
+        border-radius: 26px;
+        padding-bottom: 14px;
+    }
+    .da-rail {
+        justify-content: start;
+        padding-left: 20px;
+        padding-top: 16px;
+        max-width: calc(100% - 400px);
+    }
+    .da-victims.n1 button,
+    .da-victims.n2 button,
+    .da-victims.n3 button {
+        width: 100px;
+        height: 100px;
+    }
+    .da-victims {
+        padding: 0;
+        gap: 9px 6px;
+    }
+    .da-victims.n4 button,
+    .da-victims.n5 button,
+    .da-victims.n6 button,
+    .da-victims.n7 button {
+        width: 78px;
+        height: 76px;
+    }
+}
+@media (min-width: 760px) and (hover: hover) {
+    .da kbd {
+        display: block;
+        position: absolute;
+        left: 5px;
+        top: 5px;
+        min-width: 20px;
+        border-radius: 6px;
+        background: var(--ink);
+        color: var(--enamel);
+        font:
+            700 14px/20px "Familjen Grotesk",
+            sans-serif;
+    }
+}
+@media (max-height: 640px) and (orientation: portrait) {
+    .da-stage {
+        height: 286px;
+    }
+    .da-dial {
+        width: 262px;
+        height: 262px;
+    }
+    .da .da-push {
+        width: 116px;
+        height: 116px;
+    }
+}
+@media (max-height: 440px) {
+    .da-kitchen {
+        bottom: 4px;
+    }
+    .da-panel {
+        padding: 4px 10px 6px;
+    }
+    .da-victims {
+        position: absolute;
+        right: calc(100% + 12px);
+        bottom: 12px;
+        width: 340px;
+        margin: 0;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .da *,
+    .da {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
+@media (max-width: 379px) {
+    .da-rail li {
+        grid-template-columns: 24px minmax(0, 1fr);
+        column-gap: 4px;
+    }
+    .da-rail .n {
+        font-size: 14px;
+    }
+}

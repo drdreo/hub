@@ -1,0 +1,24 @@
+{
+    "title": "The throw",
+    "by": "Dice specialist",
+    "takes": [
+        {
+            "id": "a",
+            "title": "Bone",
+            "pitch": "An old bone die on a slate that keeps a scratch from every throw and a crack for every death.",
+            "try": "Grab the die and flick it hard at the far rim, then roll again above 12 and watch it hang on its edge."
+        },
+        {
+            "id": "b",
+            "title": "Becher",
+            "pitch": "The Austrian leather cup: shake it, slam it down, hold your breath and lift.",
+            "try": "Shake the cup and let go; from 10 up, drag upwards on the slammed cup to peek at your own pace."
+        },
+        {
+            "id": "c",
+            "title": "Trumm",
+            "pitch": "You flick a small die at the sky and it comes back the size of a house, and if you are dead it lands on you.",
+            "try": "Throw at 14 or 15 and follow the shadow as it picks somebody."
+        }
+    ]
+}

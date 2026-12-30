@@ -1,0 +1,878 @@
+.zu,
+.zu-stopwatch {
+    --ink: #1a1210;
+    --paper: #fffaf0;
+    --mustard: #f7b916;
+    --tomato: #d92a17;
+    font:
+        500 19px/1.25 Grenze,
+        "Iowan Old Style",
+        Georgia,
+        serif;
+    color: var(--ink);
+}
+.zu-table[hidden] {
+    display: none;
+}
+.zu {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: auto;
+    background: var(--mustard)
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56'%3E%3Cg fill='%23e3a200'%3E%3Cpath d='M14 6q4 4 0 8q-4-4 0-8M14 14q4 4 0 8q-4-4 0-8M6 14q4-4 8 0q-4 4-8 0M14 14q4-4 8 0q-4 4-8 0M42 34q4 4 0 8q-4-4 0-8M42 42q4 4 0 8q-4-4 0-8M34 42q4-4 8 0q-4 4-8 0M42 42q4-4 8 0q-4 4-8 0'/%3E%3Ccircle cx='42' cy='14' r='2'/%3E%3Ccircle cx='14' cy='42' r='2'/%3E%3C/g%3E%3C/svg%3E");
+    box-shadow: 0 -10px 40px #0008;
+    will-change: transform;
+}
+.zu-hem {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    height: 18px;
+    background: radial-gradient(circle at 14px 18px, var(--paper) 13px, #0000 13.5px) repeat-x 0 0 /
+        28px 18px;
+}
+.zu button,
+.zu input {
+    font: inherit;
+    color: inherit;
+}
+.zu button {
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: #0000;
+}
+.zu :focus-visible {
+    outline: 4px solid #0b4fd6;
+    outline-offset: 3px;
+}
+.zu main {
+    box-sizing: border-box;
+    height: 100%;
+    overflow: hidden auto;
+    padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+        max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.zu h1,
+.zu p,
+.zu ul {
+    margin: 0;
+    padding: 0;
+}
+.zu-small {
+    font-size: 17px;
+}
+
+/* Home */
+.zu-home {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: space-between;
+    justify-items: center;
+    gap: 10px;
+    text-align: center;
+}
+.zu-title {
+    font:
+        900 min(80px, 19.6vw) / 0.78 "Grenze Gotisch",
+        "Old English Text MT",
+        Georgia,
+        serif;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    padding-bottom: 26px !important;
+}
+.zu-title span {
+    display: inline-block;
+    margin-right: 0.18em;
+}
+.zu-title span:last-child {
+    margin: 0;
+}
+/* The word turns itself down. */
+.zu-title b {
+    display: inline-block;
+    font-weight: inherit;
+    transform-origin: 50% 80%;
+    transform: translateY(calc(var(--k) * var(--k) * 1.3px)) rotate(calc(var(--k) * 3.6deg));
+    animation: zu-crank 0.9s cubic-bezier(0.3, 1.6, 0.5, 1) backwards calc(0.15s + var(--k) * 0.06s);
+}
+@keyframes zu-crank {
+    from {
+        transform: none;
+    }
+}
+.zu-invite strong {
+    display: block;
+    font:
+        900 44px/0.95 "Grenze Gotisch",
+        Georgia,
+        serif;
+    color: var(--ink);
+}
+.zu-me {
+    display: grid;
+    grid-template-columns: 56px auto 56px;
+    align-items: center;
+    justify-items: center;
+    gap: 14px 10px;
+}
+.zu-arrow {
+    width: 56px;
+    height: 72px;
+    background: none;
+    border: 0;
+    padding: 12px;
+}
+.zu-arrow:active {
+    transform: scale(0.85);
+}
+.zu-arrow svg {
+    width: 100%;
+    height: 100%;
+}
+.zu-bigmat {
+    position: relative;
+    width: min(218px, 56vw, 32vh);
+    aspect-ratio: 1;
+    box-sizing: border-box;
+    background: var(--look);
+    border: 9px solid var(--paper);
+    border-radius: 34px;
+    box-shadow:
+        0 0 0 1px #0002,
+        3px 9px 0 #a86f00,
+        6px 18px 26px #6b430055;
+    transform: rotate(-3deg);
+    transition: background 0.25s;
+    touch-action: pan-y;
+    user-select: none;
+    overflow: hidden;
+}
+.zu-print {
+    position: absolute;
+    inset: -4% -6% 5%;
+    animation: zu-in 0.32s cubic-bezier(0.2, 1.3, 0.5, 1);
+}
+.zu-print.right {
+    --from: 70%;
+}
+.zu-print.left {
+    --from: -70%;
+}
+@keyframes zu-in {
+    from {
+        transform: translateX(var(--from)) rotate(12deg);
+    }
+}
+.zu-print svg {
+    width: 100%;
+    height: 100%;
+}
+.zu-facename {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 2px 0 4px;
+    background: var(--paper);
+    font:
+        700 23px/1 "Grenze Gotisch",
+        Georgia,
+        serif;
+}
+.zu-name {
+    grid-column: 1 / 3;
+    justify-self: stretch;
+    display: grid;
+    text-align: left;
+    padding-left: 12px;
+}
+.zu-name span {
+    font-size: 17px;
+}
+.zu-name input {
+    width: 100%;
+    box-sizing: border-box;
+    height: 52px;
+    padding: 0 2px;
+    border: 0;
+    border-bottom: 4px solid var(--ink);
+    border-radius: 0;
+    background: none;
+    font:
+        700 38px/1 "Grenze Gotisch",
+        Georgia,
+        serif;
+}
+.zu-dice {
+    align-self: end;
+    width: 52px;
+    height: 52px;
+    padding: 8px;
+    border: 0;
+    background: none;
+}
+.zu-dice:active {
+    transform: rotate(90deg);
+    transition: transform 0.15s;
+}
+.zu-go {
+    width: 100%;
+    max-width: 420px;
+    margin: 0 auto;
+    display: grid;
+    gap: 10px;
+    text-align: center;
+}
+.zu .zu-cta {
+    min-height: 68px;
+    border: 0;
+    border-radius: 18px;
+    background: var(--ink);
+    color: var(--mustard);
+    font:
+        700 34px/1 "Grenze Gotisch",
+        Georgia,
+        serif;
+    box-shadow: 0 7px 0 #a86f00;
+    transition:
+        transform 0.08s,
+        box-shadow 0.08s;
+}
+.zu .zu-cta:active:not(:disabled) {
+    transform: translateY(6px);
+    box-shadow: 0 1px 0 #a86f00;
+}
+.zu .zu-cta:disabled {
+    background: #6b4a08;
+    color: #ffe7a6;
+    box-shadow: none;
+    cursor: default;
+}
+.zu .zu-cta.in {
+    background: var(--paper);
+    color: var(--ink);
+}
+.zu-join label {
+    font-size: 18px;
+}
+.zu-join > div:first-of-type {
+    display: flex;
+    margin-top: 4px;
+    border: 4px solid var(--ink);
+    border-radius: 16px;
+    background: var(--paper);
+    overflow: hidden;
+}
+.zu-join > div:first-of-type:focus-within {
+    outline: 4px solid #0b4fd6;
+    outline-offset: 2px;
+}
+.zu-join input {
+    flex: 1;
+    min-width: 0;
+    height: 50px;
+    padding: 0 14px;
+    border: 0;
+    outline: 0 !important;
+    background: none;
+    font-weight: 700;
+    font-size: 22px;
+}
+.zu-join input::placeholder {
+    color: #7d6d5c;
+    font-weight: 500;
+}
+.zu .zu-join button[type="submit"] {
+    border: 0;
+    padding: 0 22px;
+    background: var(--ink);
+    color: var(--paper);
+    font-weight: 700;
+}
+.zu-hint {
+    height: 48px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+}
+.zu-hint[role="alert"],
+.zu-line.bad {
+    color: #8f1103;
+    font-weight: 700;
+}
+.zu-hint button {
+    min-height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--paper);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+/* The table */
+.zu-lobby {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: space-between;
+    gap: 10px;
+}
+.zu-word {
+    position: relative;
+    padding: 0 30px;
+    text-align: center;
+}
+.zu-back {
+    position: absolute;
+    left: -14px;
+    top: 12px;
+    width: 48px;
+    height: 48px;
+    padding: 12px;
+    border: 0;
+    background: none;
+}
+.zu-word p {
+    font-size: 17px;
+}
+.zu-word h1 {
+    font:
+        900 min(60px, 14.4vw) / 0.86 "Grenze Gotisch",
+        Georgia,
+        serif;
+    letter-spacing: -0.01em;
+}
+.zu-word h1 span {
+    display: inline-block;
+}
+.zu-mid {
+    display: grid;
+    grid-template-columns: minmax(0, 212px) minmax(120px, 1fr);
+    gap: 14px;
+    align-items: stretch;
+    max-width: 420px;
+    width: 100%;
+    margin: 0 auto;
+}
+.zu-qr {
+    align-self: center;
+    padding: 6px 6px 4px;
+    border: 0;
+    border-radius: 24px;
+    background: var(--paper);
+    box-shadow:
+        3px 7px 0 #a86f00,
+        6px 14px 22px #6b430055;
+    transform: rotate(-2deg);
+    display: grid;
+}
+.zu-qr svg {
+    width: 100%;
+    fill: var(--ink);
+}
+.zu-qr i {
+    font-size: 17px;
+    line-height: 1.1;
+    padding-bottom: 4px;
+}
+.zu-side {
+    display: grid;
+    gap: 8px;
+    align-content: space-between;
+}
+.zu-pot {
+    text-align: center;
+}
+.zu-chips {
+    height: 50px;
+    display: block;
+    margin: 0 auto;
+}
+.zu-chips g {
+    animation: zu-chip 0.22s ease-in backwards;
+}
+@keyframes zu-chip {
+    from {
+        translate: 0 -30px;
+        opacity: 0;
+    }
+}
+.zu-stake b {
+    font:
+        900 32px/0.9 "Grenze Gotisch",
+        Georgia,
+        serif;
+}
+.zu-pot > div {
+    display: flex;
+    gap: 8px;
+}
+.zu-pot button,
+.zu-share button {
+    flex: 1;
+    min-height: 44px;
+    border: 3px solid var(--ink);
+    border-radius: 12px;
+    background: none;
+    font-weight: 700;
+    line-height: 1;
+}
+.zu-pot button {
+    font-size: 26px;
+}
+.zu-pot button:disabled {
+    opacity: 0.35;
+}
+.zu-share {
+    display: flex;
+    gap: 6px;
+}
+.zu .zu-share button {
+    background: var(--ink);
+    color: var(--paper);
+    font-size: 17px;
+    padding: 0 6px;
+}
+.zu .zu-share button:active,
+.zu-pot button:active {
+    transform: translateY(2px);
+}
+.zu-seats {
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px 8px;
+    max-width: 420px;
+    width: 100%;
+    margin: 0 auto !important;
+    justify-items: center;
+}
+.zu-seats li {
+    width: 100%;
+    display: grid;
+    justify-items: center;
+}
+.zu-seat.away {
+    opacity: 0.45;
+}
+.zu-seat {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 5px;
+    max-width: 100%;
+    animation: zu-slam 0.42s cubic-bezier(0.5, 0, 0.9, 0.6) backwards;
+}
+@keyframes zu-slam {
+    0% {
+        transform: translate(30px, -90px) scale(2.1) rotate(50deg);
+        opacity: 0;
+    }
+    30% {
+        opacity: 1;
+    }
+    68% {
+        transform: scale(0.9) rotate(-3deg);
+    }
+    84% {
+        transform: scale(1.05);
+    }
+}
+.zu-flip {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    perspective: 400px;
+    border-radius: 18px;
+    transform: rotate(var(--tilt));
+}
+.zu-mat {
+    display: block;
+    position: relative;
+    width: 72px;
+    height: 72px;
+    transform-style: preserve-3d;
+    transition: transform 0.5s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.zu-mat.flipped {
+    transform: rotateY(180deg);
+}
+.zu-mat > span {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    border-radius: 16px;
+    border: 4px solid var(--paper);
+    backface-visibility: hidden;
+    box-shadow: 2px 4px 0 #a86f00;
+}
+.zu-mat .front {
+    background: var(--look);
+}
+.zu-mat .front svg {
+    width: 112%;
+    height: 112%;
+    margin: -4% 0 0 -6%;
+}
+.zu-mat .back {
+    transform: rotateY(180deg);
+    display: grid;
+    place-items: center;
+    align-content: center;
+    background: var(--paper);
+    box-shadow:
+        inset 0 0 0 5px var(--look),
+        -2px 4px 0 #a86f00;
+    font:
+        700 19px/1 "Grenze Gotisch",
+        Georgia,
+        serif;
+}
+.zu-mat .back svg {
+    width: 26px;
+}
+.zu-who {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 700;
+    font-size: 17px;
+    line-height: 1.1;
+}
+.zu-who em {
+    margin-left: 5px;
+    font-style: normal;
+    font-weight: 500;
+}
+.zu .zu-kick {
+    position: absolute;
+    top: -16px;
+    right: -20px;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: radial-gradient(circle, var(--ink) 11px, #0000 11.7px);
+    color: var(--paper);
+    font:
+        700 20px/1 Georgia,
+        serif;
+}
+.zu-free {
+    width: 72px;
+    height: 72px;
+    padding: 0;
+    border: 3px dashed #7a5200;
+    border-radius: 16px;
+    background: none;
+    line-height: 1;
+    display: grid;
+    align-content: center;
+    font-size: 17px !important;
+    margin-bottom: 24px;
+}
+.zu-free span {
+    font-size: 26px;
+    line-height: 0.8;
+}
+.zu-line {
+    min-height: 24px;
+}
+/* Betting is a thing of the lobby: next to the big button, never instead of it. */
+.zu-both {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px;
+}
+.zu .zu-bet {
+    position: relative;
+    min-width: 88px;
+    border: 4px solid var(--ink);
+    border-radius: 18px;
+    background: var(--paper);
+    font:
+        700 30px/1 "Grenze Gotisch",
+        Georgia,
+        serif;
+}
+.zu .zu-bet:disabled {
+    background: none;
+    border-style: dashed;
+    opacity: 0.6;
+    cursor: default;
+}
+.zu-bet i {
+    position: absolute;
+    top: -12px;
+    right: -8px;
+    min-width: 28px;
+    height: 28px;
+    border-radius: 14px;
+    background: var(--tomato);
+    color: #fff;
+    font:
+        700 18px/28px Grenze,
+        Georgia,
+        serif;
+}
+.zu-asked {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 8px 8px 14px;
+    border-radius: 16px;
+    background: var(--paper);
+    text-align: left;
+    line-height: 1.1;
+}
+.zu .zu-asked button {
+    min-width: 60px;
+    min-height: 48px;
+    border: 3px solid var(--ink);
+    border-radius: 12px;
+    background: none;
+    font-weight: 700;
+}
+.zu .zu-asked .yes {
+    background: var(--ink);
+    color: var(--mustard);
+}
+.zu-slip {
+    box-sizing: border-box;
+    width: min(94vw, 440px);
+    padding: 16px;
+    border: 0;
+    border-radius: 24px;
+    background: #f0b323;
+}
+.zu-slip::backdrop {
+    background: #1a1210b8;
+}
+.zu-slip .zs {
+    position: static;
+    pointer-events: auto;
+    overflow: visible;
+}
+.zu-slip .zs-slip .field {
+    flex-wrap: wrap;
+    max-height: 164px;
+    margin: 10px -7px;
+    padding: 7px;
+    overflow: hidden auto;
+}
+.zu-slip .zs .zs-slip .field button {
+    flex: 0 0 50px;
+}
+.zu-slip .zs .done {
+    width: 100%;
+    min-height: 48px;
+    margin-top: 12px;
+    border: 2.5px solid var(--ink);
+    background: none;
+}
+.zu-demo {
+    font-size: 15px;
+    white-space: nowrap;
+}
+.zu .zu-demo button {
+    min-height: 44px;
+    padding: 0 6px;
+    border: 0;
+    background: none;
+    font-weight: 700;
+    text-decoration: underline;
+}
+.zu-dialog {
+    border: 0;
+    border-radius: 34px;
+    padding: 14px 14px 20px;
+    width: min(92vw, 78vh, 560px);
+    box-sizing: border-box;
+    background: var(--paper);
+    color: var(--ink);
+    text-align: center;
+}
+.zu-dialog::backdrop {
+    background: #1a1210d9;
+}
+.zu-dialog svg {
+    width: 100%;
+    max-height: 62vh;
+    fill: var(--ink);
+}
+.zu-dialog strong {
+    display: block;
+    font:
+        900 min(46px, 11vw) / 1 "Grenze Gotisch",
+        Georgia,
+        serif;
+    margin-bottom: 12px;
+}
+.zu-dialog button {
+    min-height: 48px;
+    padding: 0 22px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--ink);
+    color: var(--paper) !important;
+}
+.zu-stopwatch {
+    position: absolute;
+    z-index: 2;
+    left: 50%;
+    translate: -50% 0;
+    margin: 0;
+    padding: 8px 16px;
+    border-radius: 12px;
+    background: var(--mustard);
+    white-space: nowrap;
+    top: max(96px, calc(env(safe-area-inset-top) + 96px));
+}
+
+@media (min-width: 760px) and (orientation: landscape) {
+    .zu-home {
+        grid-template: auto auto / 1fr 1fr;
+        align-content: safe center;
+        column-gap: 4vw;
+        max-width: 1080px;
+        margin: 0 auto;
+    }
+    .zu-home header {
+        align-self: end;
+        justify-self: start;
+        text-align: left;
+        padding-bottom: 12px;
+    }
+    .zu-title {
+        font-size: min(132px, 12vw);
+        padding-bottom: 60px !important;
+        font-size: min(124px, 11.6vw);
+    }
+    .zu-home .zu-me {
+        grid-area: 1 / 2 / 3 / 3;
+        align-self: center;
+    }
+    .zu-home .zu-go {
+        margin: 0;
+        align-self: start;
+        justify-self: start;
+    }
+    .zu-bigmat {
+        width: min(280px, 44vh);
+    }
+    .zu-lobby {
+        grid-template: auto 1fr auto / minmax(0, 1fr) minmax(0, 1fr);
+        max-width: 1080px;
+        margin: 0 auto;
+        column-gap: 40px;
+        align-content: safe center;
+        align-items: center;
+    }
+    .zu-word h1 {
+        font-size: min(84px, 7.4vw);
+    }
+    .zu-word {
+        grid-column: 1 / 3;
+    }
+    .zu-mid {
+        grid-row: 2 / 4;
+        grid-template-columns: minmax(0, 1fr) 140px;
+        max-width: 480px;
+    }
+    .zu-side {
+        align-content: center;
+        gap: 28px;
+    }
+    .zu-share {
+        flex-direction: column;
+    }
+    .zu-share button {
+        flex: none;
+    }
+    .zu-mat,
+    .zu-free {
+        width: 88px;
+        height: 88px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .zu *,
+    .zu {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
+@media (max-height: 700px) and (orientation: portrait) {
+    .zu-bigmat {
+        width: 164px;
+    }
+    .zu-title {
+        font-size: 64px;
+    }
+    .zu-me {
+        gap: 4px 10px;
+    }
+    .zu .zu-cta {
+        min-height: 58px;
+    }
+    .zu-mid {
+        grid-template-columns: minmax(0, 170px) minmax(120px, 1fr);
+    }
+    .zu-mat,
+    .zu-free {
+        width: 60px;
+        height: 60px;
+    }
+    .zu-free {
+        margin-bottom: 20px;
+    }
+    .zu-hint {
+        height: 44px;
+    }
+}
+/* Spare cloth below the edge, for the moment it is lifted before the pull. */
+.zu::after {
+    content: "";
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 20px;
+    background: var(--mustard);
+}
+@media (max-height: 440px) and (orientation: landscape) {
+    .zu-title {
+        font-size: 76px;
+        padding-bottom: 24px !important;
+    }
+    .zu-home header {
+        padding-bottom: 0;
+    }
+    .zu .zu-cta {
+        min-height: 54px;
+    }
+    .zu-word h1 {
+        font-size: 44px;
+    }
+    .zu-mid {
+        max-width: 400px;
+    }
+    .zu-side {
+        gap: 8px;
+    }
+    .zu-mat,
+    .zu-free {
+        width: 60px;
+        height: 60px;
+    }
+    .zu-free {
+        margin-bottom: 20px;
+    }
+}

@@ -1,0 +1,24 @@
+{
+    "title": "Figuren",
+    "by": "Characters",
+    "takes": [
+        {
+            "id": "a",
+            "title": "Perchten",
+            "pitch": "Hand-carved carnival masks with six horns, candles or hair curlers each: a life is torn off the head, and when the mask falls there was only a very small person behind it.",
+            "try": "Push the count to 13 and watch who hides behind their hands, then bust once to see who you really are. Tap anyone to poke them."
+        },
+        {
+            "id": "b",
+            "title": "Kegelclub",
+            "pitch": "Lacquered stacking toys whose height is their lives: a mallet knocks out the bottom ring for every owe drahn, and a ball on a cord bowls over the dead.",
+            "try": "Owe drahn twice and see yourself shrink, then let somebody go over 15 with a tall stack. The head goes on complaining."
+        },
+        {
+            "id": "c",
+            "title": "Kasperltheater",
+            "pitch": "Glove puppets behind a little stage with six bulbs: owe drahn slaps out one of your own lights, and in the dark the glove slips off and leaves a bare hand.",
+            "try": "Get somebody killed and keep an eye on their hand afterwards. Keys 1 to 8 make your own puppet laugh, taunt and sulk."
+        }
+    ]
+}

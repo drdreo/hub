@@ -14,6 +14,7 @@ import (
 
 	"gameserver/games/dicegame"
 	"gameserver/games/owe_drahn"
+	"gameserver/games/owe_drahn_2"
 	"gameserver/games/tell_it"
 	"gameserver/games/tictactoe"
 	"gameserver/internal/client"
@@ -100,6 +101,7 @@ func main() {
 	}); err != nil {
 		gameUnavailable("owe_drahn", err)
 	}
+	owe_drahn_2.RegisterGame(gameRegistry)
 	if err := tell_it.RegisterGame(gameRegistry, tell_it.GameConfig{
 		Stage: stage,
 	}); err != nil {

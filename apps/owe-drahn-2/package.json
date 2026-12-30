@@ -1,0 +1,38 @@
+{
+    "name": "owe-drahn-2",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "dependencies": {
+        "postprocessing": "6.39.6",
+        "three": "0.187.0"
+    },
+    "devDependencies": {
+        "@types/three": "0.187.0",
+        "playwright-core": "1.66.1"
+    },
+    "nx": {
+        "name": "owe-drahn-2",
+        "projectType": "application",
+        "sourceRoot": "apps/owe-drahn-2/src",
+        "targets": {
+            "test": {
+                "inputs": [
+                    "default",
+                    "^production",
+                    "{workspaceRoot}/apps/gameserver/games/owe_drahn_2/testdata/golden.json"
+                ]
+            },
+            "build": {
+                "configurations": {
+                    "production": {
+                        "args": [
+                            "--mode=production"
+                        ]
+                    }
+                },
+                "defaultConfiguration": "production"
+            }
+        }
+    }
+}

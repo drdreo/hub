@@ -1,0 +1,12 @@
+{
+    "title": "Bare table",
+    "by": "Foundation",
+    "takes": [
+        {
+            "id": "a",
+            "title": "Plain",
+            "pitch": "The unstyled base every prototype starts from.",
+            "try": "Play a round to feel the raw rules."
+        }
+    ]
+}

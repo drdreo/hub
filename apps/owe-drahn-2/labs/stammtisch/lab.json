@@ -1,0 +1,12 @@
+{
+    "title": "The tavern table",
+    "by": "Next version",
+    "takes": [
+        {
+            "id": "a",
+            "title": "Stammtisch",
+            "pitch": "The tavern table with your notes in: your lives are a die on the table that gets turned down, the camera leans in when a roll gets risky, two players can bet before the round on who survives longer, up to 30 fit at one table, and phones get their own layout.",
+            "try": "Tap a face in the lobby and bet that you outlive it. Turn it down once from 10 and watch your die. Roll at 12 or more and watch the camera."
+        }
+    ]
+}

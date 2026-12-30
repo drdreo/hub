@@ -26,6 +26,9 @@
         },
         {
             "path": "./packages/tell-it/api/data-access"
+        },
+        {
+            "path": "./apps/owe-drahn-2"
         }
     ]
 }

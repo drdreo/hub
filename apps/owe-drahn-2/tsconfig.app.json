@@ -1,0 +1,19 @@
+{
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "outDir": "out-tsc",
+        "tsBuildInfoFile": "out-tsc/app.tsbuildinfo",
+        "rootDir": ".",
+        "jsx": "react-jsx",
+        "lib": ["es2023", "dom", "dom.iterable"],
+        "types": ["vite/client"],
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "verbatimModuleSyntax": true,
+        "experimentalDecorators": false,
+        "emitDecoratorMetadata": false,
+        "importHelpers": false
+    },
+    "include": ["src", "labs"],
+    "exclude": ["src/**/*.test.ts"]
+}

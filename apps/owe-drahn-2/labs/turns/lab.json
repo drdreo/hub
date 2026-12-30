@@ -1,0 +1,24 @@
+{
+    "title": "Whose turn is it?",
+    "by": "Turn handover",
+    "takes": [
+        {
+            "id": "a",
+            "title": "Drehtisch",
+            "pitch": "The table is a heavy turntable that carries the die to the next player, and the coloured slice shows whose turn it is.",
+            "try": "Get the count to 10, owe drahn, then grab the table and fling it at somebody."
+        },
+        {
+            "id": "b",
+            "title": "Lichtkegel",
+            "pitch": "One hanging lamp swings to whoever has to play, and everyone else is just a pair of eyes in the dark.",
+            "try": "Turn it down, then drag the lamp into the faces around the table before you let go."
+        },
+        {
+            "id": "c",
+            "title": "Der Zeigefinger",
+            "pitch": "A big gloved hand on a post points at whoever is next, changes its mind, beckons, and becomes a finger gun for the last two.",
+            "try": "Let a bot pick you after an owe drahn, then stay in until only two are left."
+        }
+    ]
+}
