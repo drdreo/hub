@@ -1,0 +1,30 @@
+/// <reference types='vitest' />
+import react from "@vitejs/plugin-react-swc";
+import { existsSync, readdirSync } from "node:fs";
+import { resolve } from "node:path";
+import { defineConfig } from "vitest/config";
+
+const at = (p: string) => resolve(__dirname, p);
+// Every labs/<name>/index.html is a standalone, throwaway experiment page. Built only with --mode labs.
+const labs = existsSync(at("labs"))
+    ? readdirSync(at("labs"))
+          .filter(name => existsSync(at(`labs/${name}/index.html`)))
+          .map(name => [`lab-${name}`, at(`labs/${name}/index.html`)])
+    : [];
+
+export default defineConfig(({ mode }) => ({
+    root: __dirname,
+    cacheDir: "../../node_modules/.vite/apps/owe-drahn-2",
+    plugins: [react()],
+    server: { port: 4300, host: true, allowedHosts: true, hmr: !process.env.NO_HMR },
+    build: {
+        outDir: "./dist",
+        emptyOutDir: true,
+        target: "es2022",
+        chunkSizeWarningLimit: 1200,
+        rollupOptions: {
+            input: { main: at("index.html"), ...(mode === "labs" ? Object.fromEntries(labs) : {}) }
+        }
+    },
+    test: { watch: false, environment: "node", include: ["src/**/*.test.ts"], passWithNoTests: true }
+}));

@@ -1,0 +1,86 @@
+package owe_drahn_2
+
+import (
+	"encoding/json"
+	"math/rand/v2"
+	"os"
+	"reflect"
+	"testing"
+)
+
+func norm(t *testing.T, v any) any {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out any
+	_ = json.Unmarshal(b, &out)
+	return out
+}
+
+// TestGolden replays games recorded from the TypeScript rules and expects the same state and events.
+func TestGolden(t *testing.T) {
+	raw, err := os.ReadFile("testdata/golden.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var games [][]struct {
+		Action Action    `json:"a"`
+		Rng    []float64 `json:"r"`
+		Error  string    `json:"error"`
+		Events any       `json:"e"`
+		State  any       `json:"s"`
+	}
+	if err := json.Unmarshal(raw, &games); err != nil {
+		t.Fatal(err)
+	}
+	for gi, game := range games {
+		s := newState()
+		for i, st := range game {
+			n := 0
+			ev, err := s.step(st.Action, func() float64 { n++; return st.Rng[n-1] })
+			if st.Error != "" {
+				if err == nil || err.Error() != st.Error {
+					t.Fatalf("game %d step %d: want error %q, got %v", gi, i, st.Error, err)
+				}
+				continue
+			}
+			if err != nil {
+				t.Fatalf("game %d step %d %+v: %v", gi, i, st.Action, err)
+			}
+			if got := norm(t, ev); !reflect.DeepEqual(got, st.Events) {
+				t.Fatalf("game %d step %d events\n got %v\nwant %v", gi, i, got, st.Events)
+			}
+			if got := norm(t, s); !reflect.DeepEqual(got, st.State) {
+				t.Fatalf("game %d step %d state\n got %v\nwant %v", gi, i, got, st.State)
+			}
+		}
+	}
+}
+
+func TestBotsAlwaysFinish(t *testing.T) {
+	for g := range 300 {
+		s, n := newState(), 2+g%7
+		for i := range n {
+			id := string(rune('a' + i))
+			if _, err := s.step(Action{Type: "join", ID: id, Name: id, Bot: true}, rand.Float64); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := s.step(Action{Type: "ready", ID: "a", Ready: true}, rand.Float64); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; s.Phase == "playing"; i++ {
+			if i > 5000 {
+				t.Fatal("endless game")
+			}
+			if _, err := s.step(botAction(&s, *s.Turn, rand.Float64), rand.Float64); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if len(s.alive()) != 1 {
+			t.Fatalf("want one survivor, got %d", len(s.alive()))
+		}
+	}
+}

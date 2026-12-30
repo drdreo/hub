@@ -9,3 +9,4 @@ node_modules
 *-lock.json
 
 
+apps/gameserver/games/*/testdata
