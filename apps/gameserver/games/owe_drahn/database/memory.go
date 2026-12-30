@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"slices"
 	"sync"
 
 	"gameserver/games/owe_drahn/models"
@@ -37,7 +38,7 @@ func (m *Memory) StoreGame(_ context.Context, game models.DBGame) error {
 func (m *Memory) GetUserStats(_ context.Context, uid string) (*models.PlayerStats, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	stats := m.user(uid).Stats
+	stats := copyStats(m.user(uid).Stats)
 	return &stats, nil
 }
 
@@ -51,6 +52,7 @@ func (m *Memory) GetUser(_ context.Context, uid string) (*models.DBUser, error) 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	user := *m.user(uid)
+	user.Stats = copyStats(user.Stats)
 	return &user, nil
 }
 
@@ -60,4 +62,10 @@ func (m *Memory) user(uid string) *models.DBUser {
 		m.users[uid] = &models.DBUser{UID: uid, Stats: utils.DefaultStats()}
 	}
 	return m.users[uid]
+}
+
+// copyStats also copies the dice, because StoreGame counts them up in place while callers still read theirs
+func copyStats(stats models.PlayerStats) models.PlayerStats {
+	stats.RolledDice = slices.Clone(stats.RolledDice)
+	return stats
 }
