@@ -81,4 +81,12 @@ export function runLab(o: LabOpts) {
     return lab;
 }
 
-export { pickTake, takeId } from "./take.ts";
+/** Which take of this lab to show: ?v=a (default), b, c... In the published gallery each take has its own page. */
+export const takeId = (): string =>
+    (window as any).__take ?? new URLSearchParams(window.location.search).get("v") ?? "a";
+
+/** The take to show, or `a` for an unknown id. Compares own keys only, so ?v=toString finds nothing. */
+export const pickTake = <T>(takes: { a: T } & Record<string, T>): T => {
+    const id = takeId();
+    return Object.entries(takes).find(([key]) => key === id)?.[1] ?? takes.a;
+};

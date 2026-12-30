@@ -27,6 +27,7 @@ func TestGolden(t *testing.T) {
 	}
 	var games [][]struct {
 		Action Action    `json:"a"`
+		Bot    *Action   `json:"b"`
 		Rng    []float64 `json:"r"`
 		Error  string    `json:"error"`
 		Events any       `json:"e"`
@@ -39,7 +40,14 @@ func TestGolden(t *testing.T) {
 		s := newState()
 		for i, st := range game {
 			n := 0
-			ev, err := s.step(st.Action, func() float64 { n++; return st.Rng[n-1] })
+			rng := func() float64 { n++; return st.Rng[n-1] }
+			if st.Bot != nil {
+				if got := botAction(&s, *s.Turn, rng); got != *st.Bot || n != len(st.Rng) {
+					t.Fatalf("game %d step %d: bot chose %+v with %d draws, want %+v with %d", gi, i, got, n, *st.Bot, len(st.Rng))
+				}
+				continue
+			}
+			ev, err := s.step(st.Action, rng)
 			if st.Error != "" {
 				if err == nil || err.Error() != st.Error {
 					t.Fatalf("game %d step %d: want error %q, got %v", gi, i, st.Error, err)

@@ -13,8 +13,9 @@ document.head.insertAdjacentHTML(
         .bh .b { flex-wrap: wrap; padding: 0 8px }
     </style>`
 );
-const takes: Record<string, () => Take<any>> = { a: perchten, b: kegelclub, c: kasperltheater };
-const cast = new Cast<Body>(pickTake(takes)());
+const cast = new Cast<Body>(
+    pickTake<() => Take<any>>({ a: perchten, b: kegelclub, c: kasperltheater })()
+);
 const lab = runLab({ seats: cast.act() });
 /** Everything another prototype needs: fig.react(playerId, "laugh", aboutPlayerId?) */
 (window as any).fig = {

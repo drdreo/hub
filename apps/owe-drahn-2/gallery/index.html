@@ -346,10 +346,15 @@
                 </div>
             </div>
         </div>
+        <script
+            id="data"
+            type="application/json">
+            /*DATA*/
+        </script>
         <script>
             {
                 const $ = id => document.getElementById(id),
-                    labs = [/*DATA*/];
+                    labs = JSON.parse($("data").textContent);
                 const all = labs.flatMap(l =>
                     l.takes.map(t => ({ ...t, lab: l.lab, labTitle: l.title, key: l.lab + "-" + t.id }))
                 );
@@ -476,7 +481,8 @@
                         $("frame").removeAttribute("src");
                         return;
                     }
-                    $("frame").src = "labs/" + t.lab + "/" + t.id + ".html";
+                    $("frame").src =
+                        "labs/" + encodeURIComponent(t.lab) + "/" + encodeURIComponent(t.id) + ".html";
                     $("info").firstElementChild.textContent = t.title;
                     $("info").lastElementChild.textContent = t.try;
                     $("note").value = (marks[t.key] || {}).note || "";

@@ -5,9 +5,8 @@ import { plakat, plakatHud } from "./plakat.ts";
 import { hud } from "./kit.ts";
 
 const nix = { name: "no-world" };
-const takes = {
+pickTake({
     a: () => runLab({ world: nix, extra: [plakat()], hud: hud(plakatHud) }),
     b: () => runLab({ world: nix, extra: [drehscheibe()], hud: hud(drehscheibeHud) }),
     c: () => runLab({ world: nix, extra: [laut()], hud: hud(lautHud) })
-};
-pickTake<() => unknown>(takes)();
+})();
