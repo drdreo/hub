@@ -83,7 +83,7 @@ func (tb *table) voteKick(player, target int) {
 	tb.send(player, "vote_kick", map[string]string{"kickUserID": tb.ids[target]})
 }
 
-// dropConnection is what the server does when a connection ends without leave_room
+// dropConnection ends the connection without leave_room and tells the game about it
 func (tb *table) dropConnection(player int) {
 	c := tb.th.Clients[tb.ids[player]]
 	c.Close() // stores the session
@@ -441,6 +441,32 @@ func TestReconnectUndoesDisconnect(t *testing.T) {
 	tb.wantStatus(GameStatusStarted)
 	tb.vote("vote_finish", 2)
 	tb.wantStatus(GameStatusEnded)
+}
+
+// Nobody was here to end the game, so the kept vote has to do it
+func TestReturningVoterCompletesTheVote(t *testing.T) {
+	for _, tt := range []struct {
+		vote          string
+		before, after GameStatus
+	}{
+		{"vote_finish", GameStatusStarted, GameStatusEnded},
+		{"vote_restart", GameStatusEnded, GameStatusWaiting},
+	} {
+		t.Run(tt.vote, func(t *testing.T) {
+			tb := newGame(t, 2)
+			if tt.before == GameStatusEnded {
+				tb.vote("vote_finish", 0, 1)
+			}
+			tb.vote(tt.vote, 0)
+			tb.dropConnection(0)
+			tb.send(1, "leave_room", nil)
+			if got := tb.room.State().(*GameState).GameStatus; got != tt.before {
+				t.Fatalf("status is %s before anybody returned", got)
+			}
+			tb.reconnect(0)
+			tb.wantStatus(tt.after)
+		})
+	}
 }
 
 func TestReconnectShowsTheGame(t *testing.T) {

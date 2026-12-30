@@ -128,24 +128,19 @@ func (g *Game) sendVotes(msgType string, votes map[string]bool, state *GameState
 	room.Broadcast(protocol.NewSuccessResponse(msgType, interfaces.M{"votes": g.presentVoters(votes, state)}))
 }
 
-// refreshVotes shows the current vote again, after a player who voted may have left or returned
-func (g *Game) refreshVotes(state *GameState, room interfaces.Room) {
+// recountVotes shows the running vote again after a player left or returned, and acts if everyone here voted
+func (g *Game) recountVotes(state *GameState, room interfaces.Room) {
 	switch {
 	case state.GameStatus == GameStatusStarted && len(state.FinishVotes) > 0:
 		g.sendVotes("finish_vote_update", state.FinishVotes, state, room)
+		if g.everyoneVoted(state.FinishVotes, state) {
+			g.EndGame(state, room)
+		}
 	case state.GameStatus == GameStatusEnded && len(state.RestartVotes) > 0:
 		g.sendVotes("restart_vote_update", state.RestartVotes, state, room)
-	}
-}
-
-// recountVotes ends or restarts the game if only a player who is now gone had not voted
-func (g *Game) recountVotes(state *GameState, room interfaces.Room) {
-	g.refreshVotes(state, room)
-	switch {
-	case state.GameStatus == GameStatusStarted && g.everyoneVoted(state.FinishVotes, state):
-		g.EndGame(state, room)
-	case state.GameStatus == GameStatusEnded && g.everyoneVoted(state.RestartVotes, state):
-		g.RestartGame(state, room)
+		if g.everyoneVoted(state.RestartVotes, state) {
+			g.RestartGame(state, room)
+		}
 	}
 }
 

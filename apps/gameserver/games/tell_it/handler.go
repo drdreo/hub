@@ -131,7 +131,7 @@ func (g *Game) OnClientReconnect(client interfaces.Client, room interfaces.Room,
 
 	g.handleRequestUpdate(client, state, room)
 	g.SendUsersUpdate(state, room)
-	g.refreshVotes(state, room)
+	g.recountVotes(state, room)
 
 	return nil
 }
@@ -280,6 +280,7 @@ func (g *Game) handleVoteKick(client interfaces.Client, state *GameState, room i
 
 func (g *Game) handleRequestStories(client interfaces.Client, state *GameState, room interfaces.Room) {
 	if state.GameStatus != GameStatusEnded {
+		log.Warn().Str("room", room.ID()).Str("status", state.GameStatus.String()).Msg("Stories are hidden until the game has ended")
 		client.Send(protocol.NewErrorResponse("request_stories", "the game has not ended"))
 		return
 	}
