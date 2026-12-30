@@ -31,6 +31,8 @@ const (
 	// maxOpenSideBets is how many pending and accepted side bets a player can have proposed.
 	// Clients get the list of all bets with every update.
 	maxOpenSideBets = 10
+	// minValueToLoseLife is the lowest value at which a player can give up a life instead of rolling
+	minValueToLoseLife = 10
 )
 
 var errBetTooHigh = fmt.Errorf("the highest bet is %d", maxBet)
@@ -240,10 +242,7 @@ func (g *Game) handleRoll(room interfaces.Room) error {
 		g.resolveSideBets(state)
 	}
 
-	if player.IsChoosing {
-		player.IsChoosing = false
-		log.Error().Msg(" How the fuck?! Player is choosing, but should not be.")
-	}
+	player.IsChoosing = false // rolling is allowed instead of choosing the next player
 
 	room.SetState(state)
 	g.broadcastGameEvent(room, "rolledDice", interfaces.M{
@@ -399,15 +398,18 @@ func (g *Game) SetStatsOnPlayer(clientId string, userId string, stats *models.Pl
 
 	player := g.GetPlayer(clientId, state)
 	player.UserID = userId
-	player.Stats = stats
+	player.SetStats(stats)
 }
 
-func (g *Game) handleSetMainBet(state *GameState, payload []byte) error {
+func (g *Game) handleSetMainBet(client interfaces.Client, state *GameState, payload []byte) error {
 	var mainBetData MainBetPayload
 	if err := json.Unmarshal(payload, &mainBetData); err != nil {
 		return errors.New("invalid main bet format")
 	}
 
+	if g.GetPlayer(client.ID(), state) == nil {
+		return errors.New("client is not a player")
+	}
 	if state.Started {
 		return errors.New("cannot change main bet after game has started")
 	}
@@ -420,6 +422,14 @@ func (g *Game) handleSetMainBet(state *GameState, payload []byte) error {
 	}
 
 	log.Debug().Float64("amount", mainBetData.Amount).Msg("setting main bet")
+	if mainBetData.Amount != state.MainBet {
+		// The others were ready for a different bet
+		for id, player := range state.Players {
+			if id != client.ID() {
+				player.IsReady = false
+			}
+		}
+	}
 	state.MainBet = mainBetData.Amount
 
 	return nil
@@ -462,6 +472,10 @@ func (g *Game) handleLoseLife(client interfaces.Client, state *GameState) error 
 	// The last life can only be lost by rolling, which also settles the bets
 	if player.Life <= 1 {
 		return errors.New("can not lose the last life")
+	}
+	// The value is 0 after losing a life, so this also stops a player from losing another one while choosing
+	if state.CurrentValue < minValueToLoseLife {
+		return fmt.Errorf("can not lose a life below %d", minValueToLoseLife)
 	}
 	player.Life -= 1
 	player.IsChoosing = true

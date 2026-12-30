@@ -41,15 +41,15 @@ func TestOweDrahnSideBet_ProposeDuringGame(t *testing.T) {
 	helper.RegisterGame(g)
 	playerIds := helper.SetupGameRoom("owedrahn", 2)
 	player1ID := playerIds[0]
+	player2ID := playerIds[1]
 	testRoom, err := helper.GetRoom()
 	if err != nil {
 		t.Fatalf("Failed to get room: %v", err)
 	}
 	state := testRoom.State().(*GameState)
 	g.start(state)
-	// Player 1 tries to propose a side bet to themselves
 	payload := interfaces.M{
-		"opponentId": player1ID,
+		"opponentId": player2ID,
 		"amount":     3,
 	}
 	helper.SendMessage(player1ID, "sidebet_propose", payload)

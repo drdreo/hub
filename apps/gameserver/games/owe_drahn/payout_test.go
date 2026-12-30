@@ -184,11 +184,16 @@ func TestReadyDoesNotRestartRunningGame(t *testing.T) {
 
 func TestLastLifeCanNotBeGivenAway(t *testing.T) {
 	tb := sit(t, 3)
-	tb.start("6,6")
+	tb.start("6,6,6,6")
 	tb.state.Players[tb.ids[0]].Life = 2
-	tb.must(0, "roll", nil)
-	tb.state.CurrentTurn = tb.ids[0]
+	rollTo12 := func() {
+		tb.must(0, "roll", nil)
+		tb.must(1, "roll", nil)
+		tb.state.CurrentTurn = tb.ids[0]
+	}
+	rollTo12()
 	tb.must(0, "loseLife", nil)
+	rollTo12()
 	tb.refused(0, "loseLife", nil)
 	if life := tb.state.Players[tb.ids[0]].Life; life != 1 {
 		t.Errorf("expected 1 life, got %d", life)
