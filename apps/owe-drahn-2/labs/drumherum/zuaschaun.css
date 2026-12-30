@@ -937,14 +937,3 @@
         transition: none !important;
     }
 }
-
-/* The drawer: on an upright phone the table comes first. */
-@media (orientation: portrait) and (max-width: 759px) {
-    .zs-panel.shut .zs-body {
-        display: none;
-    }
-    .zs-panel.shut .zs-tabs {
-        border-bottom-color: #0000;
-        margin-bottom: 8px;
-    }
-}
