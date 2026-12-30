@@ -70,6 +70,7 @@ const Player = ({ player, isPlayersTurn, started, connected, choosing, onClick, 
         <>
             <div
                 onClick={onClick}
+                role={choosing ? "button" : undefined}
                 style={style}
                 data-tooltip-id={`player-tooltip-${player.id}`}
                 className={`player ${clientId === player.id ? "me" : ""} 

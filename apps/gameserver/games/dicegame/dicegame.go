@@ -3,18 +3,23 @@ package dicegame
 import (
 	"errors"
 	"fmt"
+	"gameserver/internal/dice"
 	"gameserver/internal/interfaces"
 	"maps"
 	"math/rand"
 	"slices"
 	"sort"
+	"time"
 
 	"github.com/rs/zerolog/log"
 )
 
 const MAX_DICE = 6
 
-type DiceGame struct{}
+type DiceGame struct {
+	// BustDelay gives clients time to show the bust before the turn ends
+	BustDelay time.Duration
+}
 
 type Player struct {
 	ID         string `json:"id"`
@@ -53,7 +58,7 @@ func (g *DiceGame) AddPlayer(id string, name string, state *GameState) {
 
 func (g *DiceGame) RollDice(state *GameState) {
 	for i := range state.Dice {
-		state.Dice[i] = rand.Intn(MAX_DICE) + 1
+		state.Dice[i] = dice.Roll()
 	}
 }
 

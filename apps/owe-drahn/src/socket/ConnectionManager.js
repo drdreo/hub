@@ -55,14 +55,13 @@ class ConnectionManager {
      * Dynamically determine server URL
      */
     _getServerUrl() {
-        if (window.location.hostname === "localhost") {
-            const protocol = window.location.protocol;
-            const hostname = window.location.hostname;
-            const port = "6969";
-            return `${protocol}//${hostname}:${port}`;
+        const configured = import.meta.env.VITE_GAMESERVER_URL;
+        // A production build that is opened locally still talks to the local server
+        if (window.location.hostname === "localhost" && (import.meta.env.PROD || !configured)) {
+            return `${window.location.protocol}//localhost:6969`;
         }
 
-        return import.meta.env.VITE_GAMESERVER_URL;
+        return configured;
     }
 
     /**

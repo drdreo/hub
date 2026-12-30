@@ -11,6 +11,10 @@
 - **[Design Patterns](./documentation/DESIGN_PATTERNS.md)** (15KB) - Best practices and design patterns with code examples
 - **[Architecture Diagram](./documentation/ARCHITECTURE_DIAGRAM.md)** (13KB) - Visual diagrams, flow charts, and data structures
 
+## Play and Test
+
+`go test ./cmd/server -run TestPlaythrough -v` plays every game to its end. `go run ./cmd/play -h` plays on a running server. See [AGENTS.md](../../AGENTS.md#playing-the-games) for predictable dice, your own moves and playing along in the browser.
+
 ## Data Flow
 
 - Store client ID and room ID for reconnect in session storage, not local storage to avoid shared data issues between

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -31,13 +32,18 @@ func RegisterGame(ctx context.Context, r interfaces.GameRegistry, config GameCon
 
 	dbFactory := database.NewDatabaseFactory(config.Stage, config.CredentialsDir)
 	dbService, err := dbFactory.CreateDatabaseService(dbInitCtx)
+	if config.Stage == interfaces.Development && errors.Is(err, os.ErrNotExist) {
+		// A fresh checkout has no service account. The game is still playable without Firestore.
+		log.Warn().Err(err).Msg("no Firestore credentials, keeping games and stats in memory")
+		r.RegisterGame(NewGame(database.NewMemory()))
+		return nil
+	}
 	if err != nil {
 		log.Error().Err(err).Msg("failed to initialize database service")
 		return err
 	}
 
-	g := NewGame(dbService)
-	r.RegisterGame(g)
+	r.RegisterGame(NewGame(dbService))
 	return nil
 }
 

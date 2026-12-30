@@ -14,6 +14,7 @@ import (
 	"gameserver/games/owe_drahn/database"
 	"gameserver/games/owe_drahn/models"
 	"gameserver/games/owe_drahn/utils"
+	"gameserver/internal/dice"
 	"gameserver/internal/interfaces"
 	"gameserver/internal/testicles"
 )
@@ -208,7 +209,7 @@ func (g *Game) handleRoll(room interfaces.Room) error {
 	state := room.State().(*GameState)
 	player := g.GetCurrentPlayer(state)
 
-	dice := utils.Random(1, 6)
+	dice := dice.Roll()
 	// Rule of 3, doesn't count
 	if dice != 3 {
 		state.CurrentValue += dice
