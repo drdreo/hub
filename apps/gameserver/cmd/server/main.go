@@ -116,7 +116,7 @@ func main() {
 	port, _ := strconv.Atoi(os.Getenv("PORT"))
 	addr := fmt.Sprintf(":%d", port)
 
-	log.Info().Fields(map[string]interface{}{"port": port, "address": addr}).Msg("🎮 Server starting")
+	log.Info().Fields(map[string]any{"port": port, "address": addr}).Msg("🎮 Server starting")
 
 	if err := http.ListenAndServe(addr, nil); err != nil {
 		log.Fatal().Err(err).Msg("Failed to start server")

@@ -13,7 +13,7 @@ type TestMessage struct {
 }
 
 // CreateGameMessage creates a JSON message for game actions
-func CreateGameMessage(msgType string, actionData interface{}) []byte {
+func CreateGameMessage(msgType string, actionData any) []byte {
 	msg := TestMessage{
 		Type: msgType,
 	}
@@ -28,23 +28,23 @@ func CreateGameMessage(msgType string, actionData interface{}) []byte {
 }
 
 // ExtractField extracts a field from a response message
-func ExtractField(response *protocol.Response, field string) (interface{}, bool) {
+func ExtractField(response *protocol.Response, field string) (any, bool) {
 	if response.Data == nil {
 		return nil, false
 	}
 
 	// Handle different data types
 	switch data := response.Data.(type) {
-	case map[string]interface{}:
+	case map[string]any:
 		value, exists := data[field]
 		return value, exists
-	case *map[string]interface{}:
+	case *map[string]any:
 		value, exists := (*data)[field]
 		return value, exists
 	}
 
 	// Try to convert to map if it's a struct
-	dataMap := make(map[string]interface{})
+	dataMap := make(map[string]any)
 	dataBytes, err := json.Marshal(response.Data)
 	if err != nil {
 		return nil, false
@@ -83,8 +83,8 @@ func ExtractJoinRoomResponseData(response *protocol.Response) (string, bool) {
 }
 
 // GetMessageField extracts a field from a response's data
-func GetMessageField(response *protocol.Response, fieldName string) (interface{}, bool) {
-	if data, ok := response.Data.(map[string]interface{}); ok {
+func GetMessageField(response *protocol.Response, fieldName string) (any, bool) {
+	if data, ok := response.Data.(map[string]any); ok {
 		value, exists := data[fieldName]
 		return value, exists
 	}

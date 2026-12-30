@@ -95,11 +95,11 @@ func validateTableName(table string) error {
 }
 
 // extractDBColumns extracts column names from struct db tags or map keys
-func extractDBColumns(data interface{}) []string {
+func extractDBColumns(data any) []string {
 	var columns []string
 
 	// 1. Handle map (fast path)
-	if dataMap, ok := data.(map[string]interface{}); ok {
+	if dataMap, ok := data.(map[string]any); ok {
 		for key := range dataMap {
 			columns = append(columns, key)
 		}
@@ -109,7 +109,7 @@ func extractDBColumns(data interface{}) []string {
 	// 2. Handle struct/slice with reflection
 	val := reflect.ValueOf(data)
 	// De-reference pointers (e.g., *User or *[]User)
-	if val.Kind() == reflect.Ptr {
+	if val.Kind() == reflect.Pointer {
 		val = val.Elem()
 	}
 
@@ -119,7 +119,7 @@ func extractDBColumns(data interface{}) []string {
 		elemType := val.Type().Elem()
 
 		// If elements are pointers (e.g., []*User), get the base type
-		for elemType.Kind() == reflect.Ptr {
+		for elemType.Kind() == reflect.Pointer {
 			elemType = elemType.Elem()
 		}
 
@@ -145,7 +145,7 @@ func extractDBColumns(data interface{}) []string {
 
 		// Skip nil pointer fields
 		fieldVal := val.Field(i)
-		if fieldVal.Kind() == reflect.Ptr && fieldVal.IsNil() {
+		if fieldVal.Kind() == reflect.Pointer && fieldVal.IsNil() {
 			continue
 		}
 
@@ -217,7 +217,7 @@ func New(ctx context.Context, connectionString string, opts ...ClientOption) (Da
 	return newClient(ctx, connectionString, opts...)
 }
 
-func (c *Client) Create(ctx context.Context, table string, data interface{}) error {
+func (c *Client) Create(ctx context.Context, table string, data any) error {
 	if err := validateTableName(table); err != nil {
 		return err
 	}
@@ -245,7 +245,7 @@ func (c *Client) Create(ctx context.Context, table string, data interface{}) err
 
 // Get retrieves a record by ID from the specified table
 // dest should be a pointer to a struct with db tags
-func (c *Client) Get(ctx context.Context, table string, id string, dest interface{}) error {
+func (c *Client) Get(ctx context.Context, table string, id string, dest any) error {
 	if err := validateTableName(table); err != nil {
 		return err
 	}
@@ -266,7 +266,7 @@ func (c *Client) Get(ctx context.Context, table string, id string, dest interfac
 // Update updates a record in the specified table
 // data should be a struct with db tags or a map[string]interface{}
 // The struct/map should include the id field
-func (c *Client) Update(ctx context.Context, table string, id string, data interface{}) error {
+func (c *Client) Update(ctx context.Context, table string, id string, data any) error {
 	if err := validateTableName(table); err != nil {
 		return err
 	}
@@ -291,7 +291,7 @@ func (c *Client) Update(ctx context.Context, table string, id string, data inter
 	query := fmt.Sprintf("UPDATE %s SET %s WHERE id = :id", table, strings.Join(setClauses, ", "))
 
 	// If data is a map, ensure it has the id field
-	if dataMap, ok := data.(map[string]interface{}); ok {
+	if dataMap, ok := data.(map[string]any); ok {
 		dataMap["id"] = id
 	}
 
@@ -340,7 +340,7 @@ func (c *Client) Delete(ctx context.Context, table string, id string) error {
 
 // Query performs a custom query and scans results into dest
 // dest should be a pointer to a slice of structs with db tags
-func (c *Client) Query(ctx context.Context, query string, dest interface{}, args ...interface{}) error {
+func (c *Client) Query(ctx context.Context, query string, dest any, args ...any) error {
 	err := c.db.SelectContext(ctx, dest, query, args...)
 	if err != nil {
 		return fmt.Errorf("failed to execute query: %w", err)
@@ -350,7 +350,7 @@ func (c *Client) Query(ctx context.Context, query string, dest interface{}, args
 }
 
 // Exec executes a query without returning any rows
-func (c *Client) Exec(ctx context.Context, query string, args ...interface{}) error {
+func (c *Client) Exec(ctx context.Context, query string, args ...any) error {
 	_, err := c.db.ExecContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("failed to execute query: %w", err)
@@ -391,7 +391,7 @@ func (c *Client) Driver() string {
 }
 
 // Create inserts a new record into the specified table within a transaction
-func (t *transaction) Create(ctx context.Context, table string, data interface{}) error {
+func (t *transaction) Create(ctx context.Context, table string, data any) error {
 	if err := validateTableName(table); err != nil {
 		return err
 	}
@@ -418,7 +418,7 @@ func (t *transaction) Create(ctx context.Context, table string, data interface{}
 }
 
 // Get retrieves a record by ID from the specified table within a transaction
-func (t *transaction) Get(ctx context.Context, table string, id string, dest interface{}) error {
+func (t *transaction) Get(ctx context.Context, table string, id string, dest any) error {
 	if err := validateTableName(table); err != nil {
 		return err
 	}
@@ -437,7 +437,7 @@ func (t *transaction) Get(ctx context.Context, table string, id string, dest int
 }
 
 // Update updates a record in the specified table within a transaction
-func (t *transaction) Update(ctx context.Context, table string, id string, data interface{}) error {
+func (t *transaction) Update(ctx context.Context, table string, id string, data any) error {
 	if err := validateTableName(table); err != nil {
 		return err
 	}
@@ -463,7 +463,7 @@ func (t *transaction) Update(ctx context.Context, table string, id string, data 
 	query := fmt.Sprintf("UPDATE %s SET %s WHERE id = :id", table, strings.Join(setClauses, ", "))
 
 	// If data is a map, ensure it has the id field
-	if dataMap, ok := data.(map[string]interface{}); ok {
+	if dataMap, ok := data.(map[string]any); ok {
 		dataMap["id"] = id
 	}
 
@@ -511,7 +511,7 @@ func (t *transaction) Delete(ctx context.Context, table string, id string) error
 }
 
 // Query performs a custom query within a transaction
-func (t *transaction) Query(ctx context.Context, query string, dest interface{}, args ...interface{}) error {
+func (t *transaction) Query(ctx context.Context, query string, dest any, args ...any) error {
 	err := t.tx.SelectContext(ctx, dest, query, args...)
 	if err != nil {
 		return fmt.Errorf("failed to execute query: %w", err)
@@ -521,7 +521,7 @@ func (t *transaction) Query(ctx context.Context, query string, dest interface{},
 }
 
 // Exec executes a query without returning any rows within a transaction
-func (t *transaction) Exec(ctx context.Context, query string, args ...interface{}) error {
+func (t *transaction) Exec(ctx context.Context, query string, args ...any) error {
 	_, err := t.tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("failed to execute query: %w", err)

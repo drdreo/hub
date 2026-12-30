@@ -121,17 +121,15 @@ func TestRoomManager(t *testing.T) {
 
 	t.Run("concurrent room operations", func(t *testing.T) {
 		var wg sync.WaitGroup
-		for i := 0; i < 10; i++ {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+		for range 10 {
+			wg.Go(func() {
 				_, err := manager.CreateRoom(testCtx, interfaces.CreateRoomOptions{
 					GameType: "testGame",
 				})
 				if err != nil {
 					t.Errorf("unexpected error in concurrent room creation: %v", err)
 				}
-			}()
+			})
 		}
 		wg.Wait()
 

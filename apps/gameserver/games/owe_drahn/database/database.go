@@ -135,7 +135,7 @@ func MergeStats(oldStats models.PlayerStats, newStats models.PlayerStatAggregati
 	}
 	stats.TotalGames++
 
-	for i := 0; i < diceBucketCount; i++ {
+	for i := range diceBucketCount {
 		stats.RolledDice[i] += aggregation.RolledDice[i]
 	}
 

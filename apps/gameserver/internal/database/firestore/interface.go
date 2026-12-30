@@ -7,11 +7,11 @@ import (
 
 // Database defines the operations that can be performed on the Firestore database
 type Database interface {
-	Create(ctx context.Context, collection string, data interface{}) error
-	Get(ctx context.Context, collection string, id string, dest interface{}) error
+	Create(ctx context.Context, collection string, data any) error
+	Get(ctx context.Context, collection string, id string, dest any) error
 	Update(ctx context.Context, collection string, id string, updates []firestore.Update) error
 	Delete(ctx context.Context, collection string, id string) error
-	Query(ctx context.Context, collection string, queries []Query, dest interface{}) error
+	Query(ctx context.Context, collection string, queries []Query, dest any) error
 	RunTransaction(ctx context.Context, f func(context.Context, *firestore.Transaction) error) error
 	Close() error
 }
@@ -20,7 +20,7 @@ type Database interface {
 type Query struct {
 	Field    string
 	Op       string
-	Value    interface{}
+	Value    any
 	OrderBy  string
 	OrderDir firestore.Direction
 	Limit    int
@@ -38,6 +38,6 @@ type BulkOperation struct {
 	Type       BulkOperationType
 	Collection string
 	ID         string
-	Data       interface{}
+	Data       any
 	Updates    []firestore.Update
 }

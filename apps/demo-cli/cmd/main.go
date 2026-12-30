@@ -1,7 +1,7 @@
 package main
 
 import (
-	"flag"
+	"context"
 	"log"
 	"os"
 
@@ -9,11 +9,11 @@ import (
 	"demo-cli/internal/runner"
 	"demo-cli/internal/state"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 func main() {
-	app := &cli.App{
+	app := &cli.Command{
 		Name:  "demo-cli",
 		Usage: "Run code demos with sequential steps",
 		Commands: []*cli.Command{
@@ -48,12 +48,12 @@ func main() {
 		},
 	}
 
-	if err := app.Run(os.Args); err != nil {
+	if err := app.Run(context.Background(), os.Args); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func listDemos(c *cli.Context) error {
+func listDemos(context.Context, *cli.Command) error {
 	// Find all demo YAML files in the demos directory
 	entries, err := os.ReadDir("./demos")
 	if err != nil {
@@ -83,13 +83,15 @@ func hasYamlExtension(filename string) bool {
 	return len(filename) > 5 && (filename[len(filename)-5:] == ".yaml" || filename[len(filename)-4:] == ".yml")
 }
 
-func startDemo(c *cli.Context) error {
-	if c.NArg() < 1 {
+func startDemo(_ context.Context, cmd *cli.Command) error {
+	if cmd.NArg() < 1 {
 		return cli.Exit("Missing demo name", 1)
 	}
 
-	demoName := c.Args().Get(0)
+	return startDemoByName(cmd.Args().First())
+}
 
+func startDemoByName(demoName string) error {
 	// Check if demo exists
 	demoPath := "./demos/" + demoName
 	if !hasYamlExtension(demoName) {
@@ -121,7 +123,7 @@ func startDemo(c *cli.Context) error {
 	return nil
 }
 
-func executeNextStep(c *cli.Context) error {
+func executeNextStep(context.Context, *cli.Command) error {
 	// Get current state
 	currentState, err := state.GetState()
 	if err != nil {
@@ -171,27 +173,21 @@ func executeNextStep(c *cli.Context) error {
 	return nil
 }
 
-func resetDemo(c *cli.Context) error {
+func resetDemo(ctx context.Context, cmd *cli.Command) error {
 	currentState, err := state.GetState()
 	if err != nil {
 		return err
 	}
 
 	// Clean up first
-	if err := cleanupDemo(c); err != nil {
+	if err := cleanupDemo(ctx, cmd); err != nil {
 		return err
 	}
 
-	// Then restart with properly constructed Args
-	demoCtx := cli.NewContext(c.App, flag.NewFlagSet("", flag.ContinueOnError), nil)
-	if err := demoCtx.Set("", currentState.DemoName); err != nil {
-		return err
-	}
-
-	return startDemo(demoCtx)
+	return startDemoByName(currentState.DemoName)
 }
 
-func cleanupDemo(c *cli.Context) error {
+func cleanupDemo(context.Context, *cli.Command) error {
 	currentState, err := state.GetState()
 	if err != nil {
 		return err

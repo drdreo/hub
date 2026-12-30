@@ -376,13 +376,7 @@ func (g *DiceGame) RemoveDice(dice []int, diceIndxes []int) []int {
 	// Remove selected dice from main dice pool
 	newDice := make([]int, 0)
 	for i, die := range dice {
-		selected := false
-		for _, idx := range diceIndxes {
-			if i == idx {
-				selected = true
-				break
-			}
-		}
+		selected := slices.Contains(diceIndxes, i)
 		if !selected {
 			newDice = append(newDice, die)
 		}

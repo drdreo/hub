@@ -50,7 +50,7 @@ func (f *Factory) CreateDatabaseService(ctx context.Context) (*DatabaseService, 
 		serviceAccount = []byte(credStr)
 	}
 
-	var jsonObj map[string]interface{}
+	var jsonObj map[string]any
 	if err = json.Unmarshal(serviceAccount, &jsonObj); err != nil {
 		return nil, errors.New("invalid service account format")
 	}

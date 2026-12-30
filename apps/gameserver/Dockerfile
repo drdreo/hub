@@ -1,4 +1,4 @@
-FROM golang:1.24
+FROM golang:1.27
 
 # Set destination for COPY
 WORKDIR /app

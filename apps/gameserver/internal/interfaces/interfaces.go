@@ -34,8 +34,8 @@ type Room interface {
 	Broadcast(message *protocol.Response, exclude ...Client)
 	BroadcastTo(message *protocol.Response, clients ...Client)
 	Clients() map[string]Client
-	State() interface{}
-	SetState(state interface{})
+	State() any
+	SetState(state any)
 	Close()
 }
 
@@ -82,4 +82,4 @@ type GameRegistry interface {
 	HandleAddBot(client Client, room Room) error
 }
 
-type M map[string]interface{}
+type M map[string]any

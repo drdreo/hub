@@ -31,7 +31,7 @@ func TestConcurrentStateAccess(t *testing.T) {
 	}
 
 	// Add test players
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		playerID := string(rune('A' + i))
 		initialState.Players[playerID] = &dicegame.Player{
 			ID:    playerID,
@@ -47,15 +47,13 @@ func TestConcurrentStateAccess(t *testing.T) {
 		var wg sync.WaitGroup
 		iterations := 100
 
-		for i := 0; i < iterations; i++ {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+		for range iterations {
+			wg.Go(func() {
 				state := testRoom.State().(*dicegame.GameState)
 				// Just read the state
 				_ = state.Players
 				_ = state.Dice
-			}()
+			})
 		}
 
 		wg.Wait()
@@ -66,7 +64,7 @@ func TestConcurrentStateAccess(t *testing.T) {
 		var wg sync.WaitGroup
 		iterations := 100
 
-		for i := 0; i < iterations; i++ {
+		for i := range iterations {
 			wg.Add(1)
 			go func(playerIndex int) {
 				defer wg.Done()
@@ -118,10 +116,8 @@ func TestConcurrentStateAccess(t *testing.T) {
 
 		// This pattern WOULD cause race conditions if we held state reference
 		// across async operations, but our pattern is safe because we don't
-		for i := 0; i < iterations; i++ {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+		for range iterations {
+			wg.Go(func() {
 
 				// Safe pattern: get, modify, set immediately
 				state := testRoom.State().(*dicegame.GameState)
@@ -129,7 +125,7 @@ func TestConcurrentStateAccess(t *testing.T) {
 					player.Score += 1
 				}
 				testRoom.SetState(state)
-			}()
+			})
 		}
 
 		wg.Wait()
@@ -179,7 +175,7 @@ func TestConcurrentStateAccessSimulatingRealGame(t *testing.T) {
 		var processedMessages atomic.Int32
 
 		// Simulate game message handlers being called concurrently
-		for i := 0; i < messageCount; i++ {
+		for i := range messageCount {
 			wg.Add(1)
 			go func(msgNum int) {
 				defer wg.Done()
@@ -257,7 +253,7 @@ func TestStateIsolationBetweenRooms(t *testing.T) {
 	var wg sync.WaitGroup
 	iterations := 50
 
-	for i := 0; i < iterations; i++ {
+	for range iterations {
 		for roomIndex, room := range []*GameRoom{room1, room2, room3} {
 			wg.Add(1)
 			go func(r *GameRoom, idx int) {
@@ -309,7 +305,7 @@ func TestLongRunningOperationPattern(t *testing.T) {
 		var wg sync.WaitGroup
 		iterations := 10
 
-		for i := 0; i < iterations; i++ {
+		for i := range iterations {
 			wg.Add(1)
 			go func(idx int) {
 				defer wg.Done()
@@ -358,7 +354,7 @@ func TestLongRunningOperationPattern(t *testing.T) {
 		var wg sync.WaitGroup
 		iterations := 10
 
-		for i := 0; i < iterations; i++ {
+		for i := range iterations {
 			wg.Add(1)
 			go func(idx int) {
 				defer wg.Done()
