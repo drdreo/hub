@@ -193,6 +193,14 @@
 .st .zs .zs-tag {
     min-width: 0;
 }
+/* The camera is leaning in: only the count and the die matter now. */
+.st .zs-tag {
+    transition: opacity 0.2s;
+}
+.st.close .zs-tag {
+    opacity: 0;
+    pointer-events: none;
+}
 /* Up to thirty at one table. */
 .st.full .zs .zs-tag:not(.turn, .aimed) {
     min-width: 0;

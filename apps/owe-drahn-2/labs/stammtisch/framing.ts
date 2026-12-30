@@ -49,6 +49,10 @@ export function framing(
             };
         },
         update(_dt, _t, ctx) {
+            // While the camera leans in on a risky roll, the name tags would slide over the count and the cup.
+            document
+                .querySelector(".st")
+                ?.classList.toggle("close", ctx.rig.pos.distanceTo(ctx.rig.home.pos) > 1.2);
             const { camera, el } = ctx.stage,
                 cw = el.clientWidth,
                 ch = el.clientHeight,

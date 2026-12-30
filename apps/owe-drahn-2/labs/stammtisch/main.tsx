@@ -35,7 +35,7 @@ const flying = flings(air, () => desk.floor - 24),
 
 const lab = runLab({
     world,
-    dice: cupDice({ dim: world.dim, reach: 2.25, push: 0.15, framed: true }),
+    dice: cupDice({ dim: world.dim, reach: 2.25, push: 1, framed: true }),
     seats: mats(),
     extra: [
         framing(() => desk),

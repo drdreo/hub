@@ -8,7 +8,6 @@ import {
     MeshStandardMaterial,
     Quaternion,
     SRGBColorSpace,
-    Vector3,
     type Texture
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -54,8 +53,7 @@ const lifeSides = () =>
         map.colorSpace = SRGBColorSpace;
         return new MeshStandardMaterial({ map, roughness: 0.55 });
     });
-const Q = new Quaternion(),
-    OUT = new Vector3();
+const Q = new Quaternion();
 const loaded = new Map<string, Promise<Texture>>();
 /** A printed mat, slightly worn, with the face in the middle. */
 function print(look: number, dead: boolean) {
@@ -230,19 +228,10 @@ export function mats(): Act {
                 );
                 m.card.position.y = (W / 2) * Math.cos(m.fall * 1.45) + 0.05 - m.fall * 0.12;
                 m.front.emissiveIntensity = m.dead ? 0 : 0.05 + m.up * 0.3;
-                // My own die lies on the table in front of me, the others stand before their mats.
-                const d3 = m.die,
-                    own = id === ctx.me(),
-                    k = own ? 1 : size;
-                // In a crowd the name tags show the dice, large enough to read.
-                d3.visible = m.lives > 0 && !m.dead && (own || n <= 10);
-                d3.scale.setScalar(k * (own ? 1 : 1.1));
-                if (own) d3.position.set(1.62, DIE / 2, 4.12);
-                else
-                    d3.position
-                        .copy(s.pos)
-                        .addScaledVector(OUT.copy(s.inward), 0.62 * size + m.up * 0.35)
-                        .setY(-0.8 + (DIE / 2) * k * 1.1 + m.up * 0.42);
+                // Only my own die lies on the table. The others have theirs on the name tag.
+                const d3 = m.die;
+                d3.visible = id === ctx.me() && m.lives > 0 && !m.dead;
+                d3.position.set(1.62, DIE / 2, 4.12);
                 d3.quaternion.copy(faceUp(Math.max(1, m.lives)));
                 if (m.turn) {
                     d3.quaternion.slerp(Q.copy(faceUp(Math.max(1, m.lives - 1))), m.turn);
