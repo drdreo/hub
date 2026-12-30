@@ -164,9 +164,9 @@ func (m *RoomManager) Cleanup() {
 
 **Add:**
 
--   Prometheus metrics for games, rooms, connections
--   Health check endpoint with dependency checks
--   Request tracing
+- Prometheus metrics for games, rooms, connections
+- Health check endpoint with dependency checks
+- Request tracing
 
 **Estimated Effort:** 1 day
 
@@ -212,10 +212,10 @@ Add game loop abstraction for frame-based games
 
 Add endpoints:
 
--   `POST /api/v1/rooms`
--   `GET /api/v1/rooms/:id`
--   `GET /health`
--   `GET /metrics`
+- `POST /api/v1/rooms`
+- `GET /api/v1/rooms/:id`
+- `GET /health`
+- `GET /metrics`
 
 **Estimated Effort:** 1-2 days
 
@@ -233,24 +233,24 @@ Split large `Router.HandleMessage` into separate handler functions
 
 ### Sprint 1 (Week 1-2): Critical Fixes
 
--   [ ] Fix state management race condition
--   [ ] Implement SessionStore interface
--   [ ] Handle message drops properly
--   [ ] Add basic metrics
+- [ ] Fix state management race condition
+- [ ] Implement SessionStore interface
+- [ ] Handle message drops properly
+- [ ] Add basic metrics
 
 ### Sprint 2 (Week 3-4): Scalability
 
--   [ ] Implement Redis session store
--   [ ] Optimize cleanup routines
--   [ ] Add health check endpoints
--   [ ] Load testing
+- [ ] Implement Redis session store
+- [ ] Optimize cleanup routines
+- [ ] Add health check endpoints
+- [ ] Load testing
 
 ### Sprint 3 (Week 5-6): Polish
 
--   [ ] Structured error responses
--   [ ] Request validation
--   [ ] Router refactoring
--   [ ] Documentation updates
+- [ ] Structured error responses
+- [ ] Request validation
+- [ ] Router refactoring
+- [ ] Documentation updates
 
 ---
 
@@ -334,12 +334,12 @@ If you need assistance implementing these fixes:
 
 After implementing fixes, measure:
 
--   ✅ Zero race condition warnings in `go test -race`
--   ✅ Successful deployment of 3+ server instances
--   ✅ 99.9% message delivery rate
--   ✅ Sub-50ms p99 message latency
--   ✅ Graceful handling of 10k concurrent connections
--   ✅ Zero data corruption incidents
+- ✅ Zero race condition warnings in `go test -race`
+- ✅ Successful deployment of 3+ server instances
+- ✅ 99.9% message delivery rate
+- ✅ Sub-50ms p99 message latency
+- ✅ Graceful handling of 10k concurrent connections
+- ✅ Zero data corruption incidents
 
 ---
 

@@ -372,18 +372,18 @@ Max Send Buffer: 256 messages ✅
 
 ✅ **Strengths:**
 
--   Clean interface design
--   Plugin-based extensibility
--   Good WebSocket implementation
--   Working concurrency primitives
+- Clean interface design
+- Plugin-based extensibility
+- Good WebSocket implementation
+- Working concurrency primitives
 
 ⚠️ **Needs Improvement:**
 
--   Fix race conditions (#1)
--   Add horizontal scaling (#2)
--   Handle message drops (#3)
--   Structure error responses (#4)
--   Optimize cleanup (#5)
+- Fix race conditions (#1)
+- Add horizontal scaling (#2)
+- Handle message drops (#3)
+- Structure error responses (#4)
+- Optimize cleanup (#5)
 
 **Recommendation:**
 Fix critical issues (#1, #2) before production scale deployment.

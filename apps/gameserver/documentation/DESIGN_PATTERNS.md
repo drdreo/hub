@@ -28,9 +28,9 @@ dicegame.RegisterDiceGame(gameRegistry)
 
 **Benefits:**
 
--   Easy to add new games
--   No modification to core server code
--   Clean separation of concerns
+- Easy to add new games
+- No modification to core server code
+- Clean separation of concerns
 
 ---
 
@@ -56,9 +56,9 @@ type Room interface {
 
 **Benefits:**
 
--   Testability (easy to mock)
--   Flexibility (multiple implementations)
--   Clear contracts
+- Testability (easy to mock)
+- Flexibility (multiple implementations)
+- Clear contracts
 
 ---
 
@@ -83,9 +83,9 @@ func NewRouter(
 
 **Benefits:**
 
--   Testable without globals
--   Configurable dependencies
--   Clear dependency graph
+- Testable without globals
+- Configurable dependencies
+- Clear dependency graph
 
 ---
 
@@ -106,9 +106,9 @@ case "reconnect":
 
 **Benefits:**
 
--   Extensible message types
--   Centralized routing logic
--   Easy to add new commands
+- Extensible message types
+- Centralized routing logic
+- Easy to add new commands
 
 ---
 
@@ -146,10 +146,10 @@ room.SetState(newState)
 
 **Benefits:**
 
--   Thread-safe by design
--   No race conditions
--   Easier to reason about
--   Time-travel debugging possible
+- Thread-safe by design
+- No race conditions
+- Easier to reason about
+- Time-travel debugging possible
 
 ---
 
@@ -655,17 +655,17 @@ docs/adr/
 
 ### Already Using ✅
 
--   `github.com/gorilla/websocket` - WebSocket support
--   `github.com/rs/zerolog` - Structured logging
--   `github.com/google/uuid` - UUID generation
+- `github.com/gorilla/websocket` - WebSocket support
+- `github.com/rs/zerolog` - Structured logging
+- `github.com/google/uuid` - UUID generation
 
 ### Recommended Additions 🔄
 
--   `github.com/go-playground/validator/v10` - Input validation
--   `github.com/prometheus/client_golang` - Metrics
--   `github.com/go-redis/redis/v8` - Redis client
--   `golang.org/x/time/rate` - Rate limiting
--   `go.opentelemetry.io/otel` - Distributed tracing
+- `github.com/go-playground/validator/v10` - Input validation
+- `github.com/prometheus/client_golang` - Metrics
+- `github.com/go-redis/redis/v8` - Redis client
+- `golang.org/x/time/rate` - Rate limiting
+- `go.opentelemetry.io/otel` - Distributed tracing
 
 ---
 

@@ -27,7 +27,11 @@ export class BaseRoom {
     protected users: User[] = [];
     private roomConfig: RoomConfig = { ...defaultConfig };
 
-    constructor(public name: string, public commands$: Subject<RoomCommand>, CONFIG?: RoomConfig) {
+    constructor(
+        public name: string,
+        public commands$: Subject<RoomCommand>,
+        CONFIG?: RoomConfig
+    ) {
         this.logger = new Logger(`Room[${name}]`);
         this.logger.log(`Created!`);
 

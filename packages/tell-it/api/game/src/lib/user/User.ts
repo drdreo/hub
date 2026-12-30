@@ -9,7 +9,10 @@ export class User {
 
     storyQueue = new Queue<Story>();
 
-    constructor(public id: string, public name: string) {}
+    constructor(
+        public id: string,
+        public name: string
+    ) {}
 
     static getUserOverview(user: User): UserOverview {
         return {
