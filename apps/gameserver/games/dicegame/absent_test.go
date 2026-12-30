@@ -177,6 +177,26 @@ func TestJoiningAgainAfterLeaving(t *testing.T) {
 	})
 }
 
+func TestGameWaitsWhileOnlySomebodyWatches(t *testing.T) {
+	onTable(t, "", "", func(t *testing.T, tb *table) {
+		watcher := client.NewClientMock("watcher")
+		if err := tb.room.Join(watcher); err != nil {
+			t.Fatal(err)
+		}
+		tb.drop(tb.p1)
+		tb.drop(tb.p2)
+		watcher.ClearMessages()
+		tb.wait(time.Hour)
+		tb.expectTurn("while both players are gone", tb.p1)
+		if got := tb.countMessages(watcher, "game_state"); got != 0 {
+			t.Errorf("the watcher got %d updates, want none", got)
+		}
+		back := tb.comeBack(tb.p2)
+		tb.wait(tb.game.AwayTime)
+		tb.expectTurn("after one came back", back)
+	})
+}
+
 func TestLeavingBeforeTheStartFreesTheSeat(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		registry := game.NewRegistry()

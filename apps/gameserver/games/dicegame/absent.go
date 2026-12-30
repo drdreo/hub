@@ -21,13 +21,13 @@ func (g *DiceGame) OnClientDisconnect(client interfaces.Client, room interfaces.
 	}
 }
 
-// expectMove has to be called whenever the turn changes, or the current player goes or comes back.
+// expectMove has to be called whenever the turn changes, the current player goes, or any player comes back.
 // It ends the turn of a player who stays absent, and replaces the previous call.
 func (g *DiceGame) expectMove(room interfaces.Room, state *GameState) {
 	state.turnTimer++
 	player := state.Players[state.CurrentTurn]
 	// after a bust the turn already ends on its own
-	if player == nil || player.awaySince.IsZero() || state.Busted {
+	if player == nil || player.awaySince.IsZero() || state.Busted || everybodyAway(state) {
 		return
 	}
 	wait := g.AwayTime - time.Since(player.awaySince)
@@ -37,7 +37,7 @@ func (g *DiceGame) expectMove(room interfaces.Room, state *GameState) {
 	timer := state.turnTimer
 	room.After(wait, func() {
 		switch {
-		case timer != state.turnTimer:
+		case timer != state.turnTimer || everybodyAway(state):
 		case !hasHumans(room):
 			g.expectMove(room, state) // nobody waits for the turn. Ends when the room closes.
 		default:
@@ -60,6 +60,17 @@ func (g *DiceGame) forfeitTurn(room interfaces.Room, state *GameState) {
 func (g *DiceGame) skips(room interfaces.Room, player *Player) bool {
 	absent := player.left || !player.awaySince.IsZero() && time.Since(player.awaySince) >= g.AwayTime
 	return absent && hasHumans(room)
+}
+
+// everybodyAway reports if the game can not go on, also if somebody watches. The first player who is back
+// starts the timer again.
+func everybodyAway(state *GameState) bool {
+	for _, player := range state.Players {
+		if player.awaySince.IsZero() {
+			return false
+		}
+	}
+	return true
 }
 
 func hasHumans(room interfaces.Room) bool {

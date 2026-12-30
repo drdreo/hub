@@ -58,9 +58,7 @@ func (g *DiceGame) OnClientJoin(client interfaces.Client, room interfaces.Room, 
 	// Somebody who left and joins again on the same connection still has the seat
 	if player, exists := state.Players[client.ID()]; exists {
 		player.comeBack()
-		if state.CurrentTurn == player.ID {
-			g.expectMove(room, state)
-		}
+		g.expectMove(room, state)
 		broadcastGameState(room)
 		return
 	}
@@ -134,8 +132,8 @@ func (g *DiceGame) OnClientReconnect(client interfaces.Client, room interfaces.R
 	// If it was this player's turn, update the current turn
 	if state.CurrentTurn == oldClientID {
 		state.CurrentTurn = client.ID()
-		g.expectMove(room, state)
 	}
+	g.expectMove(room, state)
 
 	room.SetState(state)
 
