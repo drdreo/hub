@@ -49,6 +49,10 @@ Client can send these events to the server (standard request messages). All mess
     - Payload: `{}`
     - Success Response: `add_bot_result` (data is `null`)
     - Error Response: `add_bot_result` with `error`
+- `ping`
+    - Purpose: Check if the connection is still alive. Browsers hide WebSocket pings from scripts, so an idle client can't see the server's own pings.
+    - Payload: none
+    - Success Response: `pong` with no data
 - `get_room_list`
     - Purpose: Request current list of rooms for a given game type.
     - Payload: `{ gameType: string }`
@@ -219,6 +223,16 @@ common infrastructure.
 - Room joining/leaving/reconnecting logic
 - Targeted message broadcasting (to specific clients or rooms)
 - Room state persistence
+
+### Room Isolation
+
+All games share one process, so a room must not be able to affect another one:
+
+- **One event at a time.** `Room.Run` executes every join, message, reconnect and timer of a room one after the other. Game code can change its state without locks. A slow or stuck event only holds up its own room.
+- **Contained panics.** If an event panics, it is logged, sent to Sentry and dropped. The room and all other rooms keep running.
+- **Rules for game code.** Use `room.After` instead of `time.AfterFunc`, never touch the state from another goroutine without `room.Run`, and never call `room.Run` from inside a handler.
+
+A panic can be recovered, but concurrent map access, a stack overflow or running out of memory still end the process.
 
 ### Message Routing
 

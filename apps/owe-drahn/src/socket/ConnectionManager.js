@@ -16,7 +16,8 @@ class ConnectionManager {
             baseDelay: config.baseDelay || 1000,
             maxDelay: config.maxDelay || 30000,
             healthCheckInterval: config.healthCheckInterval || 10000,
-            maxMessageAge: config.maxMessageAge || 70000,
+            pingAfter: config.pingAfter || 25000,
+            pongTimeout: config.pongTimeout || 15000,
             jitterFactor: config.jitterFactor || 0.3,
             ...config
         };
@@ -27,6 +28,7 @@ class ConnectionManager {
         this.reconnectTimeout = null;
         this.healthCheckInterval = null;
         this.lastMessageTime = Date.now();
+        this.pingSentAt = null;
         this.isIntentionallyClosed = false;
 
         // Message queue
@@ -189,6 +191,7 @@ class ConnectionManager {
 
         this.socket.onmessage = event => {
             this.lastMessageTime = Date.now();
+            this.pingSentAt = null;
             this._emit("message", event);
         };
     }
@@ -307,33 +310,45 @@ class ConnectionManager {
     }
 
     /**
-     * Health check to detect dead connections
+     * Health check to detect dead connections.
+     * Browsers don't expose the server's WebSocket pings, so a quiet connection has to be asked for a sign of life.
      */
     _startHealthCheck() {
         this._stopHealthCheck();
 
-        this.healthCheckInterval = setInterval(() => {
-            const timeSinceLastMessage = Date.now() - this.lastMessageTime;
+        this.healthCheckInterval = setInterval(
+            () => this._checkHealth(),
+            this.config.healthCheckInterval
+        );
+    }
 
-            if (timeSinceLastMessage > this.config.maxMessageAge) {
-                console.warn(
-                    `No messages for ${Math.round(
-                        timeSinceLastMessage / 1000
-                    )}s, connection likely dead`
-                );
+    _checkHealth() {
+        if (!this.isConnected()) {
+            return;
+        }
 
-                if (this.isConnected()) {
-                    console.log("Forcing connection close to trigger reconnection");
-                    this.socket.close();
-                }
+        const now = Date.now();
+
+        if (this.pingSentAt !== null) {
+            if (now - this.pingSentAt > this.config.pongTimeout) {
+                console.warn("Server did not answer the ping, forcing close to trigger reconnection");
+                this.socket.close();
             }
-        }, this.config.healthCheckInterval);
+            return;
+        }
+
+        if (now - this.lastMessageTime > this.config.pingAfter) {
+            this.pingSentAt = now;
+            this.send("ping");
+        }
     }
 
     /**
      * Stop health check
      */
     _stopHealthCheck() {
+        this.pingSentAt = null;
+
         if (this.healthCheckInterval) {
             clearInterval(this.healthCheckInterval);
             this.healthCheckInterval = null;

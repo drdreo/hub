@@ -3,6 +3,7 @@ package client
 import (
 	"gameserver/internal/interfaces"
 	"gameserver/internal/protocol"
+	"gameserver/internal/safe"
 	"gameserver/internal/session"
 	"sync"
 	"time"
@@ -100,44 +101,34 @@ func (c *WebSocketClient) SetRoom(room interfaces.Room) {
 // Close terminates the client connection
 func (c *WebSocketClient) Close() {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-
 	if c.closed {
+		c.mu.Unlock()
 		return
 	}
-
 	c.closed = true
+	room := c.room
+	close(c.send) // Send checks closed under the same lock, so nobody writes to it anymore
+	c.mu.Unlock()
+
+	// The lock is released before calling the room. The room calls back into clients, so holding both can deadlock.
 
 	// Store session if client is in a room
-	if c.room != nil {
+	if room != nil {
 		// Get the global session store (see integration notes below)
 		sessionStore := session.GetSessionStore()
 
-		// Extract relevant player info from room state
-		var playerInfo any
-		if state, ok := c.room.State().(map[string]any); ok {
-			if players, exists := state["players"].(map[string]any); exists {
-				playerInfo = players[c.id]
-			}
-		}
-
 		sessionStore.StoreSession(c.id, session.SessionData{
 			ClientID: c.id,
-			RoomID:   c.room.ID(),
-			GameType: c.room.GameType(),
+			RoomID:   room.ID(),
+			GameType: room.GameType(),
 			LeftAt:   time.Now(),
-			// Add game-specific data if needed
-			ExtraData: map[string]any{
-				"playerInfo": playerInfo,
-			},
 		})
-		c.room.Leave(c)
+		room.Leave(c)
 	}
 
 	c.manager.UnregisterClient(c)
 
 	c.conn.Close()
-	close(c.send)
 }
 
 // StartPumps begins reading from and writing to the websocket
@@ -148,7 +139,14 @@ func (c *WebSocketClient) StartPumps() {
 
 // readPump pumps messages from the websocket to the hub
 func (c *WebSocketClient) readPump() {
-	defer c.Close()
+	defer func() {
+		c.Close()
+		// A failed write can close the client while it is still joining a room, which would leave it in there
+		// forever. Joins only happen in this goroutine, so after the loop nothing can add it again.
+		if room := c.Room(); room != nil {
+			room.Leave(c)
+		}
+	}()
 
 	c.conn.SetReadLimit(maxMessageSize)
 	c.conn.SetReadDeadline(time.Now().Add(pongWait))
@@ -169,7 +167,10 @@ func (c *WebSocketClient) readPump() {
 		}
 
 		// Call the message handler
-		c.OnMessage(message)
+		safe.Do("client message", func() error {
+			c.OnMessage(message)
+			return nil
+		})
 	}
 
 	log.Debug().Str("id", c.ID()).Msg("client disconnected")

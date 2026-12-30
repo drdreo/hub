@@ -72,7 +72,9 @@ func (r *Registry) HandleMessage(client interfaces.Client, msgType string, data 
 		return err
 	}
 
-	return game.HandleMessage(client, room, msgType, data)
+	return room.Run(func() error {
+		return game.HandleMessage(client, room, msgType, data)
+	})
 }
 
 // InitializeRoom initializes a room with game-specific state
@@ -83,7 +85,9 @@ func (r *Registry) InitializeRoom(ctx context.Context, room interfaces.Room, opt
 		return err
 	}
 
-	return game.InitializeRoom(ctx, room, options)
+	return room.Run(func() error {
+		return game.InitializeRoom(ctx, room, options)
+	})
 }
 
 // HandleClientJoin notifies the game when a client joins
@@ -94,14 +98,16 @@ func (r *Registry) HandleClientJoin(client interfaces.Client, room interfaces.Ro
 		return err
 	}
 
-	// Join the room
-	if err = room.Join(client); err != nil {
-		log.Error().Err(err).Str("id", room.ID()).Msg("failed to join room")
-		return err
-	}
+	return room.Run(func() error {
+		// Join the room
+		if err := room.Join(client); err != nil {
+			log.Error().Err(err).Str("id", room.ID()).Msg("failed to join room")
+			return err
+		}
 
-	game.OnClientJoin(client, room, options)
-	return nil
+		game.OnClientJoin(client, room, options)
+		return nil
+	})
 }
 
 func (r *Registry) HandleAddBot(client interfaces.Client, room interfaces.Room) error {
@@ -111,12 +117,17 @@ func (r *Registry) HandleAddBot(client interfaces.Client, room interfaces.Room) 
 		return err
 	}
 
-	botClient, botName, err := game.OnBotAdd(client, client.Room(), r)
+	var botClient interfaces.Client
+	var botName string
+	err = room.Run(func() (err error) {
+		botClient, botName, err = game.OnBotAdd(client, room, r)
+		return err
+	})
 	if err != nil {
 		return err
 	}
 
-	return r.HandleClientJoin(botClient, client.Room(), interfaces.CreateRoomOptions{
+	return r.HandleClientJoin(botClient, room, interfaces.CreateRoomOptions{
 		PlayerName: botName,
 	})
 }
@@ -129,8 +140,10 @@ func (r *Registry) HandleClientLeave(client interfaces.Client, room interfaces.R
 		return err
 	}
 
-	game.OnClientLeave(client, room)
-	return nil
+	return room.Run(func() error {
+		game.OnClientLeave(client, room)
+		return nil
+	})
 }
 
 // HandleClientReconnect notifies the game when a client leaves
@@ -141,7 +154,9 @@ func (r *Registry) HandleClientReconnect(client interfaces.Client, room interfac
 		return err
 	}
 
-	return game.OnClientReconnect(client, room, oldClientId)
+	return room.Run(func() error {
+		return game.OnClientReconnect(client, room, oldClientId)
+	})
 }
 
 // ListGames returns a list of all registered game types
