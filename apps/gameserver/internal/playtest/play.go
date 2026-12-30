@@ -1,0 +1,161 @@
+package playtest
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+)
+
+// Options describes one game to play
+type Options struct {
+	URL     string // websocket address, for example ws://localhost:6969/ws
+	Game    string // game type, see Games
+	Players int    // 0 uses the smallest number the game allows
+	Room    string // empty lets the server choose
+	// ReconnectAfter drops the connection of the first player after that many of its moves. 0 never does.
+	ReconnectAfter int
+	ReactionTime   time.Duration     // pause before each move, so that a browser at the table can show its animations
+	Print          func(line string) // called for each message, may be nil
+}
+
+// Result describes a finished game
+type Result struct {
+	Outcome string
+	Moves   int
+	Took    time.Duration
+	Lines   []string // everything the players sent and received
+}
+
+// Games lists the game types that Play knows
+func Games() []string {
+	names := make([]string, 0, len(strategies))
+	for name := range strategies {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// Table is a room with connected players
+type Table struct {
+	Players []*Player
+	log     *transcript
+}
+
+// Sit connects the players and joins them into one room
+func Sit(o Options) (*Table, error) {
+	game, ok := strategies[o.Game]
+	if !ok {
+		return nil, fmt.Errorf("no strategy for game %q, known are %s", o.Game, strings.Join(Games(), ", "))
+	}
+	if o.Players == 0 {
+		o.Players = game.minPlayers
+	}
+	// A given room can already have players, for example a browser
+	if o.Players < game.minPlayers && o.Room == "" || game.maxPlayers > 0 && o.Players > game.maxPlayers {
+		return nil, fmt.Errorf("%s can not be played with %d players", o.Game, o.Players)
+	}
+
+	t := &Table{log: &transcript{start: time.Now(), print: o.Print}}
+	for i := range o.Players {
+		p := newPlayer(fmt.Sprintf("p%d", i+1), o.URL, o.Game, t.log)
+		if err := p.connect(); err != nil {
+			t.Leave()
+			return nil, err
+		}
+		t.Players = append(t.Players, p)
+		if err := p.join(o.Room); err != nil {
+			t.Leave()
+			return nil, err
+		}
+		o.Room = p.RoomID
+	}
+	return t, nil
+}
+
+// Leave closes all connections
+func (t *Table) Leave() {
+	for _, p := range t.Players {
+		p.conn.Close()
+	}
+}
+
+// Play plays one game to its end. It fails if the server rejects a move, drops a player or stops answering.
+func Play(ctx context.Context, o Options) (result Result, err error) {
+	started := time.Now()
+	t, err := Sit(o)
+	if err != nil {
+		return result, err
+	}
+	defer t.Leave()
+	defer func() {
+		result.Took = time.Since(started)
+		result.Lines = t.log.lines
+	}()
+
+	strategy := strategies[o.Game]
+	answered := make(map[*Player]string) // what each player already reacted to
+	for {
+		if ctx.Err() != nil {
+			return result, fmt.Errorf("no winner after %d moves: %w", result.Moves, ctx.Err())
+		}
+		idle := true
+		for i, p := range t.Players {
+			news, err := p.readAll()
+			if err != nil {
+				return result, err
+			}
+			if !news {
+				continue
+			}
+			idle = false
+			if outcome := strategy.outcome(p); outcome != "" {
+				result.Outcome = outcome
+				return result, nil
+			}
+
+			move := strategy.next(p, t)
+			if move.Type == "" || move.on == answered[p] {
+				continue
+			}
+			// Right before a move, because then nobody else acts on the update that a reconnect causes
+			if o.ReconnectAfter > 0 && i == 0 && p.moves == o.ReconnectAfter {
+				o.ReconnectAfter = 0
+				if err := p.Reconnect(); err != nil {
+					return result, err
+				}
+				if move = strategy.next(p, t); move.Type == "" {
+					continue
+				}
+			}
+			answered[p] = move.on
+			time.Sleep(o.ReactionTime)
+			if err := p.Send(move.Type, move.Data); err != nil {
+				return result, errors.Join(fmt.Errorf("%s could not send %s", p.Name, move.Type), err)
+			}
+			p.moves++
+			result.Moves++
+		}
+		if idle {
+			time.Sleep(time.Millisecond)
+		}
+	}
+}
+
+// readAll receives everything that already arrived and reports if there was anything.
+// An error from the server fails, because the strategies only make allowed moves.
+func (p *Player) readAll() (news bool, err error) {
+	for {
+		m, ok, err := p.receive(0)
+		if err != nil || !ok {
+			return news, err
+		}
+		if !m.Success {
+			return true, fmt.Errorf("%s got %s: %s", p.Name, m.Type, m.Error)
+		}
+		news = true
+	}
+}

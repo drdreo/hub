@@ -27,6 +27,8 @@ const RollButton = props => {
     return (
         <div className="roll-button-container">
             <div
+                role="button"
+                aria-disabled={!!props.disabled}
                 className={`roll-button ${props.rolling ? "rolling" : ""} ${
                     props.disabled ? "disabled" : ""
                 }`}

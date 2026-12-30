@@ -14,15 +14,13 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-const BustedAnimationDelay = 4 * time.Second // (~3-4 seconds)
-
 type BustedResponse struct {
 	ClientID string `json:"clientId"`
 	Name     string `json:"name"`
 }
 
 func NewDiceGame() *DiceGame {
-	return &DiceGame{}
+	return &DiceGame{BustDelay: 4 * time.Second}
 }
 
 func RegisterDiceGame(r interfaces.GameRegistry) {
@@ -155,7 +153,7 @@ func (g *DiceGame) HandleMessage(client interfaces.Client, room interfaces.Room,
 			bustedPlayer := state.Players[state.CurrentTurn]
 
 			// Schedule the turn end after a delay to allow for animations
-			room.After(BustedAnimationDelay, func() {
+			room.After(g.BustDelay, func() {
 				room.Broadcast(bustedMsg)
 				bustedPlayer.TurnScore = 0
 				bustedPlayer.RoundScore = 0
