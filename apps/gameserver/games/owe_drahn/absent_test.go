@@ -334,7 +334,7 @@ func TestGameWaitsWhileNobodyIsThere(t *testing.T) {
 }
 
 func TestAbsentPlayersAfterTheGame(t *testing.T) {
-	onLiveTable(t, "lose their seat", 4, func(t *testing.T, tb *liveTable) {
+	onLiveTable(t, "have the grace time of the waiting room", 4, func(t *testing.T, tb *liveTable) {
 		tb.start("6")
 		tb.drop(1) // long before the end
 		tb.wait(time.Minute)
@@ -346,11 +346,11 @@ func TestAbsentPlayersAfterTheGame(t *testing.T) {
 		tb.must(0, "roll", nil)
 		tb.drop(2) // just now
 		tb.wait(5 * time.Second)
-		tb.expectLobby("after the reset", 3, false)
+		tb.expectLobby("after the reset", 4, false)
 		tb.must(0, "ready", true)
 		tb.must(3, "ready", true)
-		tb.wait(lobbyGrace - 6*time.Second)
-		tb.expectLobby("before the time is up", 3, false)
+		tb.wait(lobbyGrace - time.Second)
+		tb.expectLobby("before the time is up", 4, false)
 		tb.wait(time.Second)
 		tb.expectLobby("after it", 2, true)
 	})

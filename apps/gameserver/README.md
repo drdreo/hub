@@ -380,7 +380,7 @@ A player who loses the connection or leaves does not stop the game for the other
 
 | Game      | Situation                     | What happens                                                                                                                                                               |
 | --------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Owe Drahn | Connection lost, waiting room | Seat is removed after 20 seconds. If everybody else is ready, the game starts, also when somebody leaves on purpose.                                                       |
+| Owe Drahn | Connection lost, waiting room | Seat is removed after 20 seconds, which start again after a game. If everybody else is ready, the game starts, also when somebody leaves on purpose.                       |
 | Owe Drahn | Connection lost, running game | Seat, life and bets stay. The server makes the move 6 seconds after the turn began or the connection was lost, whichever is later. Coming back before gives the turn back. |
 | Owe Drahn | Left, running game            | The server makes each move after 2.5 seconds, the time the clients need to show the last one. Bets settle as usual. The seat is removed after the game.                    |
 | Dice game | Connection lost               | The turn ends without the unsaved points once the player is gone for 6 seconds. Further turns are skipped until the player is back.                                        |
