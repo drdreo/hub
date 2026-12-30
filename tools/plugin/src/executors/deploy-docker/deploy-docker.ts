@@ -1,11 +1,19 @@
 import { type ExecutorContext, logger } from "@nx/devkit";
 import { default as axios } from "axios";
 import { exec } from "child_process";
+import { setTimeout as sleep } from "timers/promises";
 import { promisify } from "util";
 import { getCurrentBranch, isNonMainBuild } from "../../lib/branch.ts";
-import type { DeployDockerExecutorSchema } from "./schema.d.ts";
+import type { DeployDockerExecutorSchema, RailwayTarget } from "./schema.d.ts";
 
 const asyncExec = promisify(exec);
+
+const POLL_INTERVAL_MS = 5_000;
+const MAX_POLLS = 60;
+
+// Railway deployment states that end the wait. An idle service goes to sleep after it ran.
+const RUNNING = ["SUCCESS", "SLEEPING"];
+const NOT_RUNNING = ["FAILED", "CRASHED", "SKIPPED", "NEEDS_APPROVAL", "REMOVING", "REMOVED"];
 
 const runExecutor = async (options: DeployDockerExecutorSchema, context: ExecutorContext) => {
     // The image is tagged "latest" and redeploys the live Railway service, so CI may only push it from main.
@@ -33,14 +41,13 @@ const runExecutor = async (options: DeployDockerExecutorSchema, context: Executo
 
         await pushDockerImage(image);
 
-        // Optional: Re-deploy service (customize as needed)
-        if (options.redeploy) {
-            await redeployService(options.projectId);
+        if (options.railway) {
+            await deployToRailway(options.railway);
         }
 
         return {
             success: true,
-            message: `Deployed ${options.projectId} successfully`
+            message: `Deployed ${context.projectName} successfully`
         };
     } catch (error) {
         console.error("Deployment failed:", error);
@@ -74,88 +81,76 @@ async function pushDockerImage(image: string) {
     await asyncExec(`docker push ${image}`);
 }
 
-async function getLastDeployment(projectId: string): Promise<any> {
-    const gql = `
-    query lastDeployment($projectId: String!) {
-  deployments(input: {projectId: $projectId}, first: 1) {
-    edges {
-      node {
-        id
-        status
-        updatedAt
-        canRedeploy
-      }
-    }
-  }
-}`;
-    const result = await executeGraphQL(gql, { projectId });
-
-    if (!result.deployments.edges.length) {
-        throw new Error(`No deployments found for project ${projectId}`);
-    }
-
-    return result.deployments.edges[0].node;
-}
-
-async function triggerRedeploy(deploymentId: string): Promise<void> {
-    logger.log(`Redeploying deployment: ${deploymentId}`);
-
-    const gql = `
-mutation deploymentRedeploy($deploymentId: String!) {
-  deploymentRedeploy(id: $deploymentId, usePreviousImageTag: false){
-    id
-    status
-  }
-}`;
-
-    const result = await executeGraphQL(gql, { deploymentId });
-    logger.log(`Redeployment initiated. Status: ${result.deploymentRedeploy.status}`);
-}
-
-async function redeployService(projectId?: string) {
-    if (!projectId) {
-        throw new Error("Project ID is required for redeployment");
-    }
-    logger.log(`Redeploying project: ${projectId}`);
-
+/** Deploys the image that the service is configured with and waits until it runs. Throws if it does not. */
+async function deployToRailway({ serviceId, environmentId }: RailwayTarget) {
     if (!process.env.RAILWAY_TOKEN) {
         throw new Error("RAILWAY_TOKEN environment variable is not set");
     }
 
-    try {
-        const { id } = await getLastDeployment(projectId);
-        await triggerRedeploy(id);
-    } catch (e) {
-        logger.error(`Failed to redeploy service for project ${projectId}:`);
-        logger.error(e);
-    }
+    const { serviceInstanceDeployV2: deploymentId } = await railwayRequest<{
+        serviceInstanceDeployV2: string;
+    }>(
+        `mutation deploy($serviceId: String!, $environmentId: String!) {
+            serviceInstanceDeployV2(serviceId: $serviceId, environmentId: $environmentId)
+        }`,
+        { serviceId, environmentId }
+    );
+    logger.log(`Started Railway deployment ${deploymentId} of service ${serviceId}`);
+
+    await waitForDeployment(deploymentId);
 }
 
-async function executeGraphQL(query: string, variables: any = {}) {
-    try {
-        const response = await axios({
-            url: "https://backboard.railway.com/graphql/v2",
-            method: "post",
-            headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${process.env.RAILWAY_TOKEN}`
-            },
-            data: {
-                query,
-                variables
-            }
-        });
+async function waitForDeployment(deploymentId: string) {
+    let status = "unknown";
 
-        if (response.data.errors) {
-            throw new Error(response.data.errors.map((e: any) => e.message).join(", "));
+    for (let poll = 0; poll < MAX_POLLS; poll++) {
+        await sleep(POLL_INTERVAL_MS);
+        try {
+            const { deployment } = await railwayRequest<{ deployment: { status: string } }>(
+                `query deploymentStatus($id: String!) { deployment(id: $id) { status } }`,
+                { id: deploymentId }
+            );
+            status = deployment.status;
+        } catch (error) {
+            // The deployment already started, so a failed status request says nothing about its result
+            logger.warn(error instanceof Error ? error.message : String(error));
+            continue;
         }
 
-        return response.data.data;
-    } catch (error) {
-        logger.error("GraphQL request failed:");
-        logger.error(error);
-        throw error;
+        if (RUNNING.includes(status)) {
+            logger.log(`Railway deployment ${deploymentId} is running`);
+            return;
+        }
+        if (NOT_RUNNING.includes(status)) {
+            throw new Error(`Railway deployment ${deploymentId} ended with status ${status}`);
+        }
     }
+
+    throw new Error(`Railway deployment ${deploymentId} did not start in time, last status: ${status}`);
+}
+
+async function railwayRequest<T>(query: string, variables: Record<string, string>): Promise<T> {
+    let body;
+    try {
+        const response = await axios.post(
+            "https://backboard.railway.com/graphql/v2",
+            { query, variables },
+            { headers: { Authorization: `Bearer ${process.env.RAILWAY_TOKEN}` }, timeout: 10_000 }
+        );
+        body = response.data;
+    } catch (error) {
+        // eslint-disable-next-line preserve-caught-error -- the axios error contains the token and would be logged
+        throw new Error(
+            `Railway request failed: ${error instanceof Error ? error.message : String(error)}`
+        );
+    }
+
+    if (body.errors) {
+        throw new Error(
+            `Railway request failed: ${body.errors.map((e: { message: string }) => e.message).join(", ")}`
+        );
+    }
+    return body.data;
 }
 
 export default runExecutor;

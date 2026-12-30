@@ -8,6 +8,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -22,11 +23,11 @@ var (
 )
 
 // validTableNames is a whitelist of allowed table names for security
-var validTableNames = make(map[string]bool)
+// Clients can be created at the same time, so it has to be safe for concurrent use.
+var validTableNames sync.Map
 
 type Client struct {
 	db              *sqlx.DB
-	validTableNames map[string]bool
 	maxOpenConns    int
 	maxIdleConns    int
 	connMaxLifetime time.Duration
@@ -53,7 +54,7 @@ type ClientOption func(*Client)
 func WithAllowedTables(tables []string) ClientOption {
 	return func(c *Client) {
 		for _, table := range tables {
-			validTableNames[table] = true
+			validTableNames.Store(table, true)
 		}
 	}
 }
@@ -88,7 +89,7 @@ func WithConnMaxIdleTime(d time.Duration) ClientOption {
 
 // validateTableName checks if the table name is in the whitelist
 func validateTableName(table string) error {
-	if !validTableNames[table] {
+	if _, ok := validTableNames.Load(table); !ok {
 		return fmt.Errorf("%w: %s", ErrInvalidTableName, table)
 	}
 	return nil
@@ -181,7 +182,6 @@ func newClient(ctx context.Context, connectionString string, opts ...ClientOptio
 
 	client := &Client{
 		db:              db,
-		validTableNames: make(map[string]bool),
 		maxOpenConns:    25,
 		maxIdleConns:    5,
 		connMaxLifetime: 5 * time.Minute,

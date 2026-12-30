@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"gameserver/internal/protocol"
+	"time"
 )
 
 // Environment represents the application environment, development or production
@@ -28,6 +29,11 @@ type Room interface {
 	ID() string
 	GameType() string
 	IsClosed() bool
+	// Run executes fn as the room's only running game event and contains its panics.
+	// All access to the game state belongs in here. Do not nest calls: fn must not call Run on the same room.
+	Run(fn func() error) error
+	// After schedules fn as a game event of this room. It is skipped if the room closed in the meantime.
+	After(delay time.Duration, fn func())
 	Join(client Client) error
 	Leave(client Client)
 	SendTo(message *protocol.Response, clientId string)

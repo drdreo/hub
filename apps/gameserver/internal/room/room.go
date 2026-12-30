@@ -4,6 +4,7 @@ import (
 	"errors"
 	"gameserver/internal/interfaces"
 	"gameserver/internal/protocol"
+	"gameserver/internal/safe"
 	"maps"
 	"sync"
 	"time"
@@ -13,15 +14,26 @@ import (
 	"github.com/google/uuid"
 )
 
-// GameRoom implements the Room interface
+// closeDelay is how long a room without humans waits for somebody to reconnect
+const closeDelay = 30 * time.Second
+
+// GameRoom implements the Room interface.
+//
+// It has two locks:
+//   - events runs game events one at a time. A slow or stuck event only holds up its own room.
+//   - mu guards the fields below it. It is only held to read or write them, never while calling a client,
+//     the manager or a game. Whoever holds another lock can therefore always use the room.
 type GameRoom struct {
 	id       string
 	gameType string
 	manager  interfaces.RoomManager
-	clients  map[string]interfaces.Client
-	state    any
-	closed   bool
-	mu       sync.RWMutex
+
+	events sync.Mutex
+
+	mu      sync.RWMutex
+	clients map[string]interfaces.Client
+	state   any
+	closed  bool
 
 	closeTimer *time.Timer // handling delayed room closure
 }
@@ -56,17 +68,36 @@ func (room *GameRoom) GameType() string {
 
 // IsClosed returns the room's closed status
 func (room *GameRoom) IsClosed() bool {
+	room.mu.RLock()
+	defer room.mu.RUnlock()
 	return room.closed
+}
+
+// Run executes fn as the only running game event of this room.
+// If fn panics, the event is dropped and the room and all other rooms keep running.
+func (room *GameRoom) Run(fn func() error) error {
+	room.events.Lock()
+	defer room.events.Unlock()
+	return safe.Do("room "+room.gameType, fn)
+}
+
+// After runs fn as a game event once delay has passed, unless the room closed by then
+func (room *GameRoom) After(delay time.Duration, fn func()) {
+	time.AfterFunc(delay, func() {
+		room.Run(func() error {
+			if !room.IsClosed() {
+				fn()
+			}
+			return nil
+		})
+	})
 }
 
 // Join adds a client to the room
 func (room *GameRoom) Join(client interfaces.Client) error {
-	room.mu.Lock()
-	defer room.mu.Unlock()
 	log.Debug().Str("roomId", room.ID()).Str("clientId", client.ID()).Msg("client joining")
 
-	// First, check if the room is closed
-	if room.closed {
+	if room.IsClosed() {
 		return ErrRoomClosed
 	}
 
@@ -76,16 +107,21 @@ func (room *GameRoom) Join(client interfaces.Client) error {
 		oldRoom.Leave(client)
 	}
 
-	client.SetRoom(room)
-
+	room.mu.Lock()
+	if room.closed {
+		room.mu.Unlock()
+		return ErrRoomClosed
+	}
 	room.clients[client.ID()] = client
-
 	// If this is a human client and we have a pending close timer, cancel it
 	if !client.IsBot() && room.closeTimer != nil {
 		log.Debug().Str("roomId", room.ID()).Msg("stoping room close timer")
 		room.closeTimer.Stop()
 		room.closeTimer = nil
 	}
+	room.mu.Unlock()
+
+	client.SetRoom(room)
 
 	// Notify other clients about the new joiner
 	joinMessage := protocol.NewSuccessResponse("client_joined", interfaces.M{
@@ -99,9 +135,16 @@ func (room *GameRoom) Join(client interfaces.Client) error {
 
 // Leave removes a client from the room
 func (room *GameRoom) Leave(client interfaces.Client) {
-	if _, exists := room.clients[client.ID()]; exists {
-		delete(room.clients, client.ID())
+	room.mu.Lock()
+	_, exists := room.clients[client.ID()]
+	delete(room.clients, client.ID())
+	// Close room if no human clients remain
+	if !room.hasHumanClients() {
+		room.scheduleClose()
+	}
+	room.mu.Unlock()
 
+	if exists {
 		// Notify other clients about the departure
 		leaveMessage := protocol.NewSuccessResponse("client_left", interfaces.M{
 			"clientId": client.ID(),
@@ -109,18 +152,15 @@ func (room *GameRoom) Leave(client interfaces.Client) {
 
 		room.Broadcast(leaveMessage)
 	}
-
-	humanClientExists := room.hasHumanClients()
-	// Close room if no human clients remain
-	if !humanClientExists {
-		room.ScheduleClose()
-	}
 }
 
 // SendTo sends a message to the specific client with clientId
 func (room *GameRoom) SendTo(message *protocol.Response, clientId string) {
-	// Send to specific user
-	if client, ok := room.clients[clientId]; ok {
+	room.mu.RLock()
+	client, ok := room.clients[clientId]
+	room.mu.RUnlock()
+
+	if ok {
 		client.Send(message)
 	}
 }
@@ -132,7 +172,7 @@ func (room *GameRoom) Broadcast(message *protocol.Response, exclude ...interface
 		excludeMap[client.ID()] = true
 	}
 
-	for _, client := range room.clients {
+	for _, client := range room.Clients() {
 		if !excludeMap[client.ID()] {
 			client.Send(message)
 		}
@@ -168,47 +208,67 @@ func (room *GameRoom) SetState(state any) {
 	room.state = state
 }
 
-func (room *GameRoom) ScheduleClose() {
-	log.Debug().Str("roomId", room.ID()).Msg("room scheduled for closing")
-	// If we're already pending closure, don't reset
-	if room.closeTimer != nil {
-		return
-	}
-
-	// Set a timer to close the room after the timeout (e.g., 30 seconds)
-	room.closeTimer = time.AfterFunc(30*time.Second, func() {
-		log.Debug().Str("roomId", room.ID()).Msg("room checking for closure after timeout")
-
-		room.mu.Lock()
-		defer room.mu.Unlock()
-
-		// Check again if a human player has reconnected
-		humanExists := room.hasHumanClients()
-
-		// Only close if still no humans
-		if !humanExists {
-			log.Debug().Str("roomId", room.ID()).Msg("nobody in room")
-			room.Close()
-			// auto-remove from manager if manager exists
-			if room.manager != nil {
-				room.manager.RemoveRoom(room.ID())
-				// TODO: broadcast new game room list update
-			}
-		} else {
-			log.Debug().Str("roomId", room.ID()).Msg("room had humans again")
-		}
-		room.closeTimer = nil
-	})
+// ClosesSoon reports if the room is empty and waits for its close timer
+func (room *GameRoom) ClosesSoon() bool {
+	room.mu.RLock()
+	defer room.mu.RUnlock()
+	return room.closeTimer != nil
 }
 
-// Close terminates the room and disconnects all clients
-func (room *GameRoom) Close() {
-	if room.closed {
+// scheduleClose starts the close timer. room.mu must be held.
+func (room *GameRoom) scheduleClose() {
+	// If we're already pending closure, don't reset
+	if room.closeTimer != nil || room.closed {
 		return
 	}
 
-	log.Info().Str("roomId", room.ID()).Msg("room closing")
+	log.Debug().Str("roomId", room.ID()).Msg("room scheduled for closing")
+	room.closeTimer = time.AfterFunc(closeDelay, room.closeIfEmpty)
+}
+
+// closeIfEmpty closes the room unless a human reconnected
+func (room *GameRoom) closeIfEmpty() {
+	room.mu.Lock()
+	room.closeTimer = nil
+	if room.hasHumanClients() {
+		room.mu.Unlock()
+		log.Debug().Str("roomId", room.ID()).Msg("room had humans again")
+		return
+	}
+	alreadyClosed := room.closed
+	room.closed = true // from here on nobody can join
+	room.mu.Unlock()
+
+	if alreadyClosed {
+		return
+	}
+
+	log.Debug().Str("roomId", room.ID()).Msg("nobody in room")
+	room.shutdown()
+	if room.manager != nil {
+		room.manager.RemoveRoom(room.ID())
+	}
+}
+
+// Close terminates the room and releases all clients
+func (room *GameRoom) Close() {
+	room.mu.Lock()
+	alreadyClosed := room.closed
 	room.closed = true
+	if room.closeTimer != nil {
+		room.closeTimer.Stop()
+		room.closeTimer = nil
+	}
+	room.mu.Unlock()
+
+	if !alreadyClosed {
+		room.shutdown()
+	}
+}
+
+// shutdown tells the clients that the room closed and stops its bots. Runs once per room.
+func (room *GameRoom) shutdown() {
+	log.Info().Str("roomId", room.ID()).Msg("room closing")
 
 	// Notify all clients
 	closeMessage := protocol.NewSuccessResponse("room_closed", map[string]any{
@@ -218,7 +278,7 @@ func (room *GameRoom) Close() {
 	room.Broadcast(closeMessage)
 
 	// Explicitly close all bot clients to ensure proper cleanup
-	for id, client := range room.clients {
+	for id, client := range room.Clients() {
 		if client.IsBot() {
 			log.Info().Str("roomId", room.ID()).Str("botId", id).Msg("closing bot client")
 			client.Close()
@@ -226,6 +286,7 @@ func (room *GameRoom) Close() {
 	}
 }
 
+// hasHumanClients requires room.mu to be held
 func (room *GameRoom) hasHumanClients() bool {
 	for _, c := range room.clients {
 		if !c.IsBot() {

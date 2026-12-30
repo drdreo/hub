@@ -46,33 +46,26 @@ func (b *DiceGameBot) handleMessage(message *protocol.Response) {
 	switch message.Type {
 	case "game_state":
 		gameState, ok := b.getGameState(message)
-		if !ok || !gameState.Started {
+		if !ok {
 			return
 		}
 
-		b.checkBotTurn(gameState)
-
-		if !b.myTurn {
-			// do nothing
-			log.Debug().Msg("not my turn, chilling")
-			return
+		canMove := false
+		b.inRoom(func() { canMove = b.canMove(gameState) })
+		if canMove {
+			b.makeNextMove(gameState)
 		}
-		// Don't make moves if we're busted
-		if b.busted {
-			log.Debug().Msg("i am busted, chilling")
-			return
-		}
-
-		b.makeNextMove(gameState)
 
 	case "busted":
 		data, _ := message.Data.(*BustedResponse)
 
 		// Check for bust and if it includes the bots ID
-		if b.myTurn && data.ClientID == b.ID() {
-			log.Warn().Msg("Bot detected bust and will wait for turn to end")
-			b.busted = true
-		}
+		b.inRoom(func() {
+			if b.myTurn && data.ClientID == b.ID() {
+				log.Warn().Msg("Bot detected bust and will wait for turn to end")
+				b.busted = true
+			}
+		})
 
 	// ignore these events
 	case "error":
@@ -83,6 +76,39 @@ func (b *DiceGameBot) handleMessage(message *protocol.Response) {
 	default:
 		log.Warn().Str("type", message.Type).Str("botId", b.ID()).Msg("bot did not handle message")
 	}
+}
+
+// inRoom runs fn as a game event. The bot handles messages in its own goroutines and shares the game state
+// with the room, so it may only look at that state (and its own flags) in here. fn must not send actions.
+func (b *DiceGameBot) inRoom(fn func()) {
+	room := b.Room()
+	if room == nil {
+		return
+	}
+	room.Run(func() error {
+		fn()
+		return nil
+	})
+}
+
+func (b *DiceGameBot) canMove(state *GameState) bool {
+	if !state.Started {
+		return false
+	}
+
+	b.checkBotTurn(state)
+
+	if !b.myTurn {
+		// do nothing
+		log.Debug().Msg("not my turn, chilling")
+		return false
+	}
+	// Don't make moves if we're busted
+	if b.busted {
+		log.Debug().Msg("i am busted, chilling")
+		return false
+	}
+	return true
 }
 
 func (b *DiceGameBot) getGameState(message *protocol.Response) (*GameState, bool) {
@@ -105,12 +131,22 @@ func (b *DiceGameBot) makeNextMove(state *GameState) {
 		return
 	}
 
+	var action string
+	var payload any
+	b.inRoom(func() { action, payload = b.decideMove(state) })
+
+	if action != "" {
+		b.sendAction(action, payload)
+	}
+}
+
+// decideMove returns the next action, or an empty one if there is nothing to do
+func (b *DiceGameBot) decideMove(state *GameState) (action string, payload any) {
 	log.Debug().Ints("dice", state.Dice).Msg("current dice")
 
 	// 1. Check roll condition
 	if b.shouldRoll(state) {
-		b.sendAction("roll", nil)
-		return
+		return "roll", nil
 	}
 
 	// 2. Select some dice
@@ -119,8 +155,7 @@ func (b *DiceGameBot) makeNextMove(state *GameState) {
 	// we still have scoring dice left and havent set aside too many yet
 	if scoringIdx != -1 && len(state.SetAside) <= 3 {
 		log.Debug().Int("scoringIdx", scoringIdx).Msg("selecting dice")
-		b.sendAction("select", map[string]int{"diceIndex": scoringIdx})
-		return
+		return "select", map[string]int{"diceIndex": scoringIdx}
 	}
 
 	// 3. Set dice aside
@@ -129,14 +164,14 @@ func (b *DiceGameBot) makeNextMove(state *GameState) {
 
 		// Decide whether to end turn based on risk assessment
 		endTurn := b.shouldEndTurn(state)
-		b.sendAction("set_aside", map[string]bool{"endTurn": endTurn})
-		return
+		return "set_aside", map[string]bool{"endTurn": endTurn}
 	}
 
 	log.Warn().
 		Ints("dice", state.Dice).
 		Ints("selectedIdx", state.SelectedDice).
 		Msg("Bot should already have ended turn, but did not. Maybe we couldnt find a combination?")
+	return "", nil
 }
 
 func (b *DiceGameBot) findScoringDiceIdx(state *GameState) int {
