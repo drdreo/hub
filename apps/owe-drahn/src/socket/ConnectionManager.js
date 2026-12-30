@@ -33,6 +33,7 @@ class ConnectionManager {
         this.lastMessageTime = Date.now();
         this.pingSentAt = null;
         this.isIntentionallyClosed = false;
+        this.isReplaced = false; // the player continued on another connection
 
         // Message queue
         this.messageQueue = [];
@@ -149,6 +150,7 @@ class ConnectionManager {
         }
 
         this.isIntentionallyClosed = false;
+        this.isReplaced = false;
 
         const wsUrl = this.config.url.replace("http", "ws") + "/ws?game=owedrahn";
         console.log("Connecting to WebSocket server at:", wsUrl);
@@ -186,6 +188,8 @@ class ConnectionManager {
             // Two open tabs would take the seat from each other forever. Looking at this tab again reconnects it.
             if (event.code === CLOSE_REPLACED && this.socket === socket) {
                 console.log("The game continues in another tab, not reconnecting");
+                this.isReplaced = true;
+                this.clearQueue(); // an old move must not be played when this tab takes the seat back
                 return;
             }
 
@@ -253,6 +257,11 @@ class ConnectionManager {
      */
     send(type, data) {
         const message = { type, data };
+
+        if (this.isReplaced) {
+            console.warn("The game continues in another tab. Dropping message:", type);
+            return false;
+        }
 
         if (!this.isConnected()) {
             console.warn(`WebSocket not connected. Queuing message:`, type);
@@ -390,7 +399,8 @@ class ConnectionManager {
         window.addEventListener("online", () => {
             console.log("Network back online");
 
-            if (!this.isConnected()) {
+            // A hidden tab must not take the seat from the one that the player looks at
+            if (!this.isConnected() && !this.isReplaced) {
                 console.log("Reconnecting after network came online...");
                 this.reconnectAttempts = 0; // Reset attempts for network recovery
                 this.connect();

@@ -7,7 +7,8 @@ const connection = vi.hoisted(() => ({
     listeners: {},
     on: (event, callback) => (connection.listeners[event] = callback),
     send: vi.fn(),
-    clearQueue: () => undefined
+    clearQueue: () => undefined,
+    connect: vi.fn()
 }));
 vi.mock("./ConnectionManager", () => ({ getConnectionManager: () => connection }));
 
@@ -56,6 +57,12 @@ describe("seat token", () => {
         vi.stubGlobal("sessionStorage", fakeStorage()); // a new tab
         dispatch(reconnect("1", "room"));
         expect(lastSent()[1]).toMatchObject({ token: "secret", takeOver: false });
+    });
+
+    it("does not keep the tab offline after leaving, if the player had continued in another tab", () => {
+        connection.connect.mockClear();
+        dispatch(gameLeave());
+        expect(connection.connect).toHaveBeenCalled();
     });
 
     it("is forgotten when leaving and when the seat is gone", () => {
