@@ -6,12 +6,14 @@ import (
 	"gameserver/internal/safe"
 	"gameserver/internal/session"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog/log"
 
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
+	"golang.org/x/time/rate"
 )
 
 const (
@@ -26,6 +28,15 @@ const (
 
 	// Maximum message size allowed from peer
 	maxMessageSize = 2048
+
+	// Messages and bytes that may wait for a client to read them. A client that falls further behind is
+	// disconnected and can reconnect.
+	maxQueuedMessages = 256
+	maxQueuedBytes    = 512 << 10
+
+	// Messages a client can send per second, and how many at once. Everything beyond is handled later, not refused.
+	messagesPerSecond = 20
+	messageBurst      = 100
 )
 
 // WebSocketClient implements the Client interface
@@ -33,6 +44,8 @@ type WebSocketClient struct {
 	id        string
 	conn      *websocket.Conn
 	send      chan []byte
+	queued    atomic.Int64 // bytes in send
+	largest   int64        // size of the largest message since send was empty, guarded by mu
 	room      interfaces.Room
 	manager   *Manager
 	mu        sync.Mutex
@@ -45,7 +58,7 @@ func NewWebsocketClient(conn *websocket.Conn, manager *Manager, gameType string)
 	client := &WebSocketClient{
 		id:        uuid.New().String(),
 		conn:      conn,
-		send:      make(chan []byte, 256),
+		send:      make(chan []byte, maxQueuedMessages),
 		closed:    false,
 		manager:   manager,
 		OnMessage: func(message []byte) {},
@@ -61,7 +74,7 @@ func (c *WebSocketClient) ID() string {
 	return c.id
 }
 
-// Send queues a message to be sent to the client
+// Send queues a message to be sent to the client. It ends the connection if the client does not keep up.
 func (c *WebSocketClient) Send(response *protocol.Response) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -70,13 +83,23 @@ func (c *WebSocketClient) Send(response *protocol.Response) error {
 		return websocket.ErrCloseSent
 	}
 
-	select {
-	case c.send <- response.ToBytes():
-		return nil
-	default:
-		log.Warn().Str("client", c.ID()).Msg("Dropping message due to full send channel")
+	queued := c.queued.Load()
+	if queued == 0 {
+		c.largest = 0
+	}
+	// The largest message does not count, so that a single one never ends the connection
+	if len(c.send) == cap(c.send) || queued-c.largest >= maxQueuedBytes {
+		log.Warn().Str("client", c.ID()).Msg("client does not keep up, closing its connection")
+		// The pumps notice and clean up. Calling Close here would leave the room in the middle of its event.
+		c.conn.Close()
 		return websocket.ErrCloseSent
 	}
+
+	message := response.ToBytes()
+	c.largest = max(c.largest, int64(len(message)))
+	c.queued.Add(int64(len(message)))
+	c.send <- message // never blocks, only Send adds messages and it holds the lock
+	return nil
 }
 
 // IsBot returns false for WebSocketClient as it represents a human player
@@ -157,6 +180,7 @@ func (c *WebSocketClient) readPump() {
 
 	log.Debug().Str("id", c.ID()).Msg("client connected")
 
+	limiter := rate.NewLimiter(messagesPerSecond, messageBurst)
 	for {
 		_, message, err := c.conn.ReadMessage()
 		if err != nil {
@@ -165,6 +189,9 @@ func (c *WebSocketClient) readPump() {
 			}
 			break
 		}
+
+		// Many messages are often forwarded to the whole room, so a fast sender has to wait instead of the others
+		time.Sleep(limiter.Reserve().Delay())
 
 		// Call the message handler
 		safe.Do("client message", func() error {
@@ -201,12 +228,15 @@ func (c *WebSocketClient) writePump() {
 			// Start JSON array
 			w.Write([]byte("["))
 			w.Write(message)
+			c.queued.Add(-int64(len(message)))
 
 			// Add queued messages to the current websocket message with a delimiter
 			n := len(c.send)
 			for range n {
+				message := <-c.send
 				w.Write([]byte(","))
-				w.Write(<-c.send)
+				w.Write(message)
+				c.queued.Add(-int64(len(message)))
 			}
 			// Close JSON array
 			w.Write([]byte("]"))

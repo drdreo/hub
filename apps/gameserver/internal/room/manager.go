@@ -3,14 +3,24 @@ package room
 import (
 	"context"
 	"errors"
+	"fmt"
 	"gameserver/internal/interfaces"
 	"gameserver/internal/safe"
 	"maps"
 	"slices"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rs/zerolog/log"
+)
+
+const (
+	// maxNameLength is the longest room name in characters. A generated ID has 36.
+	maxNameLength = 64
+
+	// maxRooms is the number of rooms that can be open at once, over all games
+	maxRooms = 500
 )
 
 // RoomManager handles the creation and tracking of game rooms
@@ -107,6 +117,10 @@ func (m *RoomManager) CreateRoom(ctx context.Context, createOptions interfaces.C
 		return nil, errors.New("unknown game type")
 	}
 
+	if createOptions.RoomID != nil && utf8.RuneCountInString(*createOptions.RoomID) > maxNameLength {
+		return nil, ErrRoomNameTooLong
+	}
+
 	room := NewRoom(m, createOptions.GameType, createOptions.RoomID)
 	log.Info().Str("id", room.ID()).Str("type", room.GameType()).Msg("room created")
 
@@ -120,6 +134,10 @@ func (m *RoomManager) CreateRoom(ctx context.Context, createOptions interfaces.C
 	if existing, exists := m.rooms[room.ID()]; exists && !existing.IsClosed() {
 		m.mu.Unlock()
 		return existing, nil
+	}
+	if len(m.rooms) >= maxRooms {
+		m.mu.Unlock()
+		return nil, ErrTooManyRooms
 	}
 	m.rooms[room.ID()] = room
 	m.mu.Unlock()
@@ -266,5 +284,7 @@ func isAbandoned(room interfaces.Room) bool {
 }
 
 var (
-	ErrRoomNotFound = errors.New("room not found")
+	ErrRoomNotFound    = errors.New("room not found")
+	ErrRoomNameTooLong = fmt.Errorf("room name is too long, the limit is %d characters", maxNameLength)
+	ErrTooManyRooms    = errors.New("too many open rooms, try again later")
 )

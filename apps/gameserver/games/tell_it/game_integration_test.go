@@ -1,10 +1,13 @@
 package tell_it
 
 import (
+	"context"
 	"gameserver/games/tell_it/database"
+	"gameserver/games/tell_it/models"
 	"gameserver/internal/protocol"
 	"gameserver/internal/testicles"
 	"testing"
+	"time"
 )
 
 func TestGame_SubmitText_CreateNewStory(t *testing.T) {
@@ -523,6 +526,86 @@ func TestGame_SubmitText_MultipleUsersUpdateLogic(t *testing.T) {
 	client1 := helper.Clients[player1ID]
 	if !hasStoryUpdateMessage(client1.GetSentMessages()) {
 		t.Error("User1 should receive story_update after round completes since they're an owner")
+	}
+}
+
+// storeRecorder reports each call that stores stories
+type storeRecorder struct {
+	database.DatabaseServiceMock
+	stored chan []models.StoryDTO
+}
+
+func (r *storeRecorder) StoreStories(ctx context.Context, roomName string, stories []models.StoryDTO) error {
+	r.stored <- stories
+	return nil
+}
+
+// Test: votes to finish count only while a game runs, and each game is stored once
+func TestGame_VoteFinish_OnlyWhileStarted(t *testing.T) {
+	helper := testicles.NewTestHelper(t)
+	db := &storeRecorder{stored: make(chan []models.StoryDTO, 10)}
+	helper.RegisterGame(NewGame(db))
+	playerIds := helper.SetupGameRoom("tellit", 2)
+
+	room, err := helper.GetRoom()
+	if err != nil {
+		t.Fatalf("Failed to get room: %v", err)
+	}
+	state := room.State().(*GameState)
+
+	sendAll := func(msgType string) {
+		for _, id := range playerIds {
+			helper.SendMessage(id, msgType, nil)
+		}
+	}
+	assertStored := func(want int) {
+		t.Helper()
+		got := 0
+		// Storing runs in the background
+		for timeout := time.After(100 * time.Millisecond); ; {
+			select {
+			case <-db.stored:
+				got++
+				continue
+			case <-timeout:
+			}
+			break
+		}
+		if got != want {
+			t.Errorf("Expected stories to be stored %d times, got %d", want, got)
+		}
+	}
+	assertVotesRefused := func(status GameStatus) {
+		t.Helper()
+		helper.ClearAllMessages()
+		sendAll("vote_finish")
+		for _, id := range playerIds {
+			messages := helper.Clients[id].GetSentMessages()
+			if len(messages) != 1 || messages[0].Type != "vote_finish" || messages[0].Success {
+				t.Errorf("Expected only a vote_finish error while %s, got %d messages", status, len(messages))
+			}
+		}
+		if state.GameStatus != status {
+			t.Errorf("Expected status to stay %s, got %s", status, state.GameStatus)
+		}
+		assertStored(0)
+	}
+
+	assertVotesRefused(GameStatusWaiting)
+
+	// The second round shows that a restarted game can finish as well
+	for range 2 {
+		helper.SendMessage(playerIds[0], "start", nil)
+		helper.SendMessage(playerIds[0], "submit_text", map[string]string{"text": "First story that is."})
+		sendAll("vote_finish")
+		if state.GameStatus != GameStatusEnded {
+			t.Fatalf("Expected the game to end, got %s", state.GameStatus)
+		}
+		assertStored(1)
+		assertVotesRefused(GameStatusEnded)
+
+		sendAll("vote_restart")
+		assertVotesRefused(GameStatusWaiting)
 	}
 }
 

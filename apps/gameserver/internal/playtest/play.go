@@ -109,7 +109,7 @@ func Play(ctx context.Context, o Options) (result Result, err error) {
 		}
 		return move
 	}
-	for {
+	for first := true; ; first = false {
 		if ctx.Err() != nil {
 			return result, fmt.Errorf("no winner after %d moves: %w", result.Moves, ctx.Err())
 		}
@@ -119,7 +119,7 @@ func Play(ctx context.Context, o Options) (result Result, err error) {
 			if err != nil {
 				return result, err
 			}
-			if !news {
+			if !news && !first { // what they received while joining is news too
 				continue
 			}
 			idle = false
