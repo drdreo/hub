@@ -88,7 +88,7 @@ func TestGameFlowIntegration(t *testing.T) {
 	client1.Room().SetState(state)
 
 	// Make game moves
-	testRouter.HandleMessage(client1, []byte(`{"type":"make_move","data":{"action":"make_move","position":0}}`))
+	testRouter.HandleMessage(client1, []byte(`{"type":"make_move","data":{"row":1,"col":2}}`))
 
 	// Verify both players received game update
 	if len(client1.GetSentMessages()) == 0 {
@@ -107,7 +107,7 @@ func TestGameFlowIntegration(t *testing.T) {
 
 	state = testRoom.State().(tictactoe.GameState)
 	board := state.Board
-	if board[0][0] != "X" {
-		t.Errorf("Expected 'X' at position 0, got %v", board[0])
+	if board[1][2] != "X" {
+		t.Errorf("Expected 'X' at row 1, column 2, got %v", board)
 	}
 }
