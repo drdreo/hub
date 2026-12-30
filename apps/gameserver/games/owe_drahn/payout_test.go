@@ -268,3 +268,29 @@ func TestSideBetWithMissingPlayerCanNotBeAccepted(t *testing.T) {
 	tb.refused(1, "sidebet_accept", interfaces.M{"betId": id})
 	tb.must(1, "sidebet_decline", interfaces.M{"betId": id})
 }
+
+// The client replaces its bets with the ones in the result
+func TestCancelledSideBetIsSentToClients(t *testing.T) {
+	tb := sit(t, 2)
+	kept, cancelled := tb.bet(0, 1, 3), tb.bet(0, 1, 5)
+	tb.must(0, "sidebet_cancel", interfaces.M{"betId": cancelled})
+
+	msg, ok := testicles.FindMessageByType(tb.th.Clients[tb.ids[1]].GetSentMessages(), "sidebet_cancel_result")
+	if !ok {
+		t.Fatal("no sidebet_cancel_result")
+	}
+	raw, err := json.Marshal(msg.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		BetID string
+		Bets  []struct{ ID string }
+	}
+	if err := json.Unmarshal(raw, &result); err != nil {
+		t.Fatalf("%s: %v", raw, err)
+	}
+	if result.BetID != cancelled || len(result.Bets) != 1 || result.Bets[0].ID != kept {
+		t.Errorf("unexpected result %s", raw)
+	}
+}

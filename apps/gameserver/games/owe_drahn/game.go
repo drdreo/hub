@@ -548,17 +548,17 @@ func (g *Game) handleDeclineSideBet(client interfaces.Client, state *GameState, 
 	return g.setSideBeStatus(client.ID(), state, models.BetStatusDeclined, payload)
 }
 
-func (g *Game) handleCancelSideBet(client interfaces.Client, state *GameState, payload []byte) error {
+func (g *Game) handleCancelSideBet(client interfaces.Client, state *GameState, payload []byte) (*string, error) {
 	state.mu.Lock()
 	defer state.mu.Unlock()
 
 	sideBet, err := findPendingSideBet(state, payload)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if sideBet.ChallengerID != client.ID() {
-		return errors.New("player can not cancel bets from other players")
+		return nil, errors.New("player can not cancel bets from other players")
 	}
 
 	newBets := make([]*models.SideBet, 0)
@@ -570,7 +570,7 @@ func (g *Game) handleCancelSideBet(client interfaces.Client, state *GameState, p
 
 	state.SideBets = newBets
 
-	return nil
+	return &sideBet.ID, nil
 }
 
 func (g *Game) setSideBeStatus(clientId string, state *GameState, status models.BetStatus, payload []byte) (*string, error) {

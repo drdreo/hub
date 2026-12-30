@@ -223,13 +223,16 @@ func (g *Game) HandleMessage(client interfaces.Client, room interfaces.Room, msg
 		return nil
 
 	case "sidebet_cancel":
-		err := g.handleCancelSideBet(client, state, payload)
+		betId, err := g.handleCancelSideBet(client, state, payload)
 		if err != nil {
 			log.Error().Err(err).Msg("bet cancel failed")
 			return err
 		}
 		bets := state.SideBets
-		g.broadcastGameEvent(room, "sidebet_cancel_result", bets)
+		g.broadcastGameEvent(room, "sidebet_cancel_result", interfaces.M{
+			"bets":  bets,
+			"betId": betId,
+		})
 		return nil
 	}
 
