@@ -16,14 +16,15 @@ type Move struct {
 }
 
 type strategy struct {
-	minPlayers, maxPlayers int // maxPlayers 0 is no limit
+	minPlayers, maxPlayers int  // maxPlayers 0 is no limit
+	useToken               bool // reconnects with a token, like the client of the game
 	next                   func(p *Player, t *Table) Move
 	outcome                func(p *Player) string // empty while the game runs
 }
 
 // strategies has one entry per game. Add new games here, and to TestPlaythrough.
 var strategies = map[string]strategy{
-	"owedrahn":  {minPlayers: 2, next: oweDrahnMove, outcome: oweDrahnOutcome},
+	"owedrahn":  {minPlayers: 2, useToken: true, next: oweDrahnMove, outcome: oweDrahnOutcome},
 	"dicegame":  {minPlayers: 2, maxPlayers: 2, next: diceGameMove, outcome: diceGameOutcome},
 	"tictactoe": {minPlayers: 2, maxPlayers: 2, next: ticTacToeMove, outcome: ticTacToeOutcome},
 	"tellit":    {minPlayers: 2, next: tellItMove, outcome: tellItOutcome},

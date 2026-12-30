@@ -18,9 +18,13 @@ import (
 func TestPlaythrough(t *testing.T) {
 	diceGame := dicegame.NewDiceGame()
 	diceGame.BustDelay = 10 * time.Millisecond
+	diceGame.AwayTime = 50 * time.Millisecond
+	oweDrahn := owe_drahn.NewGame(owedrahndb.NewMemory())
+	oweDrahn.AwayTime = 50 * time.Millisecond
+	oweDrahn.PlayDelay = 20 * time.Millisecond
 	srv := startTestServer(t,
 		diceGame,
-		owe_drahn.NewGame(owedrahndb.NewMemory()),
+		oweDrahn,
 		tell_it.NewGame(nil),
 		tictactoe.NewTicTacToe(),
 	)
@@ -36,9 +40,13 @@ func TestPlaythrough(t *testing.T) {
 	}{
 		{"dicegame", playerWon, playtest.Options{Game: "dicegame"}},
 		{"dicegame with a reconnect", playerWon, playtest.Options{Game: "dicegame", ReconnectAfter: 3}},
+		{"dicegame with a player who vanishes", "^p2 won$", playtest.Options{Game: "dicegame", VanishAfter: 3}},
+		{"dicegame with a player who leaves", "^p2 won$", playtest.Options{Game: "dicegame", LeaveAfter: 3}},
 		{"owedrahn", playerWon, playtest.Options{Game: "owedrahn"}},
 		{"owedrahn with a full table", playerWon, playtest.Options{Game: "owedrahn", Players: 10}},
 		{"owedrahn with a reconnect", playerWon, playtest.Options{Game: "owedrahn", Players: 3, ReconnectAfter: 3}},
+		{"owedrahn with a player who vanishes", playerWon, playtest.Options{Game: "owedrahn", Players: 3, VanishAfter: 3}},
+		{"owedrahn with a player who leaves", playerWon, playtest.Options{Game: "owedrahn", Players: 3, LeaveAfter: 3}},
 		{"tellit", stories, playtest.Options{Game: "tellit", Players: 3}},
 		{"tellit with a reconnect", stories, playtest.Options{Game: "tellit", Players: 3, ReconnectAfter: 3}},
 		{"tictactoe", symbolWon, playtest.Options{Game: "tictactoe"}},

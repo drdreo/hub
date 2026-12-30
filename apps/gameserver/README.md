@@ -26,10 +26,10 @@ Client can send these events to the server (standard request messages). All mess
 
 - `join_room`
     - Purpose: Join an existing room or create one if `roomId` is omitted or not found.
-    - Payload (`data`): `{ gameType: string, roomId?: string, playerName: string, options?: any }`
-    - Success Response: `join_room_result` with data `{ clientId: string, roomId: string }`
+    - Payload (`data`): `{ gameType: string, roomId?: string, playerName: string, options?: any, useToken?: boolean }`. With `useToken: true` the seat gets a secret token, see [Reconnection Flow](#reconnection-flow).
+    - Success Response: `join_room_result` with data `{ clientId: string, roomId: string, token?: string }`
     - Error Response: `join_room_result` with `success: false` and `error` message
-    - Special Case: If already in a room and you send `join_room`, the server returns a `reconnect_result` success instead (auto treat as reconnect) containing `{ clientId, roomId }`.
+    - Special Case: If already in a room and you send `join_room`, the server returns a `reconnect_result` success instead (auto treat as reconnect) containing `{ clientId, roomId, token? }`.
 - `leave_room`
     - Purpose: Leave the current room.
     - Payload: `{}` (no data needed)
@@ -37,9 +37,10 @@ Client can send these events to the server (standard request messages). All mess
     - Error Response: `leave_room_result` with `error` if not in a room
 - `reconnect`
     - Purpose: Re-associate a new socket with a previous session.
-    - Payload: `{ clientId: string, roomId?: string }`. The session decides about the room, so a `roomId` must match it.
-    - Success Response: `reconnect_result` with data `{ clientId: string, roomId: string, gameType: string }`
-    - Error Response: `reconnect_result` with `error` (invalid session, room not found, etc.)
+    - Payload without a token: `{ clientId: string, roomId?: string }`. The session decides about the room, so a `roomId` must match it.
+    - Payload with a token: `{ roomId: string, token: string, takeOver?: boolean }`. With `takeOver: true` it also takes the seat from a connection that the server still considers open, and closes that one.
+    - Success Response: `reconnect_result` with data `{ clientId: string, roomId: string, gameType: string, token?: string }`
+    - Error Response: `reconnect_result` with `error` (invalid session, room not found, seat in use, etc.)
 - `game_action`
     - Purpose: Generic wrapper to send a game-specific action payload (the game sees `type = game_action`).
     - Payload: Game-defined JSON
@@ -73,13 +74,13 @@ Server sends these events to clients:
     - Sent on initial WebSocket connection (before joining a room)
     - Data: `{ message: string }`
 - `join_room_result`
-    - Data (success): `{ clientId: string, roomId: string }`
+    - Data (success): `{ clientId: string, roomId: string, token?: string }`
     - Data (error): `error` string
 - `leave_room_result`
     - Data (success): `null`
     - Data (error): `error` string
 - `reconnect_result`
-    - Data (success): `{ clientId: string, roomId: string, gameType: string }`
+    - Data (success): `{ clientId: string, roomId: string, gameType: string, token?: string }`
     - Data (error): `error` string
     - Note: When using `join_room` while already in a room, a success `reconnect_result` (without `gameType`) is returned to facilitate seamless UX.
 - `client_joined`
@@ -351,6 +352,7 @@ type ClientManager interface {
 
     - client.Close() stores session data in global session store
     - Session includes client ID, room ID, game type, and metadata
+    - The game is told if it implements `interfaces.DisconnectHandler`
 
 2. Client reconnects (on browser load)
 
@@ -361,3 +363,30 @@ type ClientManager interface {
     - Session is removed from the store
 
 3. Cleanup routine automatically removes sessions after timeout
+
+### With a Token
+
+New clients should join with `useToken: true` and store the `token` next to the client ID and the room ID.
+
+- The token stays the same for as long as the room exists, although each reconnect changes the client ID. It ends with `leave_room`.
+- A seat with a token always needs it to reconnect.
+- It is a secret between the server and its owner. Never log it or send it to anybody else.
+- A connection that was replaced with `takeOver` ends with close code `4001`. Its client must not reconnect by itself, or two tabs would take the seat from each other.
+- Only send `takeOver: true` with a token of the same tab. A new tab that finds the token in a shared storage should leave an open connection alone.
+
+## Absent Players
+
+A player who loses the connection or leaves does not stop the game for the others.
+
+| Game      | Situation                     | What happens                                                                                                                                                               |
+| --------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Owe Drahn | Connection lost, waiting room | Seat is removed after 20 seconds. If everybody else is ready, the game starts, also when somebody leaves on purpose.                                                       |
+| Owe Drahn | Connection lost, running game | Seat, life and bets stay. The server makes the move 6 seconds after the turn began or the connection was lost, whichever is later. Coming back before gives the turn back. |
+| Owe Drahn | Left, running game            | The server makes each move after 2.5 seconds, the time the clients need to show the last one. Bets settle as usual. The seat is removed after the game.                    |
+| Dice game | Connection lost               | The turn ends without the unsaved points once the player is gone for 6 seconds. Further turns are skipped until the player is back.                                        |
+| Dice game | Left                          | The turn ends at once without the unsaved points. Further turns are skipped.                                                                                               |
+
+- For an absent player of Owe Drahn, the server rolls below 12 (below 13 with one or two lives left, and always with the last one). From there on it gives up a life and chooses the player with the most lives.
+- While nobody is in the room, the game waits. The room closes after 30 seconds.
+- The time starts when the server notices the lost connection. That takes up to a minute if the device is gone without closing it.
+- Owe Drahn 2 has its own rules, see `games/owe_drahn_2`. The other games are not told about lost connections.
