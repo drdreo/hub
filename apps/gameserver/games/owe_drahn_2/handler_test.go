@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gameserver/internal/client"
+	"gameserver/internal/game"
 	"gameserver/internal/interfaces"
 	"gameserver/internal/room"
 )
@@ -21,7 +22,7 @@ type seated struct {
 }
 
 func open(t *testing.T) *seated {
-	s := &seated{T: t, g: &Game{rng: func() float64 { return 0 }}, room: room.NewRoom(nil, "owedrahn2", nil), t: newTable()}
+	s := &seated{T: t, g: NewGame(func() float64 { return 0 }, 1), room: room.NewRoom(nil, "owedrahn2", nil), t: newTable()}
 	s.room.SetState(s.t)
 	s.t.ticking = true
 	return s
@@ -238,6 +239,89 @@ func TestOthersDoNotTouchTheTurnClock(t *testing.T) {
 	}
 }
 
+func TestTurningItDownAndChoosing(t *testing.T) {
+	s, a, b, _ := playing(t)
+	s.t.state.Total = 12
+	s.must(a, M{"t": "owe"})
+	if s.say(b, M{"t": "choose", "target": "s3"}) == nil {
+		t.Fatal("b chose for a")
+	}
+	s.must(a, M{"t": "choose", "target": "s3"})
+	u := last(t, b, "update")
+	if st := u["state"].(State); *st.Turn != "s3" || st.player("s1").Lives != startLives-1 {
+		t.Fatalf("want s3 on turn and a life less for s1, got %+v", st)
+	}
+	if left := u["deadlineIn"].(int64); left < turnTime.Milliseconds() {
+		t.Fatalf("the screens count down from %d ms", left)
+	}
+}
+
+func TestComingBackShowsTheChips(t *testing.T) {
+	s, a, b, _ := playing(t)
+	key := last(t, a, "welcome")["key"].(string)
+	s.die(a)
+	s.die(b)
+	s.room.Leave(a)
+	back, _, _ := s.join("a2", key)
+	if x := last(t, back, "welcome")["extras"].(Extras); x.Chips["s1"] != -startStake || x.Chips["s3"] != 2*startStake {
+		t.Fatalf("got %+v", x)
+	}
+}
+
+func TestPeopleAddBots(t *testing.T) {
+	reg := game.NewRegistry()
+	RegisterGame(reg)
+	r := room.NewRoom(nil, "owedrahn2", nil)
+	defer r.Close()
+	if err := reg.InitializeRoom(t.Context(), r, nil); err != nil {
+		t.Fatal(err)
+	}
+	a := client.NewClientMock("a")
+	if err := reg.HandleClientJoin(a, r, interfaces.CreateRoomOptions{PlayerName: "a"}); err != nil {
+		t.Fatal(err)
+	}
+	for range maxPlayers - 1 {
+		if err := reg.HandleAddBot(a, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := reg.HandleAddBot(a, r); err == nil {
+		t.Fatal("a bot without a seat")
+	}
+	names := map[string]bool{}
+	for _, p := range last(t, a, "update")["state"].(State).Players {
+		names[p.Name] = true
+	}
+	if len(names) != maxPlayers {
+		t.Fatalf("want %d different names, got %v", maxPlayers, names)
+	}
+}
+
+func TestOneSeatCannotFloodTheTable(t *testing.T) {
+	s := open(t)
+	a, _, _ := s.join("a", "")
+	b, _, _ := s.join("b", "")
+	if s.say(a, M{"t": "signal", "kind": "x", "data": strings.Repeat("x", maxSignal)}) == nil {
+		t.Error("a signal of any size")
+	}
+	for _, m := range []M{
+		{"t": "stake", "amount": 10}, {"t": "bet", "target": "s2", "amount": 5}, {"t": "answer"}, {"t": "cancel"}, {"t": "removeBot"},
+	} {
+		delete(s.t.signals, "s1")
+		slow := false
+		for range 500 {
+			err := s.say(a, m)
+			slow = slow || err != nil && err.Error() == "Slow down."
+		}
+		if !slow {
+			t.Errorf("%s is not limited", m["t"])
+		}
+	}
+	if n := len(messages(b, "extras")); n > 2*burst {
+		t.Errorf("b got %d updates of the chips", n)
+	}
+}
+
 func TestSignalsAreLimited(t *testing.T) {
 	s := open(t)
 	a, _, _ := s.join("a", "")
@@ -268,15 +352,18 @@ func TestSignalsAreLimited(t *testing.T) {
 
 func TestPanicInTheClockIsContained(t *testing.T) {
 	panics := make(chan struct{}, 8)
-	g := &Game{rng: func() float64 {
+	g := NewGame(func() float64 {
 		panics <- struct{}{}
 		panic("broken dice")
-	}}
+	}, 1)
 	r := room.NewRoom(nil, "owedrahn2", nil)
 	if err := g.InitializeRoom(t.Context(), r, nil); err != nil {
 		t.Fatal(err)
 	}
 	defer r.Close()
+	if err := r.Join(client.NewClientMock("watcher")); err != nil { // the clock stands still while nobody is there
+		t.Fatal(err)
+	}
 	tb := r.State().(*table)
 	tb.mu.Lock()
 	g.startClock(r, tb)
@@ -307,7 +394,7 @@ func TestPanicInTheClockIsContained(t *testing.T) {
 }
 
 func TestClockStartsWithTheFirstClient(t *testing.T) {
-	g := &Game{rng: func() float64 { return 0 }}
+	g := NewGame(func() float64 { return 0 }, 1)
 	r := room.NewRoom(nil, "owedrahn2", nil)
 	defer r.Close()
 	if err := g.InitializeRoom(t.Context(), r, nil); err != nil {

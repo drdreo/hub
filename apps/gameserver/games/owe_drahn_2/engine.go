@@ -209,6 +209,16 @@ func (s *State) step(a Action, rng Rng) ([]Event, error) {
 		p.Ready = a.Ready
 		ev = append(ev, Event{"type": "readied", "id": a.ID, "ready": a.Ready})
 		startIfReady()
+	case "stake": // the amount is kept in Extras. Whoever changes it asks everybody else again.
+		if s.Phase != "lobby" {
+			return nil, errors.New("The round is already running.")
+		}
+		for i := range s.Players {
+			if o := &s.Players[i]; o.ID != a.ID && !o.Bot && o.Ready {
+				o.Ready = false
+				ev = append(ev, Event{"type": "readied", "id": o.ID, "ready": false})
+			}
+		}
 	case "roll":
 		die, before := rng.int(6)+1, s.Total
 		counted, total := die != 3, before
