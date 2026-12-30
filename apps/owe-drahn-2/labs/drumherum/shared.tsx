@@ -44,6 +44,19 @@ export const useNow = (ms: number, on = true) => {
     return n;
 };
 
+/** A phone held upright. The tavern table has its own layout for it. */
+export const UPRIGHT = "(max-width: 600px) and (orientation: portrait)";
+export const useMedia = (q: string) => {
+    const [on, set] = useState(() => matchMedia(q).matches);
+    useEffect(() => {
+        const m = matchMedia(q),
+            f = () => set(m.matches);
+        m.addEventListener("change", f);
+        return () => m.removeEventListener("change", f);
+    }, [q]);
+    return on;
+};
+
 /** "4, 5 and 6" */
 export const list = (xs: (string | number)[]) =>
     xs.length < 2 ? String(xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
