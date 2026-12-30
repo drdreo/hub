@@ -61,7 +61,7 @@ export function onlineRoom(
 ): Connection {
     const roomId = PREFIX + code.toLowerCase(),
         key = `od2:seat:${roomId}`;
-    // Session storage, so two tabs are two players.
+    // The secret that gives us our seat back. Session storage, so two tabs are two players.
     const seat = {
         get: () => {
             try {
@@ -91,16 +91,18 @@ export function onlineRoom(
     const raw = (type: string, data?: unknown) => {
         if (ws?.readyState === 1) ws.send(JSON.stringify({ type, data }));
     };
-    const join = () => raw("join_room", { gameType: "owedrahn2", roomId, playerName: name });
+    const join = () =>
+        raw("join_room", {
+            gameType: "owedrahn2",
+            roomId,
+            playerName: name,
+            options: { key: seat.get() ?? "" }
+        });
     const open = () => {
         ws = new WebSocket(
             `${import.meta.env.VITE_GAMESERVER_URL.replace(/^http/, "ws")}/ws?game=owedrahn2`
         );
-        ws.onopen = () => {
-            const old = seat.get();
-            if (old) raw("reconnect", { clientId: old, roomId });
-            else join();
-        };
+        ws.onopen = join;
         ws.onmessage = e => {
             for (const m of JSON.parse(e.data) as {
                 type: string;
@@ -108,15 +110,17 @@ export function onlineRoom(
                 error?: string;
                 data?: any;
             }[]) {
-                if (m.type === TYPE) onMsg(m.data);
-                else if (m.type === "join_room_result" || m.type === "reconnect_result") {
+                if (m.type === TYPE) {
+                    if (m.data.t === "welcome") {
+                        // Without a key we only watch.
+                        if (m.data.key) seat.set(m.data.key);
+                        else seat.drop();
+                    }
+                    onMsg(m.data);
+                } else if (m.type === "join_room_result") {
                     if (m.success) {
                         tries = 0;
-                        seat.set(m.data.clientId);
                         onStatus("open");
-                    } else if (m.type === "reconnect_result") {
-                        seat.drop();
-                        join();
                     } else onMsg({ t: "error", message: m.error ?? "Could not join." });
                 } else if (m.type === "error" || m.type === "add_bot_result") {
                     if (!m.success) onMsg({ t: "error", message: m.error ?? "Something went wrong." });

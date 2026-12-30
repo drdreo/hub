@@ -481,7 +481,8 @@
                         $("frame").removeAttribute("src");
                         return;
                     }
-                    $("frame").src = "labs/" + t.lab + "/" + t.id + ".html";
+                    $("frame").src =
+                        "labs/" + encodeURIComponent(t.lab) + "/" + encodeURIComponent(t.id) + ".html";
                     $("info").firstElementChild.textContent = t.title;
                     $("info").lastElementChild.textContent = t.try;
                     $("note").value = (marks[t.key] || {}).note || "";

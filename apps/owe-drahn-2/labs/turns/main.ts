@@ -1,4 +1,4 @@
-import { takeId, runLab } from "../../src/labs/lab.ts";
+import { pickTake, runLab } from "../../src/labs/lab.ts";
 import type { Act } from "../../src/stage/act.ts";
 import { drehtisch } from "./drehtisch.ts";
 import { lichtkegel } from "./lichtkegel.ts";
@@ -33,4 +33,4 @@ function fingerLab() {
         hud: turnHud(show)
     });
 }
-({ a: drehtischLab, b: lichtkegelLab, c: fingerLab })[takeId() as "a"]?.();
+pickTake({ a: drehtischLab, b: lichtkegelLab, c: fingerLab })();

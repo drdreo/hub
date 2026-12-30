@@ -9,6 +9,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -129,6 +130,24 @@ func (s *State) step(a Action, rng Rng) ([]Event, error) {
 		}
 		return true
 	}
+	// The last missing "ready" can also come from a bot sitting down or from the only one not ready leaving.
+	startIfReady := func() {
+		if s.Phase != "lobby" || len(s.Players) < 2 || slices.ContainsFunc(s.Players, func(p Player) bool { return !p.Ready }) {
+			return
+		}
+		// Bots are always ready. Left alone they wait for a person.
+		if a.Type != "ready" && !slices.ContainsFunc(s.Players, func(p Player) bool { return !p.Bot }) {
+			return
+		}
+		s.Phase, s.Total, s.Rolls, s.Winner = "playing", 0, 0, nil
+		s.Round++
+		for i := range s.Players {
+			s.Players[i].Lives = startLives
+		}
+		first := s.Players[rng.int(len(s.Players))].ID
+		ev = append(ev, Event{"type": "started", "first": first, "round": s.Round})
+		pass(nil, first, "start")
+	}
 
 	p := s.player(a.ID)
 	if p == nil && a.Type != "join" && a.Type != "leave" && a.Type != "reset" {
@@ -153,13 +172,14 @@ func (s *State) step(a Action, rng Rng) ([]Event, error) {
 		for slices.ContainsFunc(s.Players, func(p Player) bool { return p.Look == look }) {
 			look++
 		}
-		name := []rune(strings.TrimSpace(a.Name))
+		name := []rune(strings.TrimFunc(a.Name, isSpace))
 		name = name[:min(16, len(name))]
 		if len(name) == 0 {
 			name = []rune("Gast")
 		}
 		s.Players = append(s.Players, Player{ID: a.ID, Name: string(name), Bot: a.Bot, Connected: true, Look: look, Lives: startLives, Ready: a.Bot})
 		ev = append(ev, Event{"type": "joined", "id": a.ID})
+		startIfReady()
 	case "leave":
 		if p == nil {
 			break
@@ -171,6 +191,7 @@ func (s *State) step(a Action, rng Rng) ([]Event, error) {
 		if !finishIfLast() && wasTurn {
 			pass(a.ID, heir, "next")
 		}
+		startIfReady()
 	case "connection":
 		p.Connected = a.Connected
 	case "ready":
@@ -179,16 +200,7 @@ func (s *State) step(a Action, rng Rng) ([]Event, error) {
 		}
 		p.Ready = a.Ready
 		ev = append(ev, Event{"type": "readied", "id": a.ID, "ready": a.Ready})
-		if len(s.Players) >= 2 && !slices.ContainsFunc(s.Players, func(p Player) bool { return !p.Ready }) {
-			s.Phase, s.Total, s.Rolls, s.Winner = "playing", 0, 0, nil
-			s.Round++
-			for i := range s.Players {
-				s.Players[i].Lives = startLives
-			}
-			first := s.Players[rng.int(len(s.Players))].ID
-			ev = append(ev, Event{"type": "started", "first": first, "round": s.Round})
-			pass(nil, first, "start")
-		}
+		startIfReady()
 	case "roll":
 		die, before := rng.int(6)+1, s.Total
 		counted, total := die != 3, before
@@ -257,6 +269,9 @@ func (s *State) step(a Action, rng Rng) ([]Event, error) {
 	}
 	return ev, nil
 }
+
+// isSpace matches what String.trim removes in JavaScript.
+func isSpace(r rune) bool { return r == '\uFEFF' || r != '\u0085' && unicode.IsSpace(r) }
 
 func clamp(v, lo, hi float64) float64 {
 	if math.IsNaN(v) || math.IsInf(v, 0) {
