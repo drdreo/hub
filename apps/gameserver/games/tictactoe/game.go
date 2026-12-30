@@ -6,7 +6,9 @@ import (
 	"errors"
 	"gameserver/internal/interfaces"
 	"gameserver/internal/protocol"
+	"maps"
 	"math/rand"
+	"slices"
 
 	"github.com/rs/zerolog/log"
 )
@@ -53,18 +55,18 @@ func (g *TicTacToe) Type() string {
 
 // InitializeRoom sets up a new room with the initial game state
 func (g *TicTacToe) InitializeRoom(ctx context.Context, room interfaces.Room, options json.RawMessage) error {
-	// Create initial game state
-	state := GameState{
-		Board:       [3][3]string{{"", "", ""}, {"", "", ""}, {"", "", ""}},
-		Players:     make(map[string]PlayerInfo),
-		CurrentTurn: "",
-		Winner:      "",
-		GameOver:    false,
-		DrawGame:    false,
-	}
-
-	room.SetState(state)
+	room.SetState(newGame(make(map[string]PlayerInfo)))
 	return nil
+}
+
+// newGame returns an empty board. A random player starts once both seats are taken.
+func newGame(players map[string]PlayerInfo) GameState {
+	state := GameState{Players: players}
+	if len(players) == 2 {
+		playerIDs := slices.Collect(maps.Keys(players))
+		state.CurrentTurn = playerIDs[rand.Intn(len(playerIDs))]
+	}
+	return state
 }
 
 // OnClientJoin handles a client joining the room
@@ -77,12 +79,12 @@ func (g *TicTacToe) OnClientJoin(client interfaces.Client, room interfaces.Room,
 		return
 	}
 
-	// Assign symbol (X for first player, O for second)
-	var symbol string
-	if len(state.Players) == 0 {
-		symbol = "X"
-	} else {
-		symbol = "O"
+	// Assign the free symbol (X for the first player)
+	symbol := "X"
+	for _, player := range state.Players {
+		if player.Symbol == "X" {
+			symbol = "O"
+		}
 	}
 
 	// Add player to game state
@@ -91,15 +93,8 @@ func (g *TicTacToe) OnClientJoin(client interfaces.Client, room interfaces.Room,
 		Name:   "Player " + symbol,
 	}
 
-	// If we now have 2 players, start the game
-	if len(state.Players) == 2 {
-		// Randomly select first player
-		playerIDs := make([]string, 0, len(state.Players))
-		for id := range state.Players {
-			playerIDs = append(playerIDs, id)
-		}
-		state.CurrentTurn = playerIDs[rand.Intn(len(playerIDs))]
-	}
+	// Whoever left before may have left a finished game behind
+	state = newGame(state.Players)
 
 	// Update state
 	room.SetState(state)
@@ -266,27 +261,23 @@ func (g *TicTacToe) handleRestartGame(client interfaces.Client, room interfaces.
 
 	state := room.State().(GameState)
 
+	if _, seated := state.Players[client.ID()]; !seated {
+		client.Send(protocol.NewErrorResponse("error", "Only players can restart the game"))
+		return
+	}
+
 	// Only allow restart if game is over
 	if !state.GameOver {
 		client.Send(protocol.NewErrorResponse("error", "Cannot restart a game in progress"))
 		return
 	}
 
-	// Reset the board
-	state.Board = [3][3]string{{"", "", ""}, {"", "", ""}, {"", "", ""}}
-	state.Winner = ""
-	state.GameOver = false
-	state.DrawGame = false
-
-	// Randomly select first player
-	playerIDs := make([]string, 0, len(state.Players))
-	for id := range state.Players {
-		playerIDs = append(playerIDs, id)
+	if len(state.Players) < 2 {
+		client.Send(protocol.NewErrorResponse("error", "Waiting for another player"))
+		return
 	}
-	state.CurrentTurn = playerIDs[rand.Intn(len(playerIDs))]
 
-	// Update state
-	room.SetState(state)
+	room.SetState(newGame(state.Players))
 
 	// Broadcast updated state
 	broadcastGameState(room)
