@@ -1,6 +1,7 @@
 package dicegame
 
 import (
+	"gameserver/internal/dice"
 	"gameserver/internal/interfaces"
 	"gameserver/internal/testicles"
 	"testing"
@@ -36,7 +37,9 @@ func TestDiceGameIntegration(t *testing.T) {
 	state.CurrentTurn = player1ID
 	testRoom.SetState(state)
 
-	// Test rolling dice
+	// Test rolling dice. A random roll could bust and end the turn
+	dice.Script("1,1,3,3,5,5")
+	t.Cleanup(func() { dice.Script("") })
 	helper.SendMessage(player1ID, "roll", nil)
 
 	// Verify both players received game update
