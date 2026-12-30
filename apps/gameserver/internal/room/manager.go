@@ -135,12 +135,22 @@ func (m *RoomManager) CreateRoom(ctx context.Context, createOptions interfaces.C
 		m.mu.Unlock()
 		return existing, nil
 	}
+	var gone *GameRoom
 	if len(m.rooms) >= maxRooms {
-		m.mu.Unlock()
-		return nil, ErrTooManyRooms
+		if gone = m.makeWay(); gone == nil {
+			m.mu.Unlock()
+			return nil, ErrTooManyRooms
+		}
 	}
 	m.rooms[room.ID()] = room
 	m.mu.Unlock()
+
+	if gone != nil {
+		gone.shutdown()
+		if m.onRoomListChange != nil && gone.GameType() != room.GameType() {
+			m.onRoomListChange(gone.GameType())
+		}
+	}
 
 	log.Debug().Msg("room stored")
 
@@ -150,6 +160,17 @@ func (m *RoomManager) CreateRoom(ctx context.Context, createOptions interfaces.C
 	}
 
 	return room, nil
+}
+
+// makeWay removes a room that waits longer than usual for its players, if there is one. m.mu must be held.
+func (m *RoomManager) makeWay() *GameRoom {
+	for id, r := range m.rooms {
+		if room, ok := r.(*GameRoom); ok && room.makeWay() {
+			delete(m.rooms, id)
+			return room
+		}
+	}
+	return nil
 }
 
 // GetRoom retrieves a room by ID

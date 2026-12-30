@@ -55,7 +55,12 @@ type Game struct {
 
 // NewGame takes its luck from rng. A rate above 1 is fast-forward for robots: it shortens the animations, the bots'
 // thinking and the pause between rounds, but not the time people have.
-func NewGame(rng Rng, rate float64) *Game { return &Game{rng: rng, rate: rate} }
+func NewGame(rng Rng, rate float64) *Game {
+	if rate <= 0 {
+		rate = 1
+	}
+	return &Game{rng: rng, rate: rate}
+}
 
 func RegisterGame(r interfaces.GameRegistry) { r.RegisterGame(NewGame(rand.Float64, 1)) }
 

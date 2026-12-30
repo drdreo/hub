@@ -38,6 +38,7 @@ type GameRoom struct {
 
 	closeTimer *time.Timer   // handling delayed room closure
 	keepEmpty  time.Duration // instead of closeDelay, if set
+	emptySince time.Time     // when closeTimer started
 }
 
 // NewRoom creates a new game room
@@ -211,6 +212,7 @@ func (room *GameRoom) SetState(state any) {
 }
 
 // KeepWhenEmpty sets how long the room waits for somebody to reconnect the next time it is empty. 0 is the usual time.
+// A room that waits longer than usual makes way when the server is full.
 // It is optional for games, so it is not part of the Room interface.
 func (room *GameRoom) KeepWhenEmpty(d time.Duration) {
 	room.mu.Lock()
@@ -233,7 +235,21 @@ func (room *GameRoom) scheduleClose() {
 	}
 
 	log.Debug().Str("roomId", room.ID()).Msg("room scheduled for closing")
+	room.emptySince = time.Now()
 	room.closeTimer = time.AfterFunc(cmp.Or(room.keepEmpty, closeDelay), room.closeIfEmpty)
+}
+
+// makeWay closes the room if it is only open because it waits longer than usual. The caller has to call shutdown then.
+func (room *GameRoom) makeWay() bool {
+	room.mu.Lock()
+	defer room.mu.Unlock()
+	if room.closed || room.closeTimer == nil || time.Since(room.emptySince) < closeDelay {
+		return false
+	}
+	room.closeTimer.Stop()
+	room.closeTimer = nil
+	room.closed = true
+	return true
 }
 
 // closeIfEmpty closes the room unless a human reconnected

@@ -171,6 +171,31 @@ func TestARoundWaitsForEverybodyToComeBack(t *testing.T) {
 	})
 }
 
+func TestTheTurnWaitsForWhoeverComesBackSecond(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		o := goOnline(t)
+		a, _ := o.join("a", "")
+		b, w := o.join("b", "")
+		o.say(a, `{"t":"ready","ready":true}`)
+		o.say(b, `{"t":"ready","ready":true}`)
+		time.Sleep(5 * time.Second)
+		o.room.Leave(a) // on turn
+		o.room.Leave(b)
+		time.Sleep(4 * time.Minute)
+		o.join("b2", w["key"].(string))
+		time.Sleep(5 * time.Second)
+		if s := o.table(); s.Rolls != 0 {
+			t.Fatalf("the table played for a before a could come back: %+v", s)
+		}
+		time.Sleep(5 * time.Second)
+		if s := o.table(); s.Rolls == 0 {
+			t.Fatal("the table still waits for a")
+		}
+		o.room.Close()
+		time.Sleep(time.Second)
+	})
+}
+
 func TestTimeOfAnEmptyLobbyDoesNotCostASeat(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		o := goOnline(t)
