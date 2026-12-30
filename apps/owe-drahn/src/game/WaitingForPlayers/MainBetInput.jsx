@@ -6,6 +6,10 @@ import "./MainBetInput.scss";
 const MainBetInput = () => {
     const dispatch = useDispatch();
     const mainBetFromStore = useSelector(state => state.game.mainBet);
+    // The server refuses a bet from spectators
+    const isPlayer = useSelector(state =>
+        state.game.players.some(({ id }) => id === state.socket.clientId)
+    );
     const [localBet, setLocalBet] = useState(mainBetFromStore);
     const sendTimer = useRef(null);
 
@@ -46,6 +50,7 @@ const MainBetInput = () => {
                     className="bet-input"
                     min="0.01"
                     step="any"
+                    disabled={!isPlayer}
                     value={localBet}
                     onChange={handleMainBetChange}
                 />

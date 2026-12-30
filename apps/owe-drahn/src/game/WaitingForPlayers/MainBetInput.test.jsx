@@ -18,8 +18,10 @@ describe("MainBetInput", () => {
         vi.useFakeTimers();
         store = configureStore({
             reducer: {
-                game: (state = { mainBet: 1 }, action) =>
-                    action.type === "BET" ? { mainBet: action.mainBet } : state
+                game: (state = { mainBet: 1, players: [{ id: "anna" }] }, action) =>
+                    action.type === "BET" ? { ...state, mainBet: action.mainBet } : state,
+                socket: (state = { clientId: "anna" }, action) =>
+                    action.type === "WATCH" ? { clientId: "spectator" } : state
             }
         });
         render(
@@ -68,5 +70,11 @@ describe("MainBetInput", () => {
         cleanup();
         act(() => vi.advanceTimersByTime(1000));
         expect(setMainBet).not.toHaveBeenCalled();
+    });
+
+    it("can only be changed by players", () => {
+        expect(input().disabled).toBe(false);
+        act(() => store.dispatch({ type: "WATCH" }));
+        expect(input().disabled).toBe(true);
     });
 });

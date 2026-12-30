@@ -3,7 +3,9 @@ package owe_drahn
 import (
 	"bytes"
 	"encoding/json"
+	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,6 +15,35 @@ import (
 	"gameserver/internal/interfaces"
 	"gameserver/internal/testicles"
 )
+
+// logs keeps what the game logs. The global logger is only set once, before all tests, because the timers of
+// earlier tests can still use it.
+var logs logRecorder
+
+func TestMain(m *testing.M) {
+	log.Logger = zerolog.New(&logs)
+	os.Exit(m.Run())
+}
+
+type logRecorder struct {
+	mu     sync.Mutex
+	logged bytes.Buffer
+}
+
+func (r *logRecorder) Write(p []byte) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.logged.Write(p)
+	return os.Stderr.Write(p)
+}
+
+// take returns what was logged since the last call
+func (r *logRecorder) take() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	defer r.logged.Reset()
+	return r.logged.String()
+}
 
 // last decodes the newest message of a type that a player received
 func (tb *table) last(player int, msgType string, into any) {
@@ -102,14 +133,10 @@ func TestRollingInsteadOfChoosingIsNoError(t *testing.T) {
 	tb.must(1, "roll", nil)
 	tb.must(0, "loseLife", nil)
 
-	var logged bytes.Buffer
-	previous := log.Logger
-	t.Cleanup(func() { log.Logger = previous })
-	log.Logger = zerolog.New(&logged)
+	logs.take()
 	tb.must(0, "roll", nil)
-
-	if strings.Contains(logged.String(), `"level":"error"`) {
-		t.Errorf("unexpected error log:\n%s", logged.String())
+	if logged := logs.take(); !strings.Contains(logged, "setting next player") || strings.Contains(logged, `"level":"error"`) {
+		t.Errorf("expected logs without an error, got:\n%s", logged)
 	}
 	if tb.state.Players[tb.ids[0]].IsChoosing || tb.state.CurrentTurn != tb.ids[1] || tb.state.CurrentValue != 4 {
 		t.Error("the roll should count and end the turn")
