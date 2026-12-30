@@ -500,36 +500,90 @@ const useNarrow = () =>
         () => NARROW.matches
     );
 
-const PIPS = ["", "4", "08", "048", "0268", "02468", "035268"];
-/** Lives are a die lying in front of you. Owe drahn is turning it down by one. */
-export const LifeDie = ({ lives }: { lives: number }) => (
+const PIPS: [number, number][][] = [
+    [],
+    [[12, 12]],
+    [
+        [7, 17],
+        [17, 7]
+    ],
+    [
+        [6.5, 17.5],
+        [12, 12],
+        [17.5, 6.5]
+    ],
+    [
+        [7, 7],
+        [17, 7],
+        [7, 17],
+        [17, 17]
+    ],
+    [
+        [6.5, 6.5],
+        [17.5, 6.5],
+        [12, 12],
+        [6.5, 17.5],
+        [17.5, 17.5]
+    ],
+    [
+        [7, 6],
+        [17, 6],
+        [7, 12],
+        [17, 12],
+        [7, 18],
+        [17, 18]
+    ]
+];
+const DieFace = ({ n, className }: { n: number; className: string }) => (
     <svg
-        // A new number is a new die to React, so the css can turn it over.
-        key={lives}
-        viewBox="0 0 32 32"
-        aria-hidden="true"
-        className={`zs-die ${lives ? "" : "none"} ${lives === 1 ? "last" : ""}`}>
+        viewBox="0 0 24 24"
+        className={`${className} n${n}`}>
         <rect
-            x="1.5"
-            y="1.5"
-            width="29"
-            height="29"
-            rx="6"
+            x="1"
+            y="1"
+            width="22"
+            height="22"
+            rx="4.5"
         />
-        {lives ? (
-            [...PIPS[lives]!].map(c => (
+        {n ? (
+            PIPS[n]?.map(([x, y]) => (
                 <circle
-                    key={c}
-                    cx={8 + (+c % 3) * 8}
-                    cy={8 + Math.floor(+c / 3) * 8}
-                    r="3.1"
+                    key={`${x},${y}`}
+                    cx={x}
+                    cy={y}
+                    r={n === 1 ? 3.6 : 2.5}
                 />
             ))
         ) : (
-            <path d="M9 9l14 14M23 9L9 23" />
+            <path d="M7 7l10 10M17 7L7 17" />
         )}
     </svg>
 );
+/** Your lives are a die in front of you, the way it is played at a real table: owe drahn turns it down by one. */
+export function LifeDie({ lives }: { lives: number }) {
+    const [turn, setTurn] = useState({ from: lives, to: lives, key: 0 });
+    useLayoutEffect(() => {
+        setTurn(t =>
+            t.to === lives ? t : { from: lives < t.to ? t.to : lives, to: lives, key: t.key + 1 }
+        );
+    }, [lives]);
+    return (
+        <i
+            aria-hidden="true"
+            className={`zs-die ${turn.from > turn.to ? "down" : ""}`}>
+            <i key={turn.key}>
+                <DieFace
+                    n={turn.from}
+                    className="front"
+                />
+                <DieFace
+                    n={turn.to}
+                    className="top"
+                />
+            </i>
+        </i>
+    );
+}
 const livesLeft = (n: number) => (n ? `${n} ${n > 1 ? "lives" : "life"}` : "dead");
 
 interface TagProps {

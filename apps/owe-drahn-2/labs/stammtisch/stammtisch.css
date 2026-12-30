@@ -75,20 +75,13 @@
     pointer-events: none;
 }
 .st .zs-news .zs-die {
-    width: 32px;
-    height: 32px;
+    --d: 32px;
 }
 .st .zs-news {
     height: 34px;
 }
 .st .zs .zs-tag {
-    grid-auto-flow: column;
-    gap: 7px;
     min-width: 0;
-}
-.st .zs-tag .zs-die {
-    width: 24px;
-    height: 24px;
 }
 /* Up to thirty at one table. */
 .st.full .zs .zs-tag:not(.turn, .aimed) {

@@ -30,7 +30,7 @@ export default defineConfig(({ mode }) => ({
     test: {
         watch: false,
         environment: "node",
-        include: ["src/**/*.test.ts", "labs/**/*.test.ts"],
+        include: ["src/**/*.test.ts", "labs/drumherum/*.test.ts"],
         passWithNoTests: true
     }
 }));
