@@ -1,9 +1,8 @@
 import { applyMiddleware, compose } from "@reduxjs/toolkit";
 import * as Sentry from "@sentry/react";
-import { createBrowserHistory } from "history";
 import { createRoot } from "react-dom/client";
 import { Provider } from "react-redux";
-import { BrowserRouter } from "react-router-dom";
+import { BrowserRouter } from "react-router";
 import { legacy_createStore as createStore } from "redux";
 
 import App from "./App.jsx";
@@ -29,8 +28,6 @@ Sentry.init({
     ]
 });
 
-export const history = createBrowserHistory();
-
 const composeEnhancers =
     typeof window === "object" && window.__REDUX_DEVTOOLS_EXTENSION_COMPOSE__
         ? window.__REDUX_DEVTOOLS_EXTENSION_COMPOSE__({})
@@ -42,7 +39,7 @@ const enhancer = composeEnhancers(
     applyMiddleware(settingsMiddleware, feedMiddleware, socketMiddleware)
 );
 
-const store = createStore(createRootReducer(history), enhancer);
+const store = createStore(createRootReducer(), enhancer);
 
 // Start WebSocket connection after store is fully initialized
 getConnectionManager().start();

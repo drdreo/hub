@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { useNavigate } from "react-router-dom"; // Use this hook for navigation
+import { useNavigate } from "react-router"; // Use this hook for navigation
 import { useFirebase } from "../auth/Firebase"; // Custom hook for Firebase context
 import SignInGoogle from "../auth/SignIn/SignIn";
 import { gameLeave } from "../game/game.actions";

@@ -13,8 +13,5 @@
             "import": "./src/index.ts",
             "default": "./src/index.ts"
         }
-    },
-    "devDependencies": {
-        "@angular/forms": "catalog:"
     }
 }

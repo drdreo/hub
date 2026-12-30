@@ -46,7 +46,7 @@ const allowList = [
 @WebSocketGateway({
     cors: {
         origin: (origin, callback) => {
-            if (allowList.includes(origin)) {
+            if (origin && allowList.includes(origin)) {
                 callback(null, true);
             } else {
                 callback(new Error("Not allowed by CORS"));

@@ -1,14 +1,13 @@
-/// <reference types='vitest' />
 import { sentryVitePlugin } from "@sentry/vite-plugin";
-import react from "@vitejs/plugin-react-swc";
+import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 import { ViteImageOptimizer } from "vite-plugin-image-optimizer";
 
 export default defineConfig(({ mode }) => ({
-    root: __dirname,
+    root: import.meta.dirname,
     cacheDir: "../../node_modules/.vite/apps/owe-drahn",
     mode,
-    envDir: __dirname,
+    envDir: import.meta.dirname,
     server: {
         port: 4200,
         host: true
@@ -27,18 +26,11 @@ export default defineConfig(({ mode }) => ({
             disable: process.env.NODE_ENV !== "production"
         })
     ],
-    // Uncomment this if you are using workers.
-    // worker: {
-    //  plugins: [ nxViteTsPaths() ],
-    // },
     build: {
         outDir: "./dist",
         emptyOutDir: true,
         reportCompressedSize: true,
-        sourcemap: true,
-        commonjsOptions: {
-            transformMixedEsModules: true
-        }
+        sourcemap: true
     },
     test: {
         watch: false,
