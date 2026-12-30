@@ -98,6 +98,17 @@ func Play(ctx context.Context, o Options) (result Result, err error) {
 
 	strategy := strategies[o.Game]
 	answered := make(map[*Player]string) // what each player already reacted to
+	// next returns the move that p owes to what it received so far, or sets the outcome
+	next := func(p *Player) Move {
+		if result.Outcome = strategy.outcome(p); result.Outcome != "" {
+			return Move{}
+		}
+		move := strategy.next(p, t)
+		if move.on == answered[p] {
+			return Move{}
+		}
+		return move
+	}
 	for {
 		if ctx.Err() != nil {
 			return result, fmt.Errorf("no winner after %d moves: %w", result.Moves, ctx.Err())
@@ -112,27 +123,33 @@ func Play(ctx context.Context, o Options) (result Result, err error) {
 				continue
 			}
 			idle = false
-			if outcome := strategy.outcome(p); outcome != "" {
-				result.Outcome = outcome
-				return result, nil
-			}
-
-			move := strategy.next(p, t)
-			if move.Type == "" || move.on == answered[p] {
-				continue
-			}
-			// Right before a move, because then nobody else acts on the update that a reconnect causes
-			if o.ReconnectAfter > 0 && i == 0 && p.moves == o.ReconnectAfter {
-				o.ReconnectAfter = 0
-				if err := p.Reconnect(); err != nil {
+			move := next(p)
+			if move.Type != "" {
+				time.Sleep(o.ReactionTime)
+				// Right before a move, because then nobody else acts on the update that a reconnect causes
+				if o.ReconnectAfter > 0 && i == 0 && p.moves == o.ReconnectAfter {
+					o.ReconnectAfter = 0
+					if err := p.Reconnect(); err != nil {
+						return result, err
+					}
+				}
+				// The table may have changed during the pause, for example because a browser reloaded
+				if _, err := p.readAll(); err != nil {
 					return result, err
 				}
-				if move = strategy.next(p, t); move.Type == "" {
-					continue
+				move = next(p)
+			}
+			if result.Outcome != "" {
+				if o.ReconnectAfter > 0 {
+					return result, fmt.Errorf("%s before %s made %d moves, so it never reconnected",
+						result.Outcome, t.Players[0].Name, o.ReconnectAfter)
 				}
+				return result, nil
+			}
+			if move.Type == "" {
+				continue
 			}
 			answered[p] = move.on
-			time.Sleep(o.ReactionTime)
 			if err := p.Send(move.Type, move.Data); err != nil {
 				return result, errors.Join(fmt.Errorf("%s could not send %s", p.Name, move.Type), err)
 			}

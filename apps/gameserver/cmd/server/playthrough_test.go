@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"regexp"
 	"testing"
 	"time"
 
@@ -23,19 +24,25 @@ func TestPlaythrough(t *testing.T) {
 		tell_it.NewGame(nil),
 		tictactoe.NewTicTacToe(),
 	)
+	const (
+		playerWon = `^p\d+ won$`
+		symbolWon = `^[XO] won$`
+		stories   = `^3 stories: p\d: p\d writes .+ \| p\d: p\d writes .+ \| p\d: p\d writes .+$`
+	)
 	tests := []struct {
-		name string
+		name    string
+		outcome string // regular expression
 		playtest.Options
 	}{
-		{"dicegame", playtest.Options{Game: "dicegame"}},
-		{"dicegame with a reconnect", playtest.Options{Game: "dicegame", ReconnectAfter: 3}},
-		{"owedrahn", playtest.Options{Game: "owedrahn"}},
-		{"owedrahn with a full table", playtest.Options{Game: "owedrahn", Players: 10}},
-		{"owedrahn with a reconnect", playtest.Options{Game: "owedrahn", Players: 3, ReconnectAfter: 3}},
-		{"tellit", playtest.Options{Game: "tellit", Players: 3}},
-		{"tellit with a reconnect", playtest.Options{Game: "tellit", Players: 3, ReconnectAfter: 3}},
-		{"tictactoe", playtest.Options{Game: "tictactoe"}},
-		{"tictactoe with a reconnect", playtest.Options{Game: "tictactoe", ReconnectAfter: 2}},
+		{"dicegame", playerWon, playtest.Options{Game: "dicegame"}},
+		{"dicegame with a reconnect", playerWon, playtest.Options{Game: "dicegame", ReconnectAfter: 3}},
+		{"owedrahn", playerWon, playtest.Options{Game: "owedrahn"}},
+		{"owedrahn with a full table", playerWon, playtest.Options{Game: "owedrahn", Players: 10}},
+		{"owedrahn with a reconnect", playerWon, playtest.Options{Game: "owedrahn", Players: 3, ReconnectAfter: 3}},
+		{"tellit", stories, playtest.Options{Game: "tellit", Players: 3}},
+		{"tellit with a reconnect", stories, playtest.Options{Game: "tellit", Players: 3, ReconnectAfter: 3}},
+		{"tictactoe", symbolWon, playtest.Options{Game: "tictactoe"}},
+		{"tictactoe with a reconnect", symbolWon, playtest.Options{Game: "tictactoe", ReconnectAfter: 2}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -49,6 +56,9 @@ func TestPlaythrough(t *testing.T) {
 			}
 			if err != nil {
 				t.Fatal(err)
+			}
+			if !regexp.MustCompile(tt.outcome).MatchString(result.Outcome) {
+				t.Errorf("outcome %q does not match %s", result.Outcome, tt.outcome)
 			}
 			t.Logf("%s after %d moves in %s", result.Outcome, result.Moves, result.Took.Round(time.Millisecond))
 		})

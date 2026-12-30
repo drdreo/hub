@@ -21,9 +21,9 @@ Play the affected game to its end after changing the game server or a game clien
 - **Every game, automatically**: `cd apps/gameserver && go test ./cmd/server -run TestPlaythrough -v` prints every message.
 - **Local server**: `STAGE=development PORT=6970 go run ./cmd/server` in `apps/gameserver`. Port 6969 is the default and may be used by another agent, so pick a free one.
 - **One game on that server**: `go run ./cmd/play -url ws://localhost:6970/ws -game owedrahn -players 3`. It exits with 1 if the game breaks. `-h` lists the options, such as `-reconnect-after`.
-- **Your own moves**: add `-manual` and send one move per line, also forbidden ones: `printf 'p1 ready true\np2 ready true\nturn roll\n' | go run ./cmd/play -game owedrahn -manual`. The commands are described in `internal/playtest/manual.go`.
+- **Your own moves**: add `-manual` and send one move per line, also forbidden ones: `printf 'p1 ready true\np2 ready true\nturn roll\n' | go run ./cmd/play -url ws://localhost:6970/ws -game owedrahn -manual`. The commands are described in `internal/playtest/manual.go`.
 - **Predictable dice**: start the server with `DICE=5,5,6` to decide the first rolls. After that they are random.
-- **In the browser**: start the client with `VITE_GAMESERVER_URL=http://localhost:6970 nx serve owe-drahn --port 4270`, join a room there, and seat an opponent with `go run ./cmd/play -url ws://localhost:6970/ws -game owedrahn -room <room> -players 1 -reaction-time 2s`. Owe Drahn is the only game with a client in this repository.
+- **In the browser**: start the client with `VITE_GAMESERVER_URL=http://localhost:6970 nx serve owe-drahn --port 4270`, join a room there, and seat an opponent with `go run ./cmd/play -url ws://localhost:6970/ws -game owedrahn -room <room> -players 1 -reaction-time 2s -timeout 30m`. Owe Drahn is the only game with a client in this repository.
 - **New game**: add a strategy in `internal/playtest/strategies.go` and a case in `TestPlaythrough`.
 
 ## Code Style
