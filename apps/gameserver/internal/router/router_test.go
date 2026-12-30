@@ -3,6 +3,7 @@ package router
 import (
 	"context"
 	"errors"
+	"fmt"
 	testgame "gameserver/games/test"
 	"gameserver/internal/client"
 	"gameserver/internal/game"
@@ -10,7 +11,10 @@ import (
 	"gameserver/internal/protocol"
 	"gameserver/internal/room"
 	"gameserver/internal/session"
+	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 func TestRouter(t *testing.T) {
@@ -374,4 +378,68 @@ func TestRefusedReconnectLeavesTheRoom(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestJoinWithLongRoomNameFails(t *testing.T) {
+	registry := game.NewRegistry()
+	testgame.RegisterTestGame(registry)
+	roomManager := room.NewRoomManager(registry)
+	defer roomManager.Stop()
+	router := NewRouter(context.Background(), client.NewManager(), roomManager, registry)
+
+	c := client.NewClientMock("c")
+	router.HandleMessage(c, CreateMessage("join_room", map[string]any{
+		"gameType": "testGame", "playerName": "p", "roomId": strings.Repeat("x", 1000),
+	}))
+
+	messages := c.GetSentMessages()
+	if len(messages) != 1 || messages[0].Type != "join_room_result" || messages[0].Error != room.ErrRoomNameTooLong.Error() {
+		t.Errorf("expected join_room_result with %q, got %+v", room.ErrRoomNameTooLong, messages)
+	}
+}
+
+func TestRoomListUpdatesAreThrottled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		registry := game.NewRegistry()
+		testgame.RegisterTestGame(registry)
+		clientManager := client.NewManager()
+		roomManager := room.NewRoomManager(registry)
+		defer roomManager.Stop()
+		router := NewRouter(t.Context(), clientManager, roomManager, registry)
+		roomManager.SetRoomListChangeCallback(router.BroadcastRoomListChange)
+		lobby := client.NewClientMock("lobby")
+		clientManager.RegisterClient(lobby, "testGame")
+
+		createRooms := func(prefix string, count int) {
+			for i := range count {
+				name := fmt.Sprintf("%s-%d", prefix, i)
+				options := interfaces.CreateRoomOptions{GameType: "testGame", RoomID: &name}
+				if _, err := roomManager.CreateRoom(t.Context(), options); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		expect := func(when string, updates, rooms int) {
+			t.Helper()
+			synctest.Wait()
+			messages := lobby.GetSentMessages()
+			if len(messages) != updates {
+				t.Fatalf("%s: expected %d updates, got %d", when, updates, len(messages))
+			}
+			if got := len(messages[updates-1].Data.([]RoomListInfo)); got != rooms {
+				t.Errorf("%s: expected %d rooms in the last update, got %d", when, rooms, got)
+			}
+		}
+
+		createRooms("first", 1)
+		expect("after the first change", 1, 1)
+		createRooms("second", 20)
+		expect("right after more changes", 1, 1)
+		time.Sleep(roomListInterval)
+		expect("one interval later", 2, 21)
+		time.Sleep(10 * roomListInterval)
+		expect("without changes", 2, 21)
+		createRooms("third", 1)
+		expect("after a quiet time", 3, 22)
+	})
 }
