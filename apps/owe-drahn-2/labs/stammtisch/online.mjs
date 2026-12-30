@@ -105,6 +105,18 @@ async function friends() {
     ok(!(await b.getByText("your friends are made up").count()), "nobody is made up");
     await button(b, "Raise the stake").click();
     await until(a, "a new stake shows up for everybody", () => extras.stake.value === 10);
+    // Bets are made here, before the round.
+    await button(b, "Bet against Gustl").tap();
+    await button(b, "5 chips").tap();
+    await b.waitForTimeout(600);
+    await shot(b, "slip");
+    await button(b, "Outlive Gustl").tap();
+    await button(b, "Done").tap();
+    await a.getByRole("alertdialog").waitFor();
+    await a.waitForTimeout(600);
+    await shot(a, "asked");
+    await a.getByRole("alertdialog").getByRole("button", { name: "Passt" }).click();
+    await until(b, "a bet is offered and taken", () => extras.bets.value[0]?.status === "on");
     await shot(a, "lobby-desktop");
     await shot(b, "lobby-phone");
 
@@ -116,15 +128,10 @@ async function friends() {
         () => game.view.value.phase === "playing" && !game.view.value.busy
     );
 
-    // Before the first roll the count is 0, so bets are open.
-    await b.locator(".zs-tabs button", { hasText: "Bet" }).tap();
-    await b.getByRole("radio", { name: "Gustl" }).tap();
-    await button(b, "5 chips").tap();
-    await button(b, "Outlive Gustl").tap();
-    await a.getByRole("alertdialog").waitFor();
-    await shot(a, "asked");
-    await button(a, "Passt").click();
-    await until(b, "a bet is offered and taken", () => extras.bets.value[0]?.status === "on");
+    await b.locator(".zs-tabs button", { hasText: "Bets" }).tap();
+    ok(await b.locator(".zs-slip li", { hasText: "running" }).isVisible(), "the bet can be watched");
+    ok(!(await b.locator(".zs-slip .go").count()), "but nobody can make a new one");
+    await shot(b, "watching-bets");
 
     const c = await person("Zenzi", PHONE, `/${link}`);
     await c.getByLabel("They call you").fill("Zenzi");
@@ -206,6 +213,10 @@ async function bots() {
         id => game.view.value.players.map(p => p.id)[1] === id && game.view.value.players.length === 2,
         second.id
     );
+    await a.evaluate(id => extras.propose(id, 5), second.id);
+    await until(a, "a bot answers a bet", () =>
+        ["on", "declined"].includes(extras.bets.value[0]?.status)
+    );
     await act(a, "ready").tap();
     await until(
         a,
@@ -213,9 +224,11 @@ async function bots() {
         () => game.view.value.phase === "playing" && !game.view.value.busy
     );
     await a.evaluate(id => extras.propose(id, 5), second.id);
-    await until(a, "a bot answers a bet", () =>
-        ["on", "declined"].includes(extras.bets.value[0]?.status)
-    );
+    await a
+        .getByText("Bets are made before the round starts.")
+        .first()
+        .waitFor({ state: "attached", timeout: 4000 });
+    ok((await see(a)).bets.length === 1, "the server refuses bets during the round");
 }
 
 async function goodbye() {

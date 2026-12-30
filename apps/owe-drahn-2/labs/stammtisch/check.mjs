@@ -32,6 +32,23 @@ const check = async (w, h) => {
     const bots = await p.evaluate(() =>
         lab.room.room.state.players.filter(x => x.id !== "me").map(x => ({ id: x.id, name: x.name }))
     );
+    const slip = p.getByRole("dialog", { name: "Bets" }),
+        button = name => p.getByRole("button", { name });
+    await button(`Bet against ${bots[0].name}`).tap();
+    ok(await slip.isVisible(), "tapping a face in the lobby opens the slip");
+    const inside = await slip.evaluate(e => {
+        const r = e.getBoundingClientRect();
+        return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
+    });
+    ok(inside, "and it fits the screen");
+    await button("5 chips").tap();
+    await button(`Outlive ${bots[0].name}`).tap();
+    ok(
+        await p.evaluate(id => lab.x.bets.value.some(b => b.from === "me" && b.to === id), bots[0].id),
+        "a bet goes out"
+    );
+    await button("Done").tap();
+    ok(await slip.isHidden(), "and the slip goes away");
     const sheet = p.locator("#zs-body"),
         tab = n => p.locator(".zs-tabs button", { hasText: n }),
         tag = n => p.locator(".zs-tag", { hasText: n });
@@ -57,12 +74,14 @@ const check = async (w, h) => {
     await p.touchscreen.tap(w / 2, 20);
     ok(await sheet.isHidden(), "a tap beside it puts it away");
     await tab("Bet").tap();
-    await p.getByRole("radio", { name: bots[0].name }).tap();
-    await p.getByRole("button", { name: "5 chips" }).tap();
-    await p.getByRole("button", { name: `Outlive ${bots[0].name}` }).tap();
+    ok(!(await sheet.locator(".go").count()), "nobody can bet once the round runs");
     ok(
-        await p.evaluate(id => lab.x.bets.value.some(b => b.from === "me" && b.to === id), bots[0].id),
-        "a bet goes out"
+        await p.evaluate(id => {
+            const n = lab.x.bets.value.length;
+            lab.x.propose(id, 5);
+            return lab.x.bets.value.length === n;
+        }, bots[1].id),
+        "not even with a trick"
     );
     await set({ turn: "me" });
     await p.waitForTimeout(200);
@@ -97,7 +116,16 @@ const full = async () => {
             lab.d.receive({ t: "welcome", you: "me", state: structuredClone(s) });
         }, more);
     const last = people.at(-1),
-        tag = p.getByRole("button", { name: `${last.name},` });
+        slip = p.getByRole("dialog", { name: "Bets" });
+    await p.getByRole("button", { name: "Bet", exact: true }).tap();
+    await slip.getByRole("radio", { name: last.name }).tap();
+    await slip.getByRole("button", { name: `Outlive ${last.name}` }).tap();
+    ok(
+        await p.evaluate(id => lab.x.bets.value.some(b => b.from === "me" && b.to === id), last.id),
+        "a bet against the last one"
+    );
+    await slip.getByRole("button", { name: "Done" }).tap();
+    const tag = p.getByRole("button", { name: `${last.name},` });
     await set({ turn: people[12].id });
     await p.waitForTimeout(400);
     const seen = await p.evaluate(() =>
@@ -115,13 +143,6 @@ const full = async () => {
     ok(names.join() === people[12].name, `only whose turn it is has a name: ${names}`);
     await tag.tap();
     ok(await p.getByText(`At ${last.name}`).isVisible(), "tapping the last one's die aims there");
-    await p.locator(".zs-tabs button", { hasText: "Bet" }).tap();
-    await p.getByRole("radio", { name: last.name }).tap();
-    await p.getByRole("button", { name: `Outlive ${last.name}` }).tap();
-    ok(
-        await p.evaluate(id => lab.x.bets.value.some(b => b.from === "me" && b.to === id), last.id),
-        "a bet against the last one"
-    );
     await set({ choosing: true, total: 0 });
     await p.locator(".zs-victims button", { hasText: last.name }).tap();
     ok((await p.evaluate(() => lab.room.room.state.turn)) === last.id, "and the turn can go there");

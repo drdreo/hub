@@ -1,9 +1,9 @@
 import { Cell } from "../../src/cell.ts";
 import type { runLab } from "../../src/labs/lab.ts";
-import { BETS_CLOSE, type Bet, type TableExtras } from "../../src/net/extras.ts";
+import { type Bet, type TableExtras } from "../../src/net/extras.ts";
 import type { Act } from "../../src/stage/act.ts";
 
-export { BETS_CLOSE, STAKES, type Bet, type TableExtras } from "../../src/net/extras.ts";
+export { STAKES, type Bet, type TableExtras } from "../../src/net/extras.ts";
 
 type Lab = ReturnType<typeof runLab>;
 
@@ -19,6 +19,12 @@ export class Local implements TableExtras {
     act: Act = {
         name: "extras",
         on: {
+            // Nobody said yes in time.
+            started: () => {
+                this.bets.value = this.bets.value.map(b =>
+                    b.status === "open" ? { ...b, status: "void" } : b
+                );
+            },
             died: e => this.settle(e.id),
             left: (e, ctx) => {
                 // Walking out of a round is not a way out of a bet.
@@ -45,6 +51,9 @@ export class Local implements TableExtras {
             }
         }
     };
+    private get lobby() {
+        return !this.lab || this.lab.d.view.value.phase === "lobby";
+    }
     bind(lab: Lab) {
         this.lab = lab;
     }
@@ -85,6 +94,7 @@ export class Local implements TableExtras {
     }
     /** Locally anyone can offer: the bots do it too. */
     offer(from: string, to: string, amount: number) {
+        if (!this.lobby) return;
         // One bet per pair, and one question at a time.
         const live = this.bets.value.filter(b => b.status === "open" || b.status === "on");
         if (live.some(b => b.status === "open" && b.from === from)) return;
@@ -92,9 +102,7 @@ export class Local implements TableExtras {
         this.add({ from, to, amount, status: "open" });
     }
     answer(bet: string, yes: boolean) {
-        // Or people would wait until the other one is in trouble.
-        const v = this.lab?.d.view.value;
-        if (yes && v?.phase === "playing" && v.total >= BETS_CLOSE) return;
+        if (!this.lobby) return;
         this.bets.value = this.bets.value.map(b =>
             b.id === bet && b.status === "open" ? { ...b, status: yes ? "on" : "declined" } : b
         );

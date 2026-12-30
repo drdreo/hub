@@ -308,7 +308,7 @@ for (const [w, h] of only && only !== "a"
     await p.getByRole("button", { name: /^Send .* home/ }).click();
     ok((await p.getByRole("button", { name: /^Send .* home/ }).count()) === 0, "a bot comes and goes");
     ok(
-        await p.getByRole("img", { name: /^Kathi/ }).isVisible(),
+        await p.getByRole("button", { name: /^Kathi/ }).isVisible(),
         "removing a bot leaves the friends alone"
     );
     await button("Raise the stake").click();

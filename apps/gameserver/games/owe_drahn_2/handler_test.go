@@ -71,12 +71,15 @@ func last(t *testing.T, c *client.ClientMock, kind string) M {
 	return all[len(all)-1]
 }
 
-// playing seats three people, a, b and c, and starts. The rng makes a go first and every roll a 1.
-func playing(t *testing.T) (s *seated, a, b, c *client.ClientMock) {
+// playing seats three people, a, b and c, lets them do something in the lobby, and starts. The rng makes a go first and every roll a 1.
+func playing(t *testing.T, lobby ...func(s *seated, a, b, c interfaces.Client)) (s *seated, a, b, c *client.ClientMock) {
 	s = open(t)
 	a, _, _ = s.join("a", "")
 	b, _, _ = s.join("b", "")
 	c, _, _ = s.join("c", "")
+	for _, do := range lobby {
+		do(s, a, b, c)
+	}
 	for _, x := range []*client.ClientMock{a, b, c} {
 		s.must(x, M{"t": "ready", "ready": true})
 	}

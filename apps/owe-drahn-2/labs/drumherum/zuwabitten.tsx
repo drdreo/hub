@@ -11,6 +11,7 @@ import type { Director } from "../../src/stage/director.ts";
 import { Local, STAKES, type TableExtras } from "./extras.ts";
 import { Face, FACE_NAMES, lookColour } from "./faces.tsx";
 import { qr } from "./qr.ts";
+import { Slip } from "./zuaschaun.tsx";
 import { buzz, calm, fonts, memory, pick, query } from "./shared.tsx";
 import { complete, newWord, readWord, slug } from "./words.ts";
 import "./zuwabitten.css";
@@ -513,7 +514,21 @@ function Table({ d, x, word, friends, leave }: TableProps) {
         me = useCell(d.me),
         err = useCell(d.error),
         stake = useCell(x.stake),
-        chips = useCell(x.chips);
+        chips = useCell(x.chips),
+        bets = useCell(x.bets);
+    /** The open betting slip, and against whom. */
+    const [slip, setSlip] = useState<{ against: string | null } | null>(null),
+        paper = useRef<HTMLDialogElement>(null);
+    const name = (id: string) =>
+            id === me ? "you" : (v.players.find(p => p.id === id)?.name ?? "somebody"),
+        asked = bets.find(b => b.to === me && b.status === "open"),
+        running = bets.filter(b => b.status === "on" && (b.from === me || b.to === me)).length,
+        lobby = v.phase === "lobby";
+    useEffect(() => {
+        // Too late once the round starts.
+        if (slip && lobby) paper.current?.showModal();
+        else paper.current?.close();
+    }, [slip, lobby]);
     const [said, setSaid] = useState(""),
         [big, setBig] = useState(false),
         dialog = useRef<HTMLDialogElement>(null);
@@ -646,6 +661,7 @@ function Table({ d, x, word, friends, leave }: TableProps) {
                                         buzz(12);
                                         d.send({ t: "ready", ready: !p.ready });
                                     }}
+                                    onBet={() => setSlip({ against: p.id })}
                                     onKick={() => d.send({ t: "removeBot", target: p.id })}
                                 />
                             ) : (
@@ -662,21 +678,51 @@ function Table({ d, x, word, friends, leave }: TableProps) {
                 })}
             </ul>
             <footer className="zu-go">
-                <p
-                    className={`zu-line ${err ? "bad" : ""}`}
-                    role="status">
-                    {line}
-                </p>
-                <button
-                    className={`zu-cta ${I?.ready ? "in" : ""}`}
-                    data-act="ready"
-                    disabled={alone}
-                    onClick={() => {
-                        buzz(I?.ready ? 8 : [12, 30, 20]);
-                        d.send({ t: "ready", ready: !I?.ready });
-                    }}>
-                    {I?.ready ? "Wait, not yet" : "Passt, count me in"}
-                </button>
+                {asked ? (
+                    <div
+                        className="zu-asked"
+                        role="alertdialog"
+                        aria-label="A bet for you">
+                        <p>
+                            <b>{name(asked.from)}</b> bets {asked.amount} on living longer than you.
+                        </p>
+                        <button onClick={() => x.answer(asked.id, false)}>Na</button>
+                        <button
+                            className="yes"
+                            onClick={() => {
+                                buzz(14);
+                                x.answer(asked.id, true);
+                            }}>
+                            Passt
+                        </button>
+                    </div>
+                ) : (
+                    <p
+                        className={`zu-line ${err ? "bad" : ""}`}
+                        role="status">
+                        {line}
+                    </p>
+                )}
+                <div className="zu-both">
+                    <button
+                        className="zu-bet"
+                        disabled={alone}
+                        aria-label={running ? `Bet. ${running} running.` : "Bet"}
+                        onClick={() => setSlip({ against: null })}>
+                        Bet
+                        {running > 0 && <i>{running}</i>}
+                    </button>
+                    <button
+                        className={`zu-cta ${I?.ready ? "in" : ""}`}
+                        data-act="ready"
+                        disabled={alone}
+                        onClick={() => {
+                            buzz(I?.ready ? 8 : [12, 30, 20]);
+                            d.send({ t: "ready", ready: !I?.ready });
+                        }}>
+                        {I?.ready ? "Wait, not yet" : "Passt, I'm in"}
+                    </button>
+                </div>
                 {friends && (
                     <p className="zu-demo">
                         Prototype: your friends are made up.
@@ -685,6 +731,27 @@ function Table({ d, x, word, friends, leave }: TableProps) {
                     </p>
                 )}
             </footer>
+            <dialog
+                ref={paper}
+                className="zu-slip"
+                aria-label="Bets"
+                onClose={() => setSlip(null)}
+                onClick={e => e.target === e.currentTarget && setSlip(null)}>
+                {slip && (
+                    <div className="zs">
+                        <Slip
+                            key={slip.against}
+                            {...{ v, me: me ?? "", x, bets, name }}
+                            against={slip.against}
+                        />
+                        <button
+                            className="done"
+                            onClick={() => setSlip(null)}>
+                            Done
+                        </button>
+                    </div>
+                )}
+            </dialog>
             <dialog
                 ref={dialog}
                 className="zu-dialog"
@@ -737,10 +804,11 @@ interface MatProps {
     mine: boolean;
     chips?: number;
     onFlip(): void;
+    onBet(): void;
     onKick(): void;
 }
 /** A seat is a beer mat. Face up: still talking. Flipped: ready. */
-function Mat({ p, i, mine, chips, onFlip, onKick }: MatProps) {
+function Mat({ p, i, mine, chips, onFlip, onBet, onKick }: MatProps) {
     const bot = p.bot && !p.id.startsWith("friend-");
     const style = {
         "--look": lookColour(p.look),
@@ -784,12 +852,12 @@ function Mat({ p, i, mine, chips, onFlip, onKick }: MatProps) {
                     {inside}
                 </button>
             ) : (
-                <span
+                <button
                     className="zu-flip"
-                    role="img"
-                    aria-label={label}>
+                    aria-label={`${label}. Bet against ${p.name}.`}
+                    onClick={onBet}>
                     {inside}
-                </span>
+                </button>
             )}
             {bot && (
                 <button

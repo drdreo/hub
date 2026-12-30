@@ -7,7 +7,7 @@ import type { Act, View } from "../../src/stage/act.ts";
 import { ease } from "../../src/stage/clock.ts";
 import type { Director } from "../../src/stage/director.ts";
 import { barflies } from "./barflies.ts";
-import { BETS_CLOSE, Local, type Bet, type TableExtras } from "./extras.ts";
+import { Local, type Bet, type TableExtras } from "./extras.ts";
 import { Face, lookColour } from "./faces.tsx";
 import { flings, SAY, THINGS, type Thing } from "./flings.ts";
 import { frame } from "./frame.ts";
@@ -252,7 +252,7 @@ export function Table({ d, x, desk, noLobby, pullUp }: Props) {
         setTimeout(() => setHoarse(false), 700);
     };
     const kills = [1, 2, 4, 5, 6].filter(n => v.total + n > LIMIT);
-    const asked = bets.find(b => b.to === me && b.status === "open");
+    const asked = noLobby ? undefined : bets.find(b => b.to === me && b.status === "open");
     const words = dead
         ? ["kumm", "trau", "nix", "geh", "oida", "baba"]
         : ["trau", "owe", "geh", "nix", "oida", "baba"];
@@ -305,7 +305,6 @@ export function Table({ d, x, desk, noLobby, pullUp }: Props) {
                         <button onClick={() => x.answer(asked.id, false)}>Na</button>
                         <button
                             className="yes"
-                            disabled={playing && v.total >= BETS_CLOSE}
                             onClick={() => x.answer(asked.id, true)}>
                             Passt
                         </button>
@@ -331,7 +330,7 @@ export function Table({ d, x, desk, noLobby, pullUp }: Props) {
                     {(
                         [
                             ["say", "Heckle"],
-                            ["bet", "Bet"],
+                            ["bet", v.phase === "lobby" ? "Bet" : "Bets"],
                             ["tally", signed(chips[me] ?? 0)]
                         ] as const
                     ).map(([id, label]) => (
@@ -408,7 +407,7 @@ export function Table({ d, x, desk, noLobby, pullUp }: Props) {
                             ))}
                         </div>
                     ) : tab === "bet" ? (
-                        <Slip {...{ v, me, dead: dead || !I, x, bets, name }} />
+                        <Slip {...{ v, me, x, bets, name }} />
                     ) : (
                         <Tally {...{ v, me, chips, stake }} />
                     )}
@@ -626,20 +625,20 @@ function Tag({ p, v, desk, aimed, onAim }: TagProps) {
 interface SlipProps {
     v: View;
     me: string;
-    dead: boolean;
     x: TableExtras;
     bets: Bet[];
     name(id: string): string;
+    /** Already picked. */ against?: string | null;
 }
-/** Two players bet on themselves: whoever survives longer gets the money. The dead can only watch. */
-function Slip({ v, me, dead, x, bets, name }: SlipProps) {
-    const [on, setOn] = useState<string | null>(null),
+/** Two players bet on themselves: whoever survives longer gets the money. Once the round runs you can only watch. */
+export function Slip({ v, me, x, bets, name, against = null }: SlipProps) {
+    const watch = v.phase !== "lobby" || !v.players.some(p => p.id === me);
+    const [on, setOn] = useState<string | null>(against),
         [amount, setAmount] = useState(5);
     const live = (b: Bet) => b.status === "open" || b.status === "on",
         taken = (id: string) =>
             bets.some(b => live(b) && [b.from, b.to].includes(id) && [b.from, b.to].includes(me)),
         field = v.players.filter(p => p.lives && p.id !== me),
-        closed = v.phase === "playing" && v.total >= BETS_CLOSE,
         asking = bets.find(b => b.from === me && b.status === "open"),
         who = field.find(p => p.id === on && !taken(p.id));
     // My own bets first, then everybody else's.
@@ -647,21 +646,17 @@ function Slip({ v, me, dead, x, bets, name }: SlipProps) {
         rows = [
             ...bets.filter(b => own(b)).reverse(),
             ...bets.filter(b => !own(b) && b.status !== "open" && b.status !== "declined").reverse()
-        ].slice(0, dead ? 4 : 2);
+        ].slice(0, watch ? 4 : 2);
     const seat = (id: string) => v.players.find(p => p.id === id);
     return (
-        <div className={`zs-slip ${dead ? "watch" : ""}`}>
+        <div className={`zs-slip ${watch ? "watch" : ""}`}>
             <h2>
-                {dead ? "Who lives longer?" : "You or them?"}
+                {watch ? "Who lives longer?" : "You or them?"}
                 <small>
-                    {dead
-                        ? "the winner takes the chips"
-                        : closed
-                          ? `closed from ${BETS_CLOSE} up`
-                          : "whoever lives longer gets it"}
+                    {watch ? "bets are made before the round" : "whoever lives longer gets it"}
                 </small>
             </h2>
-            {!dead && (
+            {!watch && (
                 <>
                     <div
                         className="field"
@@ -702,13 +697,13 @@ function Slip({ v, me, dead, x, bets, name }: SlipProps) {
                         ) : (
                             <button
                                 className="go"
-                                disabled={!who || closed}
+                                disabled={!who}
                                 onClick={() => {
                                     buzz(14);
                                     x.propose(who!.id, amount);
                                     setOn(null);
                                 }}>
-                                {closed ? "Nix geht mehr" : who ? `Outlive ${who.name}` : "Pick a face"}
+                                {who ? `Outlive ${who.name}` : "Pick a face"}
                             </button>
                         )}
                     </div>
@@ -745,7 +740,7 @@ function Slip({ v, me, dead, x, bets, name }: SlipProps) {
                     })
                 ) : (
                     <li className="none">
-                        {dead
+                        {watch
                             ? "No bets running. Cowards, all of them."
                             : "No bets yet. Chips only, pride extra."}
                     </li>

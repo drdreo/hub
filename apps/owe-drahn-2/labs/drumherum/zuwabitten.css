@@ -585,6 +585,99 @@
 .zu-line {
     min-height: 24px;
 }
+/* Betting is a thing of the lobby: next to the big button, never instead of it. */
+.zu-both {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px;
+}
+.zu .zu-bet {
+    position: relative;
+    min-width: 88px;
+    border: 4px solid var(--ink);
+    border-radius: 18px;
+    background: var(--paper);
+    font:
+        700 30px/1 "Grenze Gotisch",
+        Georgia,
+        serif;
+}
+.zu .zu-bet:disabled {
+    background: none;
+    border-style: dashed;
+    opacity: 0.6;
+    cursor: default;
+}
+.zu-bet i {
+    position: absolute;
+    top: -12px;
+    right: -8px;
+    min-width: 28px;
+    height: 28px;
+    border-radius: 14px;
+    background: var(--tomato);
+    color: #fff;
+    font:
+        700 18px/28px Grenze,
+        Georgia,
+        serif;
+}
+.zu-asked {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 8px 8px 14px;
+    border-radius: 16px;
+    background: var(--paper);
+    text-align: left;
+    line-height: 1.1;
+}
+.zu .zu-asked button {
+    min-width: 60px;
+    min-height: 48px;
+    border: 3px solid var(--ink);
+    border-radius: 12px;
+    background: none;
+    font-weight: 700;
+}
+.zu .zu-asked .yes {
+    background: var(--ink);
+    color: var(--mustard);
+}
+.zu-slip {
+    box-sizing: border-box;
+    width: min(94vw, 440px);
+    padding: 16px;
+    border: 0;
+    border-radius: 24px;
+    background: #f0b323;
+}
+.zu-slip::backdrop {
+    background: #1a1210b8;
+}
+.zu-slip .zs {
+    position: static;
+    pointer-events: auto;
+    overflow: visible;
+}
+.zu-slip .zs-slip .field {
+    flex-wrap: wrap;
+    max-height: 164px;
+    margin: 10px -7px;
+    padding: 7px;
+    overflow: hidden auto;
+}
+.zu-slip .zs .zs-slip .field button {
+    flex: 0 0 50px;
+}
+.zu-slip .zs .done {
+    width: 100%;
+    min-height: 48px;
+    margin-top: 12px;
+    border: 2.5px solid var(--ink);
+    background: none;
+}
 .zu-demo {
     font-size: 15px;
     white-space: nowrap;

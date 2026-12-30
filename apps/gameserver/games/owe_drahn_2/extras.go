@@ -9,7 +9,6 @@ import (
 )
 
 const (
-	betsClose    = 10 // from this count on everybody can see who is in trouble
 	startStake   = 5
 	keepBets     = 60  // finished bets beyond this are forgotten
 	botSaysYes   = .75 // how often a bot takes a bet
@@ -66,7 +65,10 @@ func (t *table) settle(ev []Event, playing bool) []moment {
 			for _, p := range t.state.Players {
 				t.ante = append(t.ante, p.ID)
 			}
-			continue
+			// Nobody said yes in time.
+			if !t.void(func(b Bet) bool { return b.Status == "open" }) {
+				continue
+			}
 		case "died":
 			t.fall(id)
 		case "left":
@@ -118,15 +120,18 @@ func (t *table) fall(dead string) {
 	}
 }
 
-func (t *table) void(which func(Bet) bool) {
+// void calls bets off, and reports whether there were any.
+func (t *table) void(which func(Bet) bool) bool {
+	any := false
 	for i := range t.extras.Bets {
 		if b := &t.extras.Bets[i]; b.live() && which(*b) {
-			b.Status = "void"
+			b.Status, any = "void", true
 		}
 	}
+	return any
 }
 
-func (t *table) betsClosed() bool { return t.state.Phase == "playing" && t.state.Total >= betsClose }
+var errBetsClosed = errors.New("Bets are made before the round starts.")
 
 func (t *table) setStake(n int) error {
 	switch {
@@ -144,10 +149,8 @@ func (t *table) propose(from, to string, amount int, now time.Time, rng Rng) err
 	switch {
 	case a == nil || b == nil || from == to:
 		return errors.New("Pick somebody at this table.")
-	case t.state.Phase == "over" || t.betsClosed():
-		return errors.New("Nix geht mehr.")
-	case a.Lives <= 0 || b.Lives <= 0:
-		return errors.New("Let the dead rest.")
+	case t.state.Phase != "lobby":
+		return errBetsClosed
 	case !slices.Contains(amounts, amount):
 		return errors.New("Not an amount we bet.")
 	}
@@ -173,14 +176,14 @@ func (t *table) propose(from, to string, amount int, now time.Time, rng Rng) err
 	return nil
 }
 
-// answer takes or declines a bet. Saying yes closes with the bets, or people would wait until the other is in trouble.
+// answer takes or declines a bet.
 func (t *table) answer(seat, id string, yes bool) error {
 	i := slices.IndexFunc(t.extras.Bets, func(b Bet) bool { return b.ID == id && b.To == seat && b.Status == "open" })
 	switch {
+	case t.state.Phase != "lobby":
+		return errBetsClosed
 	case i < 0:
 		return errors.New("That bet is off.")
-	case yes && t.betsClosed():
-		return errors.New("Nix geht mehr.")
 	case yes:
 		t.extras.Bets[i].Status = "on"
 	default:
@@ -204,7 +207,7 @@ func (t *table) cancel(seat, id string) error {
 func (t *table) botsAnswer(now time.Time, rng Rng) bool {
 	changed := false
 	for _, b := range slices.Clone(t.extras.Bets) {
-		if b.Status != "open" || b.answerAt.IsZero() || now.Before(b.answerAt) || t.betsClosed() {
+		if b.Status != "open" || b.answerAt.IsZero() || now.Before(b.answerAt) {
 			continue
 		}
 		if t.answer(b.To, b.ID, rng() < botSaysYes) == nil {

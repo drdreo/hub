@@ -43,8 +43,7 @@ func (s *seated) status(want string) {
 }
 
 func TestWhoeverSurvivesLongerGetsTheChips(t *testing.T) {
-	s, a, b, c := playing(t)
-	s.bet(b, a, 10)
+	s, a, b, c := playing(t, func(s *seated, a, b, _ interfaces.Client) { s.bet(b, a, 10) })
 	s.die(a)
 	s.status("won")
 	s.chips(map[string]int{"s1": -10, "s2": 10})
@@ -64,8 +63,7 @@ func TestWhoeverSurvivesLongerGetsTheChips(t *testing.T) {
 }
 
 func TestWalkingOutCostsTheBetAndTheStake(t *testing.T) {
-	s, a, b, _ := playing(t)
-	s.bet(a, b, 5)
+	s, a, b, _ := playing(t, func(s *seated, a, b, _ interfaces.Client) { s.bet(a, b, 5) })
 	s.g.OnClientLeave(a, s.room)
 	s.status("lost")
 	s.chips(map[string]int{"s2": 5})
@@ -84,7 +82,10 @@ func TestLeavingTheLobbyCallsBetsOff(t *testing.T) {
 }
 
 func TestBetRules(t *testing.T) {
-	s, a, b, c := playing(t)
+	s := open(t)
+	a, _, _ := s.join("a", "")
+	b, _, _ := s.join("b", "")
+	c, _, _ := s.join("c", "")
 	refuse := func(c interfaces.Client, why string, m M) {
 		t.Helper()
 		if s.say(c, m) == nil {
@@ -94,7 +95,6 @@ func TestBetRules(t *testing.T) {
 	refuse(a, "a bet against yourself", M{"t": "bet", "target": "s1", "amount": 5})
 	refuse(a, "a bet against nobody", M{"t": "bet", "target": "s9", "amount": 5})
 	refuse(a, "a negative bet", M{"t": "bet", "target": "s2", "amount": -5})
-	refuse(a, "a new stake during the round", M{"t": "stake", "amount": 10})
 	s.must(a, M{"t": "bet", "target": "s2", "amount": 5})
 	id := s.t.extras.Bets[0].ID
 	refuse(a, "two questions at once", M{"t": "bet", "target": "s3", "amount": 5})
@@ -102,14 +102,30 @@ func TestBetRules(t *testing.T) {
 	refuse(c, "answering for somebody else", M{"t": "answer", "bet": id, "yes": true})
 	refuse(a, "saying yes to yourself", M{"t": "answer", "bet": id, "yes": true})
 	refuse(b, "taking back somebody else's", M{"t": "cancel", "bet": id})
-	s.t.state.Total = betsClose
-	refuse(b, "saying yes once somebody is in trouble", M{"t": "answer", "bet": id, "yes": true})
-	refuse(c, "a new bet once somebody is in trouble", M{"t": "bet", "target": "s1", "amount": 5})
-	s.t.state.Total = 0
 	s.must(b, M{"t": "answer", "bet": id, "yes": true})
 	refuse(a, "taking back a running bet", M{"t": "cancel", "bet": id})
-	s.die(a)
-	refuse(b, "a bet against the dead", M{"t": "bet", "target": "s1", "amount": 5})
+}
+
+func TestBetsCloseWhenTheRoundStarts(t *testing.T) {
+	s, a, b, c := playing(t, func(s *seated, a, b, c interfaces.Client) {
+		s.bet(a, b, 5)
+		s.must(b, M{"t": "bet", "target": "s3", "amount": 5})
+	})
+	if on, open := s.t.extras.Bets[0].Status, s.t.extras.Bets[1].Status; on != "on" || open != "void" {
+		t.Fatalf("want the taken bet on and the open one off, got %s and %s", on, open)
+	}
+	if u := last(t, c, "update"); len(u["extras"].([]moment)) != 1 {
+		t.Fatal("the screens were not told")
+	}
+	for why, err := range map[string]error{
+		"a new bet":   s.say(a, M{"t": "bet", "target": "s3", "amount": 5}),
+		"a late yes":  s.say(c, M{"t": "answer", "bet": "bet2", "yes": true}),
+		"a new stake": s.say(b, M{"t": "stake", "amount": 10}),
+	} {
+		if err == nil {
+			t.Errorf("allowed during the round: %s", why)
+		}
+	}
 }
 
 func TestStakeIsSetInTheLobby(t *testing.T) {

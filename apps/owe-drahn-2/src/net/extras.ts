@@ -4,7 +4,10 @@ import type { Act } from "../stage/act.ts";
 import { onlineRoom, type Connection, type LinkStatus } from "./client.ts";
 import type { ClientMsg, ServerMsg } from "./protocol.ts";
 
-/** A bet between two players on themselves: whoever survives longer takes the other's chips. */
+/**
+ * A bet between two players on themselves: whoever survives longer takes the other's chips.
+ * Made and taken in the lobby. Once the round starts it is too late for both.
+ */
 export interface Bet {
     id: string;
     from: string;
@@ -37,8 +40,6 @@ export interface TableExtras {
     cancel(bet: string): void;
 }
 
-/** Bets close at this count: from here everybody can see who is in trouble. */
-export const BETS_CLOSE = 10;
 export const STAKES = [0, 1, 2, 5, 10, 25, 50];
 
 type Join = (
@@ -74,6 +75,7 @@ export class Online implements TableExtras {
             if (last) this.show(last.extras);
         },
         on: {
+            started: e => this.reveal(e),
             died: e => this.reveal(e),
             left: e => this.reveal(e),
             over: e => this.reveal(e),
