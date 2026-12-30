@@ -1,14 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import { Cell, useCell } from "../../src/cell.ts";
-import {
-    canOwe,
-    LIMIT,
-    OWE_MIN,
-    START_LIVES,
-    type GameEvent,
-    type Player
-} from "../../src/game/engine.ts";
+import { canOwe, LIMIT, OWE_MIN, type GameEvent, type Player } from "../../src/game/engine.ts";
 import { runLab } from "../../src/labs/lab.ts";
 import type { Act, View } from "../../src/stage/act.ts";
 import { ease } from "../../src/stage/clock.ts";
@@ -298,7 +291,7 @@ export function Table({ d, x, desk, noLobby }: Props) {
                     <span
                         role="img"
                         aria-label={`You: ${livesLeft(I?.lives ?? 0)}`}>
-                        You <Sticks lives={I?.lives ?? 0} />
+                        You <LifeDie lives={I?.lives ?? 0} />
                     </span>
                 </div>
                 <div
@@ -431,7 +424,7 @@ export function Table({ d, x, desk, noLobby }: Props) {
                                         ? "last life, not for sale"
                                         : v.total < OWE_MIN
                                           ? `from ${OWE_MIN} up`
-                                          : "costs a life"}
+                                          : `your die drops to ${(I?.lives ?? 1) - 1}`}
                                 </small>
                             </button>
                         </>
@@ -466,20 +459,90 @@ const Chip = () => (
     </svg>
 );
 
-const Sticks = ({ lives }: { lives: number }) => (
+const PIPS: [number, number][][] = [
+    [],
+    [[12, 12]],
+    [
+        [7, 17],
+        [17, 7]
+    ],
+    [
+        [6.5, 17.5],
+        [12, 12],
+        [17.5, 6.5]
+    ],
+    [
+        [7, 7],
+        [17, 7],
+        [7, 17],
+        [17, 17]
+    ],
+    [
+        [6.5, 6.5],
+        [17.5, 6.5],
+        [12, 12],
+        [6.5, 17.5],
+        [17.5, 17.5]
+    ],
+    [
+        [7, 6],
+        [17, 6],
+        [7, 12],
+        [17, 12],
+        [7, 18],
+        [17, 18]
+    ]
+];
+const DieFace = ({ n, className }: { n: number; className: string }) => (
     <svg
-        viewBox="0 0 54 14"
-        aria-hidden="true"
-        className="zs-sticks">
-        {Array.from({ length: START_LIVES }, (_, i) => (
-            <path
-                key={i}
-                d={`M${4 + i * 9 + (i > 2 ? 2 : 0)} 1v12`}
-                className={i < lives ? "on" : "off"}
-            />
-        ))}
+        viewBox="0 0 24 24"
+        className={`${className} n${n}`}>
+        <rect
+            x="1"
+            y="1"
+            width="22"
+            height="22"
+            rx="4.5"
+        />
+        {n ? (
+            PIPS[n]?.map(([x, y]) => (
+                <circle
+                    key={`${x},${y}`}
+                    cx={x}
+                    cy={y}
+                    r={n === 1 ? 3.6 : 2.5}
+                />
+            ))
+        ) : (
+            <path d="M7 7l10 10M17 7L7 17" />
+        )}
     </svg>
 );
+/** Your lives are a die in front of you, the way it is played at a real table: owe drahn turns it down by one. */
+function LifeDie({ lives }: { lives: number }) {
+    const [turn, setTurn] = useState({ from: lives, to: lives, key: 0 });
+    useLayoutEffect(() => {
+        setTurn(t =>
+            t.to === lives ? t : { from: lives < t.to ? t.to : lives, to: lives, key: t.key + 1 }
+        );
+    }, [lives]);
+    return (
+        <i
+            aria-hidden="true"
+            className={`zs-die ${turn.from > turn.to ? "down" : ""}`}>
+            <i key={turn.key}>
+                <DieFace
+                    n={turn.from}
+                    className="front"
+                />
+                <DieFace
+                    n={turn.to}
+                    className="top"
+                />
+            </i>
+        </i>
+    );
+}
 const livesLeft = (n: number) => (n ? `${n} ${n > 1 ? "lives" : "life"}` : "dead");
 
 interface TagProps {
@@ -506,7 +569,7 @@ function Tag({ p, v, desk, aimed, onAim }: TagProps) {
             aria-pressed={aimed}
             onClick={onAim}>
             <span>{p.name}</span>
-            <Sticks lives={p.lives} />
+            <LifeDie lives={p.lives} />
         </button>
     );
 }
