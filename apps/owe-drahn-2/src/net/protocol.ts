@@ -12,7 +12,8 @@ export type ClientMsg =
     | { t: "signal"; kind: string; data?: unknown };
 
 export type ServerMsg =
-    | { t: "welcome"; you: string; state: State }
+    /** `key` is sent only to its owner. Whoever joins with it gets that seat back. */
+    | { t: "welcome"; you: string; state: State; key?: string }
     | {
           t: "update";
           events: GameEvent[];

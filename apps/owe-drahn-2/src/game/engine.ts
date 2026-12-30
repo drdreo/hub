@@ -133,6 +133,21 @@ export function step(prev: State, a: Action, rng: Rng): { state: State; events: 
         }
         return true;
     };
+    /** The last missing "ready" can also come from a bot sitting down or from the only one not ready leaving. */
+    const startIfReady = () => {
+        if (s.phase !== "lobby" || s.players.length < 2 || !s.players.every(x => x.ready)) return;
+        // Bots are always ready. Left alone they wait for a person.
+        if (a.type !== "ready" && s.players.every(x => x.bot)) return;
+        s.phase = "playing";
+        s.round++;
+        s.total = 0;
+        s.rolls = 0;
+        s.winner = null;
+        for (const x of s.players) x.lives = START_LIVES;
+        const first = s.players[int(rng, s.players.length)]!.id;
+        ev.push({ type: "started", first, round: s.round });
+        pass(null, first, "start");
+    };
 
     switch (a.type) {
         case "join": {
@@ -144,7 +159,8 @@ export function step(prev: State, a: Action, rng: Rng): { state: State; events: 
             while (used.has(look)) look++;
             s.players.push({
                 id: a.id,
-                name: a.name.trim().slice(0, 16) || "Gast",
+                // By code point like the server, so an emoji is never cut in half.
+                name: [...a.name.trim()].slice(0, 16).join("") || "Gast",
                 bot: !!a.bot,
                 connected: true,
                 look,
@@ -153,6 +169,7 @@ export function step(prev: State, a: Action, rng: Rng): { state: State; events: 
                 wins: 0
             });
             ev.push({ type: "joined", id: a.id });
+            startIfReady();
             break;
         }
         case "leave": {
@@ -162,6 +179,7 @@ export function step(prev: State, a: Action, rng: Rng): { state: State; events: 
             s.players = s.players.filter(x => x.id !== p.id);
             ev.push({ type: "left", id: p.id, name: p.name });
             if (!finishIfLast() && heir) pass(p.id, heir, "next");
+            startIfReady();
             break;
         }
         case "connection":
@@ -172,17 +190,7 @@ export function step(prev: State, a: Action, rng: Rng): { state: State; events: 
             if (s.phase !== "lobby") fail("The round is already running.");
             p.ready = a.ready;
             ev.push({ type: "readied", id: p.id, ready: p.ready });
-            if (s.players.length >= 2 && s.players.every(x => x.ready)) {
-                s.phase = "playing";
-                s.round++;
-                s.total = 0;
-                s.rolls = 0;
-                s.winner = null;
-                for (const x of s.players) x.lives = START_LIVES;
-                const first = s.players[int(rng, s.players.length)]!.id;
-                ev.push({ type: "started", first, round: s.round });
-                pass(null, first, "start");
-            }
+            startIfReady();
             break;
         }
         case "roll": {

@@ -6,6 +6,7 @@ import {
     RuleError,
     step as coreStep,
     type Action,
+    type GameEvent,
     type Rng,
     type State
 } from "../game/engine.ts";
@@ -26,6 +27,7 @@ export interface RoomHost {
 }
 interface Timers {
     turn: number | null;
+    /** When the screens are done with the last move and the turn clock starts. */ from: number;
     reset: number | null;
     gone: Record<string, number>;
 }
@@ -54,7 +56,7 @@ export class RoomCore {
     constructor(
         private host: RoomHost,
         public state: State = newState(),
-        public timers: Timers = { turn: null, reset: null, gone: {} },
+        public timers: Timers = { turn: null, from: 0, reset: null, gone: {} },
         private rules: Rules = { step: coreStep, bot: botAction }
     ) {}
 
@@ -145,18 +147,7 @@ export class RoomCore {
             beat = r.events.reduce((ms, e) => ms + RoomCore.beat(e) / RoomCore.rate, 0);
         if (r.events.some(e => e.type === "over"))
             this.timers.reset = now + beat + RoomCore.RESET_MS / RoomCore.rate;
-        if (r.events.length || a.type === "connection") {
-            const p = player(this.state, this.state.turn);
-            this.timers.turn = !p
-                ? null
-                : now +
-                  beat +
-                  (p.bot
-                      ? (700 + this.host.rng() * 900) / RoomCore.rate
-                      : p.connected
-                        ? RoomCore.TURN_MS
-                        : RoomCore.AWAY_TURN_MS);
-        }
+        this.setClock(a, r.events, now, beat);
         this.host.send(null, {
             t: "update",
             events: r.events,
@@ -164,6 +155,29 @@ export class RoomCore {
             deadlineIn: this.timers.turn === null ? null : this.timers.turn - now
         });
         this.schedule();
+    }
+    /** The clock belongs to the turn: someone else joining, leaving or dropping does not restart it. */
+    private setClock(a: Action, events: GameEvent[], now: number, beat: number) {
+        const p = player(this.state, this.state.turn),
+            T = this.timers;
+        if (!p) T.turn = null;
+        else if (
+            events.some(e => e.type === "turn") ||
+            !["join", "leave", "ready", "connection"].includes(a.type)
+        ) {
+            T.from = now + beat;
+            T.turn =
+                T.from +
+                (p.bot
+                    ? (700 + this.host.rng() * 900) / RoomCore.rate
+                    : p.connected
+                      ? RoomCore.TURN_MS
+                      : RoomCore.AWAY_TURN_MS);
+        } else if (a.type === "connection" && a.id === p.id)
+            // Dropping shortens the turn. Coming back restores what was left of it, never more.
+            T.turn = p.connected
+                ? T.from + RoomCore.TURN_MS
+                : Math.min(T.turn ?? Infinity, Math.max(now, T.from) + RoomCore.AWAY_TURN_MS);
     }
     private schedule() {
         const t = [this.timers.turn, this.timers.reset, ...Object.values(this.timers.gone)].filter(
