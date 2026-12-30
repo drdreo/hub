@@ -235,7 +235,7 @@ All games share one process, so a room must not be able to affect another one:
 - **One event at a time.** `Room.Run` executes every join, message, reconnect and timer of a room one after the other. Game code can change its state without locks. A slow or stuck event only holds up its own room.
 - **Contained panics.** If an event panics, it is logged, sent to Sentry and dropped. The room and all other rooms keep running.
 - **Rules for game code.** Use `room.After` instead of `time.AfterFunc`, never touch the state from another goroutine without `room.Run`, and never call `room.Run` from inside a handler.
-- **Limits.** Room names have up to 64 characters and 500 rooms can be open at once. A client that lets more than 256 messages or 512 KB wait is disconnected and can reconnect.
+- **Limits.** Room names have up to 64 characters and 500 rooms can be open at once. A client that lets more than 256 messages or 512 KB wait is disconnected and can reconnect. A client can send 100 messages at once and 20 per second after that. Further messages are handled later.
 - **No shared start-up dependencies.** A game that can not start is logged and left out, and the other games run. Connect to a database when it is needed, not at start, because it may be asleep.
 
 A panic can be recovered, but concurrent map access, a stack overflow or running out of memory still end the process.

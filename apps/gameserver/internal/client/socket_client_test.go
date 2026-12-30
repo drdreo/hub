@@ -6,6 +6,7 @@ import (
 	"gameserver/internal/session"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,14 @@ import (
 // connect returns both ends of a websocket, the server side as a running client
 func connect(t *testing.T, manager *Manager) (*WebSocketClient, *websocket.Conn) {
 	t.Helper()
+	c, conn := connectIdle(t, manager)
+	c.StartPumps()
+	return c, conn
+}
+
+// connectIdle is connect without running pumps, so that everything sent to the client keeps waiting
+func connectIdle(t *testing.T, manager *Manager) (*WebSocketClient, *websocket.Conn) {
+	t.Helper()
 	clients := make(chan *WebSocketClient, 1)
 	upgrader := websocket.Upgrader{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -24,9 +33,7 @@ func connect(t *testing.T, manager *Manager) (*WebSocketClient, *websocket.Conn)
 			t.Error(err)
 			return
 		}
-		c := NewWebsocketClient(conn, manager, "testGame")
-		c.StartPumps()
-		clients <- c
+		clients <- NewWebsocketClient(conn, manager, "testGame")
 	}))
 	t.Cleanup(srv.Close)
 
@@ -44,7 +51,7 @@ func TestClientThatDoesNotReadIsClosed(t *testing.T) {
 		name string
 		size int
 	}{
-		{"many messages", 16 << 10},
+		{"small messages", 16 << 10},
 		{"large messages", 256 << 10},
 	}
 	for _, tt := range tests {
@@ -95,5 +102,77 @@ func TestClientThatReadsGetsEveryMessage(t *testing.T) {
 		if _, _, err := conn.ReadMessage(); err != nil {
 			t.Fatalf("message %d: %v", i, err)
 		}
+	}
+}
+
+func TestOnlyTheAllowedNumberOfMessagesWaits(t *testing.T) {
+	c, _ := connectIdle(t, NewManager())
+	message := protocol.NewSuccessResponse("test", nil)
+	for i := range maxQueuedMessages {
+		if err := c.Send(message); err != nil {
+			t.Fatalf("message %d: %v", i, err)
+		}
+	}
+	refused := make(chan error, 1)
+	go func() { refused <- c.Send(message) }()
+	select {
+	case err := <-refused:
+		if err == nil {
+			t.Error("expected an error for one message too many")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Send blocks when the queue is full")
+	}
+}
+
+// The end of a game can send one large message and small ones around it
+func TestLargeMessageDoesNotCrowdOutTheNextOnes(t *testing.T) {
+	c, conn := connectIdle(t, NewManager())
+	sizes := []int{10, 2 * maxQueuedBytes, 10, 10}
+	for i, size := range sizes {
+		if err := c.Send(protocol.NewSuccessResponse("test", strings.Repeat("x", size))); err != nil {
+			t.Fatalf("message %d: %v", i, err)
+		}
+	}
+	c.StartPumps()
+
+	var batch []protocol.Response // everything that waited arrives at once
+	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if err := conn.ReadJSON(&batch); err != nil {
+		t.Fatal(err)
+	}
+	if len(batch) != len(sizes) {
+		t.Fatalf("expected %d messages, got %d", len(sizes), len(batch))
+	}
+	if waiting := c.queued.Load(); waiting != 0 {
+		t.Errorf("expected no waiting bytes after everything was sent, got %d", waiting)
+	}
+}
+
+func TestFastSenderIsSlowedDown(t *testing.T) {
+	c, conn := connectIdle(t, NewManager())
+	const extra = 10
+	received := make(chan string, messageBurst+extra)
+	c.OnMessage = func(message []byte) { received <- string(message) }
+	c.StartPumps()
+
+	start := time.Now()
+	for i := range messageBurst + extra {
+		if err := conn.WriteMessage(websocket.TextMessage, []byte(strconv.Itoa(i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range messageBurst + extra {
+		select {
+		case message := <-received:
+			if message != strconv.Itoa(i) {
+				t.Fatalf("expected message %d, got %s", i, message)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("message %d did not arrive", i)
+		}
+	}
+	if took, want := time.Since(start), (extra-1)*time.Second/messagesPerSecond; took < want {
+		t.Errorf("handled all messages in %s, expected at least %s", took, want)
 	}
 }

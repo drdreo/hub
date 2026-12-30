@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
+	"golang.org/x/time/rate"
 )
 
 const (
@@ -32,6 +33,10 @@ const (
 	// disconnected and can reconnect.
 	maxQueuedMessages = 256
 	maxQueuedBytes    = 512 << 10
+
+	// Messages a client can send per second, and how many at once. Everything beyond is handled later, not refused.
+	messagesPerSecond = 20
+	messageBurst      = 100
 )
 
 // WebSocketClient implements the Client interface
@@ -40,6 +45,7 @@ type WebSocketClient struct {
 	conn      *websocket.Conn
 	send      chan []byte
 	queued    atomic.Int64 // bytes in send
+	largest   int64        // size of the largest message since send was empty, guarded by mu
 	room      interfaces.Room
 	manager   *Manager
 	mu        sync.Mutex
@@ -77,8 +83,12 @@ func (c *WebSocketClient) Send(response *protocol.Response) error {
 		return websocket.ErrCloseSent
 	}
 
-	// Only what already waits counts, so a single large message always gets through
-	if len(c.send) == cap(c.send) || c.queued.Load() >= maxQueuedBytes {
+	queued := c.queued.Load()
+	if queued == 0 {
+		c.largest = 0
+	}
+	// The largest message does not count, so that a single one never ends the connection
+	if len(c.send) == cap(c.send) || queued-c.largest >= maxQueuedBytes {
 		log.Warn().Str("client", c.ID()).Msg("client does not keep up, closing its connection")
 		// The pumps notice and clean up. Calling Close here would leave the room in the middle of its event.
 		c.conn.Close()
@@ -86,6 +96,7 @@ func (c *WebSocketClient) Send(response *protocol.Response) error {
 	}
 
 	message := response.ToBytes()
+	c.largest = max(c.largest, int64(len(message)))
 	c.queued.Add(int64(len(message)))
 	c.send <- message // never blocks, only Send adds messages and it holds the lock
 	return nil
@@ -169,6 +180,7 @@ func (c *WebSocketClient) readPump() {
 
 	log.Debug().Str("id", c.ID()).Msg("client connected")
 
+	limiter := rate.NewLimiter(messagesPerSecond, messageBurst)
 	for {
 		_, message, err := c.conn.ReadMessage()
 		if err != nil {
@@ -177,6 +189,9 @@ func (c *WebSocketClient) readPump() {
 			}
 			break
 		}
+
+		// Many messages are often forwarded to the whole room, so a fast sender has to wait instead of the others
+		time.Sleep(limiter.Reserve().Delay())
 
 		// Call the message handler
 		safe.Do("client message", func() error {
