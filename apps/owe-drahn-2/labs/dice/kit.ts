@@ -117,7 +117,10 @@ export class Hand {
     private fidget = 0;
     /** A throw is being shown: nobody else may fidget with the die. */ locked = false;
     /** True once the player has thrown by hand. */ learned = false;
-    constructor(private ctx: Ctx, private o: HandOpts) {
+    constructor(
+        private ctx: Ctx,
+        private o: HandOpts
+    ) {
         const el = ctx.stage.renderer.domElement;
         el.addEventListener("pointerdown", e => this.down(e));
         el.addEventListener("pointermove", e => this.move(e));
@@ -370,7 +373,7 @@ export class Playback {
     }
     advance(dt: number) {
         // Small bites, so a slow frame does not jump over the slow part.
-        for (let left = dt; left > 1e-6 && !this.done; ) {
+        for (let left = dt; left > 1e-6 && !this.done;) {
             const s = Math.min(left, 1 / 240);
             this.t += s * this.rate(this.t);
             left -= s;

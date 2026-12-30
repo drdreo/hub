@@ -43,7 +43,7 @@ export class RoomCore {
     } as Record<string, number>;
     /** Rolls below the danger zone are quick on screen, so nobody has to wait for them. */
     static beat = (e: { type: string; total?: number }) =>
-        e.type === "rolled" && e.total! < OWE_MIN ? 2200 : RoomCore.BEAT[e.type] ?? 0;
+        e.type === "rolled" && e.total! < OWE_MIN ? 2200 : (RoomCore.BEAT[e.type] ?? 0);
     /** Fast-forward for robots. */
     static rate = 1;
     static TURN_MS = 45_000;
@@ -154,8 +154,8 @@ export class RoomCore {
                   (p.bot
                       ? (700 + this.host.rng() * 900) / RoomCore.rate
                       : p.connected
-                      ? RoomCore.TURN_MS
-                      : RoomCore.AWAY_TURN_MS);
+                        ? RoomCore.TURN_MS
+                        : RoomCore.AWAY_TURN_MS);
         }
         this.host.send(null, {
             t: "update",

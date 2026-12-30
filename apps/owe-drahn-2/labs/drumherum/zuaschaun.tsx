@@ -145,8 +145,8 @@ export function reporter(desk: Desk, x: Local): Act {
                     e.bust
                         ? `${name(e.id)} rolled a ${e.die} at ${e.before}.`
                         : e.counted
-                        ? `${name(e.id)} rolled a ${e.die}. That makes ${e.total}.`
-                        : `${name(e.id)} rolled a 3. Free.`
+                          ? `${name(e.id)} rolled a ${e.die}. That makes ${e.total}.`
+                          : `${name(e.id)} rolled a 3. Free.`
                 ),
             owed: e => note(e, `${name(e.id)} turned ${e.from} down to 0.`),
             chose: e => note(e, `${name(e.id)} hands it to ${name(e.target)}.`),
@@ -225,7 +225,7 @@ export function Table({ d, x, desk, noLobby }: Props) {
     }, [desk]);
     const I = v.players.find(p => p.id === me),
         name = (id: string) =>
-            id === me ? "you" : v.players.find(p => p.id === id)?.name ?? "somebody",
+            id === me ? "you" : (v.players.find(p => p.id === id)?.name ?? "somebody"),
         others = v.players.filter(p => p.id !== me),
         playing = v.phase === "playing",
         dead = playing && !!I && !I.lives,
@@ -414,8 +414,8 @@ export function Table({ d, x, desk, noLobby }: Props) {
                                     {v.turn !== me
                                         ? "yours soon enough"
                                         : kills.length
-                                        ? `${list(kills)} ${kills.length > 1 ? "kill" : "kills"}`
-                                        : "nothing kills yet"}
+                                          ? `${list(kills)} ${kills.length > 1 ? "kill" : "kills"}`
+                                          : "nothing kills yet"}
                                 </small>
                             </button>
                             <button
@@ -428,8 +428,8 @@ export function Table({ d, x, desk, noLobby }: Props) {
                                     {I?.lives === 1
                                         ? "last life, not for sale"
                                         : v.total < OWE_MIN
-                                        ? `from ${OWE_MIN} up`
-                                        : "costs a life"}
+                                          ? `from ${OWE_MIN} up`
+                                          : "costs a life"}
                                 </small>
                             </button>
                         </>
@@ -557,8 +557,8 @@ function Slip({ v, me, dead, x, bets, name }: SlipProps) {
                     {closed
                         ? `closed from ${BETS_CLOSE} up`
                         : dead
-                        ? `pays ${pays} to 1`
-                        : "first to fall pays"}
+                          ? `pays ${pays} to 1`
+                          : "first to fall pays"}
                 </small>
             </h2>
             <div
@@ -608,10 +608,10 @@ function Slip({ v, me, dead, x, bets, name }: SlipProps) {
                         {running
                             ? "Bet's on"
                             : closed
-                            ? "Nix geht mehr"
-                            : who
-                            ? `${amount} on ${dead ? "" : "me over "}${who.name}`
-                            : "Pick a face"}
+                              ? "Nix geht mehr"
+                              : who
+                                ? `${amount} on ${dead ? "" : "me over "}${who.name}`
+                                : "Pick a face"}
                     </button>
                 )}
             </div>

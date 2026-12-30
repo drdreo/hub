@@ -527,7 +527,7 @@ export const boneRate = (plan: Plan, bust: boolean) => edgeRate(plan, bust, 2.6)
 /** Real seconds a throw takes on screen. */
 export function showTime(path: Path, rate: (t: number) => number) {
     let s = 0;
-    for (let t = 0; t < path.end; ) {
+    for (let t = 0; t < path.end;) {
         t += rate(t) / 240;
         s += 1 / 240;
     }

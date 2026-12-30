@@ -36,7 +36,12 @@ export class Puffs {
     private next = 0;
     private geo = new BufferGeometry();
     readonly mat: ShaderMaterial;
-    constructor(scene: Scene, private max: number, color = "#fff", glow = false) {
+    constructor(
+        scene: Scene,
+        private max: number,
+        color = "#fff",
+        glow = false
+    ) {
         const attr = (n: string, k: number) =>
             this.geo.setAttribute(
                 n,
@@ -126,7 +131,13 @@ export class Debris {
     private dq = new Quaternion();
     gravity = 22;
     /** Half thickness: how far above the table a resting piece sits. */
-    constructor(scene: Scene, geo: Geo, mat: Material, private max: number, private thick = 0.05) {
+    constructor(
+        scene: Scene,
+        geo: Geo,
+        mat: Material,
+        private max: number,
+        private thick = 0.05
+    ) {
         this.mesh = new InstancedMesh(geo, mat, max);
         this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
         this.mesh.castShadow = true;

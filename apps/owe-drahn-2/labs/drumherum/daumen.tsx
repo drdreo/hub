@@ -95,10 +95,10 @@ function Daumen({ d, link }: { d: Director; link: Cell<LinkStatus> }) {
     const why = v.choosing
         ? "Down it is"
         : I?.lives === 1
-        ? "Last life. Not for sale."
-        : v.total < OWE_MIN
-        ? `Turns down from ${OWE_MIN} up`
-        : "";
+          ? "Last life. Not for sale."
+          : v.total < OWE_MIN
+            ? `Turns down from ${OWE_MIN} up`
+            : "";
     const act = {
         roll: (t?: Throw) => mine && (buzz(18), d.send({ t: "roll", throw: t })),
         owe: () => {
@@ -157,18 +157,18 @@ function Daumen({ d, link }: { d: Director; link: Cell<LinkStatus> }) {
                 ? "Push to roll, or turn it down."
                 : "Push to roll."
             : dead.length
-            ? `${list(dead)} ${dead.length > 1 ? "kill" : "kills"} you.`
-            : "Nothing can kill you yet.";
+              ? `${list(dead)} ${dead.length > 1 ? "kill" : "kills"} you.`
+              : "Nothing can kill you yet.";
     } else {
         line = `${actor?.name ?? "Somebody"}'s turn.`;
         sub =
             I && !I.lives
                 ? "You're dead. Put your thumb up, it's free now."
                 : wait === 0
-                ? "You're next."
-                : wait > 0
-                ? `${wait} before you.`
-                : "";
+                  ? "You're next."
+                  : wait > 0
+                    ? `${wait} before you.`
+                    : "";
     }
     const toast = error ?? note;
     return (
@@ -493,16 +493,16 @@ function Dial({
     const label = turned
         ? "down…"
         : lobby
-        ? meReady
-            ? "in"
-            : "ready?"
-        : over
-        ? ""
-        : deadMe
-        ? "watch"
-        : picking
-        ? "roll it"
-        : "roll";
+          ? meReady
+              ? "in"
+              : "ready?"
+          : over
+            ? ""
+            : deadMe
+              ? "watch"
+              : picking
+                ? "roll it"
+                : "roll";
     const oweOpen = mine && !picking && !why;
     return (
         <>

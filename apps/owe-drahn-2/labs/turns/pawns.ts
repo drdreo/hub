@@ -16,7 +16,12 @@ import { mod, near, type Seats } from "./seats.ts";
 /** One damped spring. */
 export class Spring {
     v = 0;
-    constructor(public x = 0, public to = x, public stiff = 16, public damp = 0.55) {}
+    constructor(
+        public x = 0,
+        public to = x,
+        public stiff = 16,
+        public damp = 0.55
+    ) {}
     set(x: number) {
         this.x = this.to = x;
         this.v = 0;
@@ -49,7 +54,10 @@ class Pawn {
     yaw = new Spring(0, 0, 17, 0.7);
     squash = new Spring(0, 0, 18, 0.35);
     private peek = 0;
-    constructor(look: number, readonly eyes: MeshBasicMaterial) {
+    constructor(
+        look: number,
+        readonly eyes: MeshBasicMaterial
+    ) {
         const c = new Color(LOOKS[look % LOOKS.length]!).offsetHSL(0, 0.1, -0.06),
             body = new Mesh(BODY, new MeshStandardMaterial({ color: c, roughness: 0.5 }));
         body.position.y = 1.17;
@@ -101,7 +109,10 @@ export class Pawns {
     readonly all = new Map<string, Pawn>();
     /** Shared, so a dark scene can let them glow. */
     readonly eyes = new MeshBasicMaterial({ color: new Color(1.5, 1.45, 1.35) });
-    constructor(private ctx: Ctx, private seats: Seats) {}
+    constructor(
+        private ctx: Ctx,
+        private seats: Seats
+    ) {}
     sync() {
         const { players } = this.ctx.view();
         for (const [id, p] of this.all)

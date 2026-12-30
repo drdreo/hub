@@ -426,18 +426,18 @@ function Home({ name, setName, look, setLook, sit, invited }: HomeProps) {
                             {error
                                 ? error
                                 : ideas.length
-                                ? ideas.map(i => (
-                                      <button
-                                          key={i}
-                                          type="button"
-                                          onClick={() => {
-                                              setRaw(i);
-                                              document.getElementById("zu-word")?.focus();
-                                          }}>
-                                          {i}
-                                      </button>
-                                  ))
-                                : "The two words your friends are shouting."}
+                                  ? ideas.map(i => (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            onClick={() => {
+                                                setRaw(i);
+                                                document.getElementById("zu-word")?.focus();
+                                            }}>
+                                            {i}
+                                        </button>
+                                    ))
+                                  : "The two words your friends are shouting."}
                         </div>
                     </form>
                 </section>
@@ -529,18 +529,18 @@ function Table({ d, x, word, friends, leave }: TableProps) {
     const line = err
         ? err
         : said
-        ? said
-        : alone
-        ? "You need somebody to lose against."
-        : I?.ready
-        ? waiting.length
-            ? `Waiting for ${
-                  waiting.length > 2 ? `${waiting.length} slowpokes` : waiting.join(" and ")
-              }.`
-            : "Here we go."
-        : waiting.length
-        ? `${ready} of ${v.players.length} are ready.`
-        : "Everybody is waiting for you.";
+          ? said
+          : alone
+            ? "You need somebody to lose against."
+            : I?.ready
+              ? waiting.length
+                  ? `Waiting for ${
+                        waiting.length > 2 ? `${waiting.length} slowpokes` : waiting.join(" and ")
+                    }.`
+                  : "Here we go."
+              : waiting.length
+                ? `${ready} of ${v.players.length} are ready.`
+                : "Everybody is waiting for you.";
     return (
         <main className="zu-lobby">
             <header className="zu-word">

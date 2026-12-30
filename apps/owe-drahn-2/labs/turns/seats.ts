@@ -71,7 +71,7 @@ export class Seats {
                 [...this.goal].map(([id, a]) => [id, from.get(id)! + (a - from.get(id)!) * k])
             );
         };
-        if (!ms) return put(1), Promise.resolve();
+        if (!ms) return (put(1), Promise.resolve());
         put(0);
         return this.ctx.clock.tween(ms, put, ease.inOut);
     }

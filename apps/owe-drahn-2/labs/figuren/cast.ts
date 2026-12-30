@@ -88,7 +88,7 @@ export class Cast<B extends Body> {
     react = (id: string, mood: Mood, about?: string | Vector3 | null, delay = 0) => {
         const m = this.all.get(id);
         if (!m || !(mood in MOODS)) return false;
-        const at = typeof about === "string" ? this.all.get(about)?.head ?? null : about ?? null;
+        const at = typeof about === "string" ? (this.all.get(about)?.head ?? null) : (about ?? null);
         m.a.feel(mood, at, this.ctx.clock.t, delay);
         return true;
     };
@@ -230,7 +230,9 @@ export class Cast<B extends Body> {
             const R = (mine && take.mine ? take.mine.r : take.radius) + (m.size - 1) * 0.5;
             m.y = this.level(m);
             m.x =
-                -s.inward.x * R * (tall ? take.squeeze ?? (n <= 4 ? 0.75 : 0.8) : n > 5 ? 1.13 : 1.04);
+                -s.inward.x *
+                R *
+                (tall ? (take.squeeze ?? (n <= 4 ? 0.75 : 0.8)) : n > 5 ? 1.13 : 1.04);
             m.z = -s.inward.z * R * (tall ? 1.04 : 1);
             // 0 = facing the camera, PI = turning its back.
             let face = Math.atan2(s.inward.x, s.inward.z);
@@ -249,7 +251,7 @@ export class Cast<B extends Body> {
     }
     private level(m: Member<B>) {
         const mine = m.a.mine ? this.take.mine : undefined;
-        return mine ? (m.a.dead ? mine.deadY ?? mine.y : mine.y) : 0;
+        return mine ? (m.a.dead ? (mine.deadY ?? mine.y) : mine.y) : 0;
     }
     private seatDown(m: Member<B>) {
         m.a.group.position.set(m.x, m.y, m.z);
@@ -373,8 +375,8 @@ export class Cast<B extends Body> {
             const keen = a.dead
                 ? tension * 0.5
                 : on === m || after === m || v.choosing
-                ? 0
-                : tension * (0.35 + a.trait.mean * 0.65);
+                  ? 0
+                  : tension * (0.35 + a.trait.mean * 0.65);
             a.keen += (keen - a.keen) * (1 - Math.exp(-dt * 4));
             const hide =
                 !a.dead &&
@@ -396,7 +398,7 @@ export class Cast<B extends Body> {
                 g.position.x + v0.x * d * 0.7 + (a.mine && !tall && take.mine ? take.mine.signX : 0),
                 (take.signOut ? 0.38 : 0.24) +
                     near * 0.1 +
-                    (a.mine && !tall ? take.mine?.signY ?? 1.15 : 0),
+                    (a.mine && !tall ? (take.mine?.signY ?? 1.15) : 0),
                 g.position.z + v0.z * d
             );
             s.quaternion.copy(cam.quaternion);

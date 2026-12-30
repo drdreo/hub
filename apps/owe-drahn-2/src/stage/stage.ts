@@ -38,7 +38,10 @@ export class Stage {
     readonly tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
     private extra: Effect[] = [];
     private passes: EffectPass[] = [];
-    constructor(readonly el: HTMLElement, quality?: Quality) {
+    constructor(
+        readonly el: HTMLElement,
+        quality?: Quality
+    ) {
         this.quality =
             quality ??
             (matchMedia("(pointer: coarse)").matches || (navigator.hardwareConcurrency ?? 8) <= 4

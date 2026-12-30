@@ -87,7 +87,7 @@ export function houseShow(director: () => Director): Act {
             ? start
                 ? "You"
                 : "you"
-            : ctx.view().players.find(p => p.id === id)?.name ?? "?";
+            : (ctx.view().players.find(p => p.id === id)?.name ?? "?");
     const verb = (ctx: Ctx, id: string, you: string, they: string) => (id === ctx.me() ? you : they);
     const say = async (ctx: Ctx, text: string, ms: number) => {
         const n = ++shouts;

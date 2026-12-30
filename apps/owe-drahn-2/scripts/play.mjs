@@ -123,10 +123,10 @@ while (Date.now() - t0 < Number(v.max) * 1000 && !winner) {
                 s.choosing && s.on.choose && Math.random() < 0.6
                     ? "choose"
                     : s.on.owe && s.total >= 12
-                    ? "owe"
-                    : s.on.roll
-                    ? "roll"
-                    : null;
+                      ? "owe"
+                      : s.on.roll
+                        ? "roll"
+                        : null;
             if (a) {
                 count[a]++;
                 await press(p, a);

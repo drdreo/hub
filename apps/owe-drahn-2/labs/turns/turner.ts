@@ -5,8 +5,7 @@ export interface TurnTo {
     /** Extra whole turns on the way. */ laps?: number;
     /** 1 clockwise (turn order), -1 back, 0 whichever is shorter. */ dir?: 1 | -1 | 0;
     /** `drive` stops hard and overshoots, `glide` runs out like a wheel of fortune. */ feel?:
-        | "drive"
-        | "glide";
+        "drive" | "glide";
 }
 const feels = {
     // Ramps up over the first third, then full speed right into the stop: the spring turns that into overshoot.
@@ -60,8 +59,8 @@ export class Turner {
             o.dir === 0
                 ? near(a, from) - from
                 : o.dir === -1
-                ? ahead - (ahead > 0.02 ? TAU : 0)
-                : ahead;
+                  ? ahead - (ahead > 0.02 ? TAU : 0)
+                  : ahead;
         const to = from + way + (o.laps ?? 0) * TAU * (o.dir || Math.sign(way) || 1);
         this.on = id;
         return new Promise(done => (this.plan = { from, to, id, t: 0, o, done }));

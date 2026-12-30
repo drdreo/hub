@@ -18,7 +18,10 @@ export class Rig {
     private run = 0;
     private trauma = 0;
     private kick = new Vector3();
-    constructor(readonly camera: PerspectiveCamera, private clock: Clock) {
+    constructor(
+        readonly camera: PerspectiveCamera,
+        private clock: Clock
+    ) {
         this.snap(this.home);
     }
     snap(s: Shot) {

@@ -72,8 +72,8 @@ if (what === "choice") {
                 pick === "weakest"
                     ? o[0]!
                     : pick === "strongest"
-                    ? o.at(-1)!
-                    : o[Math.floor(rng() * o.length)]!;
+                      ? o.at(-1)!
+                      : o[Math.floor(rng() * o.length)]!;
             return { type: "choose", id, target: t.id };
         };
     for (const p of ["self", "weakest", "strongest", "random"] as const)
@@ -121,8 +121,8 @@ if (what === "dominance") {
                 who === "strongest"
                     ? strongest(s, id, t)
                     : who === "weakest"
-                    ? t[0]!.id
-                    : t[Math.floor(rng() * t.length)]!.id;
+                      ? t[0]!.id
+                      : t[Math.floor(rng() * t.length)]!.id;
             return { type: "throw", id, target };
         };
     for (const [k, m] of [

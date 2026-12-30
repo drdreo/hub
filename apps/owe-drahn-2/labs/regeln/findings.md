@@ -6,11 +6,11 @@ roll, 0.8 to 2.2 s of thinking. Repeat with `node labs/regeln/sim/run.ts core` (
 
 ## The core holds up
 
--   **When to burn a life:** from 11 with four or more lives, from 12 with two or three.
--   **Skill counts.** An even share is 25%. Against perfect players, always burning at 11 wins 21%, at 13 12%, never 3%.
--   **Going first doesn't matter:** all seats win 25%, give or take 0.3.
--   **Leaders are beatable.** Whoever leads alone at the first death wins 41%.
--   **16% of rounds have no drama:** no survived coin-flip roll, no big stack lost, no last pair on one life.
+- **When to burn a life:** from 11 with four or more lives, from 12 with two or three.
+- **Skill counts.** An even share is 25%. Against perfect players, always burning at 11 wins 21%, at 13 12%, never 3%.
+- **Going first doesn't matter:** all seats win 25%, give or take 0.3.
+- **Leaders are beatable.** Whoever leads alone at the first death wins 41%.
+- **16% of rounds have no drama:** no survived coin-flip roll, no big stack lost, no last pair on one life.
 
 Three soft spots:
 
@@ -35,23 +35,23 @@ The solver can't handle ghosts, so in b the living play perfect core.
 
 **a. Schmeiß weiter.** _Burn a life to throw the count at someone as it is._
 
--   For: shorter, and the hand-over finally hurts. No habit wins: never throwing wins 9%, always throwing at the leader 16
-    to 18%. Even at 15, perfect players turn it down four times in ten.
--   Against: "owe drahn" itself gets rare, 1.7 times a round instead of 15. Big stacks bully small ones. With two players
-    it's over in 8 rolls.
+- For: shorter, and the hand-over finally hurts. No habit wins: never throwing wins 9%, always throwing at the leader 16
+  to 18%. Even at 15, perfect players turn it down four times in ten.
+- Against: "owe drahn" itself gets rare, 1.7 times a round instead of 15. Big stacks bully small ones. With two players
+  it's over in 8 rolls.
 
 **b. Die Toten drehen mit.** _From 10 up the dead turn it up by one or leave it, and if the next player dies, they're back
 with one life._
 
--   For: the dead stay in the game and hold a grudge. About two come back per round.
--   Against: cranking or not makes no measurable difference to winning. It's mood, not strategy, and it makes a long game
-    longer.
+- For: the dead stay in the game and hold a grudge. About two come back per round.
+- Against: cranking or not makes no measurable difference to winning. It's mood, not strategy, and it makes a long game
+  longer.
 
 **c. Aufdrahn.** _Survive a roll to 10 or more and you may roll again; survive that and you swap lives with someone who has
 more._
 
--   For: a real temptation. Never pushing wins 16%, always 13%, only at 10 22%.
--   Against: leading means less, and it's longer. Quiet rounds double, though my measure doesn't count a swap as drama.
+- For: a real temptation. Never pushing wins 16%, always 13%, only at 10 22%.
+- Against: leading means less, and it's longer. Quiet rounds double, though my measure doesn't count a swap as drama.
 
 ## Killed, but playable at `?v=name`
 

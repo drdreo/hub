@@ -5,8 +5,6 @@
     "type": "module",
     "dependencies": {
         "postprocessing": "6.39.6",
-        "react": "^19.0.0",
-        "react-dom": "^19.0.0",
         "three": "0.187.0"
     },
     "devDependencies": {
@@ -19,13 +17,11 @@
         "sourceRoot": "apps/owe-drahn-2/src",
         "targets": {
             "build": {
-                "executor": "@nx/vite:build",
-                "options": {
-                    "outputPath": "apps/{projectName}/dist"
-                },
                 "configurations": {
                     "production": {
-                        "mode": "production"
+                        "args": [
+                            "--mode=production"
+                        ]
                     }
                 },
                 "defaultConfiguration": "production"

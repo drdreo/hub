@@ -167,8 +167,8 @@ func (g *Game) HandleMessage(c interfaces.Client, room interfaces.Room, kind str
 		if t.state.Phase != "lobby" {
 			return errors.New("The round is already running.")
 		}
-		for i := len(t.state.Players) - 1; i >= 0; i-- {
-			if p := t.state.Players[i]; p.Bot {
+		for _, p := range slices.Backward(t.state.Players) {
+			if p.Bot {
 				g.dropBot(room, t, p.ID)
 				break
 			}

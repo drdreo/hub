@@ -109,7 +109,7 @@ await wait(600);
 await p.mouse.move(x, y);
 await p.mouse.down();
 for (let i = 0; i < 26; i++)
-    await p.mouse.move(x + (i % 4 < 2 ? 34 : -34), y - 40 + (i % 3) * 14), await wait(18);
+    (await p.mouse.move(x + (i % 4 < 2 ? 34 : -34), y - 40 + (i % 3) * 14), await wait(18));
 await snap("shaking");
 const hold = await p.evaluate(() => sent.filter(m => m.kind === "dice:hold").map(m => m.data));
 ok(

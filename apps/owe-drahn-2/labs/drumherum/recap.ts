@@ -155,8 +155,11 @@ export function recap(
             kept === 6
                 ? `${w.name}: not a scratch`
                 : kept === 1
-                ? `${w.name} by a whisker`
-                : pick([`${w.name} outlives them all`, `${w.name} just won't die`], (rolls % 10) / 10),
+                  ? `${w.name} by a whisker`
+                  : pick(
+                        [`${w.name} outlives them all`, `${w.name} just won't die`],
+                        (rolls % 10) / 10
+                    ),
         deck: `${rolls} rolls, ${dead.length} mourned, ${lives(
             kept
         )} to spare. Witnesses speak of "pure luck".`

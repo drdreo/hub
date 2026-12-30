@@ -112,7 +112,7 @@ function board(ch: string, w: number, h: number, depth: number): BufferGeometry 
     while (next.size) {
         const start = next.keys().next().value!,
             loop: Vector2[] = [];
-        for (let k = start; next.has(k); ) {
+        for (let k = start; next.has(k);) {
             const [to, p] = next.get(k)!;
             next.delete(k);
             loop.push(p);

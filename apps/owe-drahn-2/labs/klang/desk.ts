@@ -72,7 +72,11 @@ export class Desk {
     live = 0;
     private cache = new Map<string, AudioBuffer>();
     private x = 1234567;
-    constructor(readonly ac: BaseAudioContext, shape: RoomShape, private clock?: () => number) {
+    constructor(
+        readonly ac: BaseAudioContext,
+        shape: RoomShape,
+        private clock?: () => number
+    ) {
         const g = (v: number) => {
             const n = ac.createGain();
             n.gain.value = v;
@@ -199,7 +203,13 @@ export class Voice {
     readonly pan: StereoPannerNode;
     private nodes: AudioNode[] = [];
     private open = 0;
-    constructor(readonly d: Desk, at: Place = HERE, gain = 1, send = 0.2, dest: AudioNode = d.mix) {
+    constructor(
+        readonly d: Desk,
+        at: Place = HERE,
+        gain = 1,
+        send = 0.2,
+        dest: AudioNode = d.mix
+    ) {
         const ac = d.ac;
         d.live++;
         this.in = this.add(ac.createGain());

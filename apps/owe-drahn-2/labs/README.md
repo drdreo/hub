@@ -15,27 +15,27 @@ schadenfreude among friends. It should be funny, tense and a bit mean. It is pla
 
 ## Taste
 
--   Aim for something a player would screen-record and send to a friend. One bold idea carried through beats five polite ones.
--   No default AI look: no purple-blue gradients, no neon-on-black cyberpunk, no glassmorphism, no floating particles for their own
-    sake, no Inter, no emoji as art, no generic low-poly.
--   Readable first. At any moment a player must know: the count, whose turn it is, how many lives everyone has, what they can do.
--   Built from code: procedural geometry, shaders, canvas textures, WebAudio. No downloaded models or images. Fonts only from
-    Google Fonts, with a fallback.
--   Phones are the main device. Portrait 390x780 must work, touch targets 44px+, and `?low` must drop the expensive parts.
--   Respect `prefers-reduced-motion`: no shake, no flashes. Never flash more than three times a second.
+- Aim for something a player would screen-record and send to a friend. One bold idea carried through beats five polite ones.
+- No default AI look: no purple-blue gradients, no neon-on-black cyberpunk, no glassmorphism, no floating particles for their own
+  sake, no Inter, no emoji as art, no generic low-poly.
+- Readable first. At any moment a player must know: the count, whose turn it is, how many lives everyone has, what they can do.
+- Built from code: procedural geometry, shaders, canvas textures, WebAudio. No downloaded models or images. Fonts only from
+  Google Fonts, with a fallback.
+- Phones are the main device. Portrait 390x780 must work, touch targets 44px+, and `?low` must drop the expensive parts.
+- Respect `prefers-reduced-motion`: no shake, no flashes. Never flash more than three times a second.
 
 ## How it plugs in
 
--   `src/stage/act.ts` is the contract. You write **Acts** and pass them to `runLab` from `src/labs/lab.ts`. Read those two, then
-    `src/stage/{director,stage,rig,clock}.ts` and `src/acts/base/index.ts`. All timing goes through `ctx.clock`.
--   Replace only what your brief is about. Keep the plain base for the rest, so your idea can be judged by itself.
--   Everything you write stays in `labs/<your-lab>/`. Don't touch `src/`, other labs or git. If the foundation is missing something
-    or has a bug, work around it in your folder and report it.
--   Make several **takes**: really different ideas, not colour variants. `takeId()` reads `?v=a|b|c`.
--   Any HUD button you make carries `data-act="ready|roll|owe|choose"`, so the robot can play it. If your input is a gesture, keep
-    a button as well.
--   Beats have a budget, because the server waits for them: `rolled`+`settled` 3.4 s, `died` 2.6 s, `owed` 2.4 s, `chose` 0.9 s,
-    `turn` 0.7 s, `started` 1.8 s. Plain rolls at a low count should be much quicker than the budget. This game is played fast.
+- `src/stage/act.ts` is the contract. You write **Acts** and pass them to `runLab` from `src/labs/lab.ts`. Read those two, then
+  `src/stage/{director,stage,rig,clock}.ts` and `src/acts/base/index.ts`. All timing goes through `ctx.clock`.
+- Replace only what your brief is about. Keep the plain base for the rest, so your idea can be judged by itself.
+- Everything you write stays in `labs/<your-lab>/`. Don't touch `src/`, other labs or git. If the foundation is missing something
+  or has a bug, work around it in your folder and report it.
+- Make several **takes**: really different ideas, not colour variants. `takeId()` reads `?v=a|b|c`.
+- Any HUD button you make carries `data-act="ready|roll|owe|choose"`, so the robot can play it. If your input is a gesture, keep
+  a button as well.
+- Beats have a budget, because the server waits for them: `rolled`+`settled` 3.4 s, `died` 2.6 s, `owed` 2.4 s, `chose` 0.9 s,
+  `turn` 0.7 s, `started` 1.8 s. Plain rolls at a low count should be much quicker than the budget. This game is played fast.
 
 `lab.json` describes your takes to the gallery: `{ "title", "by", "takes": [{ "id", "title", "pitch", "try" }] }`. `pitch` is one
 plain sentence on the idea, `try` is one sentence telling the player what to do to see it at its best.

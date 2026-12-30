@@ -75,15 +75,15 @@ function filt(x: Float32Array, type: "hp" | "lp" | "shelf", f: number, q: number
         type === "hp"
             ? [(1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + al, -2 * c, 1 - al]
             : type === "lp"
-            ? [(1 - c) / 2, 1 - c, (1 - c) / 2, 1 + al, -2 * c, 1 - al]
-            : [
-                  A * (A + 1 + (A - 1) * c + s),
-                  -2 * A * (A - 1 + (A + 1) * c),
-                  A * (A + 1 + (A - 1) * c - s),
-                  A + 1 - (A - 1) * c + s,
-                  2 * (A - 1 - (A + 1) * c),
-                  A + 1 - (A - 1) * c - s
-              ];
+              ? [(1 - c) / 2, 1 - c, (1 - c) / 2, 1 + al, -2 * c, 1 - al]
+              : [
+                    A * (A + 1 + (A - 1) * c + s),
+                    -2 * A * (A - 1 + (A + 1) * c),
+                    A * (A + 1 + (A - 1) * c - s),
+                    A + 1 - (A - 1) * c + s,
+                    2 * (A - 1 - (A + 1) * c),
+                    A + 1 - (A - 1) * c - s
+                ];
     const y = new Float32Array(x.length);
     let x1 = 0,
         x2 = 0,

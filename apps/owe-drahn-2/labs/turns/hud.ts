@@ -83,7 +83,7 @@ export const turnHud = (show: Show) => (d: Director, host: HTMLElement) => {
             mine = show.mine && !v.busy && !show.handing,
             play = v.phase === "playing",
             name = (id: string | null) =>
-                id === me ? "you" : v.players.find(p => p.id === id)?.name ?? "?";
+                id === me ? "you" : (v.players.find(p => p.id === id)?.name ?? "?");
         set(count, play ? String(show.count ?? v.total) : "");
         const up = v.players.find(p => p.id === v.turn),
             pick = show.picked;
@@ -93,16 +93,16 @@ export const turnHud = (show: Show) => (d: Director, host: HTMLElement) => {
             v.phase === "over"
                 ? `${v.winner === me ? "You win" : `${esc(name(v.winner))} wins`}`
                 : !play
-                ? ""
-                : pick
-                ? pick.known
-                    ? `${pick.by === me ? "You" : esc(name(pick.by))} picked ${esc(name(pick.id))}`
-                    : pick.by === me
-                    ? "You pick"
-                    : `${esc(name(pick.by))} picks`
-                : up?.id === me
-                ? "You"
-                : esc(up?.name ?? "")
+                  ? ""
+                  : pick
+                    ? pick.known
+                        ? `${pick.by === me ? "You" : esc(name(pick.by))} picked ${esc(name(pick.id))}`
+                        : pick.by === me
+                          ? "You pick"
+                          : `${esc(name(pick.by))} picks`
+                    : up?.id === me
+                      ? "You"
+                      : esc(up?.name ?? "")
         );
         for (const [id, t] of tags)
             if (!v.players.some(p => p.id === id)) {
@@ -139,10 +139,10 @@ export const turnHud = (show: Show) => (d: Director, host: HTMLElement) => {
                               ? "You"
                               : "You're out"
                           : v.choosing
-                          ? "Your call"
-                          : pickedMe
-                          ? `${esc(name(pick.by))} picked you`
-                          : "Your turn"
+                            ? "Your call"
+                            : pickedMe
+                              ? `${esc(name(pick.by))} picked you`
+                              : "Your turn"
                   }</span><span class="pips">${pips(I.lives)}</span>`
                 : ""
         );

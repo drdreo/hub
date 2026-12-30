@@ -97,10 +97,10 @@ export const houseHud = (take: Take, act: (a: HAction) => void) => (d: Director,
                 busy || !on
                     ? ""
                     : v.ask === "ghost"
-                    ? `${on.name}'s ghost is thinking`
-                    : v.ask === "push"
-                    ? `${on.name} is tempted to roll again`
-                    : `${on.name}'s turn`;
+                      ? `${on.name}'s ghost is thinking`
+                      : v.ask === "push"
+                        ? `${on.name} is tempted to roll again`
+                        : `${on.name}'s turn`;
         else if (v.ask === "push") {
             ask = `You made it to ${v.total}. Leave it there, or roll again${
                 h.push === "swap" ? " to swap lives" : ""
@@ -165,12 +165,12 @@ export const houseHud = (take: Take, act: (a: HAction) => void) => (d: Director,
             ask = v.choosing
                 ? "It's back at 0. Roll, or hand it over?"
                 : v.total < OWE_MIN
-                ? "Your turn. Nothing can happen to you yet."
-                : (I?.lives ?? 0) < 2
-                ? "Your last life. You have to roll."
-                : marks.length
-                ? "Risk it, turn it down, or throw it at someone. Both cost a life."
-                : "Risk it, or burn a life to turn it down.";
+                  ? "Your turn. Nothing can happen to you yet."
+                  : (I?.lives ?? 0) < 2
+                    ? "Your last life. You have to roll."
+                    : marks.length
+                      ? "Risk it, turn it down, or throw it at someone. Both cost a life."
+                      : "Risk it, or burn a life to turn it down.";
             buttons = (
                 <>
                     <button

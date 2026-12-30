@@ -192,12 +192,12 @@ export const finger = (): Take & { carrier: Group } => {
                 lobby || won
                     ? 0.15
                     : twirl
-                    ? 0.55
-                    : -0.12 +
-                      0.1 * mine +
-                      0.75 * m.rolling +
-                      Math.min(0.3, Math.abs(T.speed) * 0.03) -
-                      (m.heat > 0.6 && !s.still ? Math.sin(t * 38) * 0.012 * m.heat : 0);
+                      ? 0.55
+                      : -0.12 +
+                        0.1 * mine +
+                        0.75 * m.rolling +
+                        Math.min(0.3, Math.abs(T.speed) * 0.03) -
+                        (m.heat > 0.6 && !s.still ? Math.sin(t * 38) * 0.012 * m.heat : 0);
             sRoll.to = won ? 1.45 : 0.3 + 1.2 * m.duel;
             sCock.to = won || m.duel > 0.5 ? 1 : 0.1;
             if (won) sCurl.to = 1.75;

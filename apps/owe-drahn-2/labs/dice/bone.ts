@@ -363,7 +363,10 @@ export function boneDice(): Act {
             const L = boneLaunch(e.throw),
                 p0 = die.position.clone(),
                 q0 = die.quaternion.clone(),
-                p1 = V().fromArray(L.p).add(V(0, 0.2, 0.35)).applyQuaternion(turn),
+                p1 = V()
+                    .fromArray(L.p)
+                    .add(V(0, 0.2, 0.35))
+                    .applyQuaternion(turn),
                 q1 = q0
                     .clone()
                     .premultiply(

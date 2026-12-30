@@ -81,7 +81,7 @@ export function klangHud(k: Klang) {
             return b;
         };
         const mute = small("", () => k.mute(), "mute"),
-            hear = small("", () => openTray(tray.hidden), "tray"),
+            hear = small("", () => openTray(!!tray.hidden), "tray"),
             shut = small(
                 "",
                 () => {

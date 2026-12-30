@@ -303,9 +303,10 @@ function tableTop(px: number, still = false) {
                         const five = i % 5 === 4,
                             x = Math.floor(i / 5) * 0.62 + (i % 5) * 0.1;
                         g.beginPath();
-                        if (five) g.moveTo(x - 0.5, 0.2 + r() * 0.05), g.lineTo(x - 0.02, -0.18);
+                        if (five) (g.moveTo(x - 0.5, 0.2 + r() * 0.05), g.lineTo(x - 0.02, -0.18));
                         else
-                            g.moveTo(x + r() * 0.03, -0.18 + r() * 0.05), g.lineTo(x + r() * 0.03, 0.2);
+                            (g.moveTo(x + r() * 0.03, -0.18 + r() * 0.05),
+                                g.lineTo(x + r() * 0.03, 0.2));
                         g.stroke();
                     }
                 });
@@ -460,7 +461,7 @@ export function spindel(
         return ctx.clock.tween(ms, k => apply(ctx, mix(from, to, k)), e);
     };
     const lean = (ctx: Ctx, id: string | null, amount: number, kick = 0) => {
-        if (!id) return (swing.tx = 0), (swing.tz = 0), undefined;
+        if (!id) return ((swing.tx = 0), (swing.tz = 0), undefined);
         const s = ctx.seat(id).inward;
         swing.tx = -s.x * amount;
         swing.tz = -s.z * amount;

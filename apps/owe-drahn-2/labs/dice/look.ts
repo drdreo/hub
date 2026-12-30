@@ -423,7 +423,11 @@ export class Dust {
     private i = 0;
     private a: Record<string, BufferAttribute> = {};
     private now = { value: 0 };
-    constructor(private max: number, private stage: Stage, chipG = 30) {
+    constructor(
+        private max: number,
+        private stage: Stage,
+        chipG = 30
+    ) {
         const g = new BufferGeometry();
         for (const [k, n] of [
             ["position", 3],

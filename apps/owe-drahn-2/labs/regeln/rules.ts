@@ -60,7 +60,7 @@ export type HEvent =
     | { type: "fifteen"; id: string; paid: string[] }
     | { type: "thrown"; id: string; target: string; total: number; lives: number };
 
-export const up = (s: State): HState => ({ ask: null, haunts: {}, back: [], lurk: [], ...s } as HState);
+export const up = (s: State): HState => ({ ask: null, haunts: {}, back: [], lurk: [], ...s }) as HState;
 /** Whom the player on turn may point at for the current question. */
 export function targets(s: HState, id: string) {
     const others = alive(s).filter(p => p.id !== id);

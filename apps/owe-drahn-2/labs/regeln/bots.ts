@@ -25,8 +25,8 @@ export function houseBot(h: House, state: State, id: string, rng: Rng): HAction 
             c === 10
                 ? me.lives <= 2 || gain >= 3 || h.push === "steal"
                 : c === 11
-                ? me.lives === 1 || (me.lives === 2 && gain >= 3 && rng() < 0.4)
-                : c <= 13 && me.lives === 1 && gain >= 3 && rng() < 0.4;
+                  ? me.lives === 1 || (me.lives === 2 && gain >= 3 && rng() < 0.4)
+                  : c <= 13 && me.lives === 1 && gain >= 3 && rng() < 0.4;
         return h.push !== "point" && brave ? { type: "roll", id } : { type: "pass", id };
     }
     if (s.ask === "ghost") {

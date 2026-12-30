@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { botAction } from "./bots.ts";
 import { newState, RuleError, step, type Action, type State } from "./engine.ts";
 
-const FILE = resolve(__dirname, "../../../gameserver/games/owe_drahn_2/testdata/golden.json");
+const FILE = resolve(import.meta.dirname, "../../../gameserver/games/owe_drahn_2/testdata/golden.json");
 
 /** Recorded games that the Go server replays. After a rule change: UPDATE_GOLDEN=1 nx test owe-drahn-2 */
 function record() {

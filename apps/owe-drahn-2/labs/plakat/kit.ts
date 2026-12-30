@@ -161,8 +161,8 @@ float glyph(float n, vec2 p){
     vec2 q = vec2(p.x, -p.y) / ${(2 * half).toFixed(3)}, c = clamp(q, -${e}, ${e});
     vec2 cell = vec2(mod(n, ${COLS}.), floor(n / ${COLS}.));
     return textureLod(uGlyphs, (cell + .5 + c) / vec2(${COLS}., ${ROWS}.), 0.).r + length(q - c) * ${(
-            2 * half
-        ).toFixed(3)};
+        2 * half
+    ).toFixed(3)};
 }`
     };
 }

@@ -77,7 +77,10 @@ export class Slab {
     readonly rgb: Float32Array;
     readonly h: Float32Array;
     readonly rough: Float32Array;
-    constructor(readonly w: number, readonly d: number) {
+    constructor(
+        readonly w: number,
+        readonly d: number
+    ) {
         this.rgb = new Float32Array(w * d * 3);
         this.h = new Float32Array(w * d);
         this.rough = new Float32Array(w * d).fill(0.6);
@@ -456,7 +459,10 @@ export class Framer {
     private aspect = 0;
     readonly f: Frame = { elev: 40, halfW: 7, halfH: 6, y: 0, z: 0, fov: 36 };
     readonly shot: Shot = { pos: new Vector3(), look: new Vector3(), fov: 36 };
-    constructor(private ctx: Ctx, private rule: (portrait: number, count: number, f: Frame) => void) {}
+    constructor(
+        private ctx: Ctx,
+        private rule: (portrait: number, count: number, f: Frame) => void
+    ) {}
     aim(count: number) {
         const c = this.ctx.stage.camera,
             a = (this.aspect = c.aspect),
@@ -506,7 +512,10 @@ export class Swing {
     vz = 0;
     tx = 0;
     tz = 0;
-    constructor(public k = 9, public c = 0.9) {}
+    constructor(
+        public k = 9,
+        public c = 0.9
+    ) {}
     kick(x: number, z: number) {
         this.vx += x;
         this.vz += z;

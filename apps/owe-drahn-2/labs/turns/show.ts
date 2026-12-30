@@ -170,14 +170,14 @@ export class Show implements Act {
                 v.phase === "lobby"
                     ? "lobby"
                     : v.phase === "over"
-                    ? "over"
-                    : this.mine && this.choosing
-                    ? "choose"
-                    : this.duel
-                    ? "duel"
-                    : this.mine
-                    ? "mine"
-                    : "other";
+                      ? "over"
+                      : this.mine && this.choosing
+                        ? "choose"
+                        : this.duel
+                          ? "duel"
+                          : this.mine
+                            ? "mine"
+                            : "other";
         const who = v.phase === "over" ? v.winner : v.turn;
         const s = this.take.shot(f, this.seats.has(who) ? this.seats.angle(who) : Math.PI / 2, this);
         // Upright phones: step back and look down more steeply, or the neighbours fall off the sides.

@@ -190,7 +190,11 @@ export class Actor {
     grip = 0;
     readonly rnd: () => number;
     readonly seed: number;
-    constructor(readonly id: string, readonly look: number, rnd: () => number) {
+    constructor(
+        readonly id: string,
+        readonly look: number,
+        rnd: () => number
+    ) {
         this.trait = TRAITS[look % 8]!;
         this.rnd = rnd;
         this.seed = look + 1;

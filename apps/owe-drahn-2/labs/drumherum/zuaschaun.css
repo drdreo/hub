@@ -11,10 +11,17 @@
     pointer-events: none;
     overflow: hidden;
     color: var(--ink);
-    font: 500 15px/1.25 Literata, Georgia, serif;
+    font:
+        500 15px/1.25 Literata,
+        Georgia,
+        serif;
 }
 .zs button {
-    font: 900 21px/1 "Sofia Sans Extra Condensed", "Arial Narrow", Impact, sans-serif;
+    font:
+        900 21px/1 "Sofia Sans Extra Condensed",
+        "Arial Narrow",
+        Impact,
+        sans-serif;
     color: inherit;
     pointer-events: auto;
     cursor: pointer;
@@ -26,7 +33,10 @@
 .zs h2 small,
 .zs-act small {
     display: block;
-    font: 500 14px/1.15 Literata, Georgia, serif;
+    font:
+        500 14px/1.15 Literata,
+        Georgia,
+        serif;
     letter-spacing: 0;
     text-transform: none;
 }
@@ -50,7 +60,11 @@
 }
 .zs h2,
 .zs h3 {
-    font: 900 24px/0.95 "Sofia Sans Extra Condensed", "Arial Narrow", Impact, sans-serif;
+    font:
+        900 24px/0.95 "Sofia Sans Extra Condensed",
+        "Arial Narrow",
+        Impact,
+        sans-serif;
 }
 
 /* On the table */
@@ -64,7 +78,11 @@
     gap: 8px;
 }
 .zs-count b {
-    font: 900 116px/0.86 "Sofia Sans Extra Condensed", "Arial Narrow", Impact, sans-serif;
+    font:
+        900 116px/0.86 "Sofia Sans Extra Condensed",
+        "Arial Narrow",
+        Impact,
+        sans-serif;
     letter-spacing: -0.02em;
 }
 .zs-count span {
@@ -97,7 +115,11 @@
         1% 100%,
         2% 48%
     );
-    font: 900 21px/0.95 "Sofia Sans Extra Condensed", "Arial Narrow", Impact, sans-serif;
+    font:
+        900 21px/0.95 "Sofia Sans Extra Condensed",
+        "Arial Narrow",
+        Impact,
+        sans-serif;
 }
 .zs-tag span {
     max-width: 100%;
@@ -178,7 +200,11 @@
 }
 .zs-fling b {
     display: block;
-    font: 900 34px/0.9 "Sofia Sans Extra Condensed", "Arial Narrow", Impact, sans-serif;
+    font:
+        900 34px/0.9 "Sofia Sans Extra Condensed",
+        "Arial Narrow",
+        Impact,
+        sans-serif;
     white-space: nowrap;
 }
 .zs-fling i {
@@ -205,7 +231,9 @@
         max(12px, env(safe-area-inset-left));
     background: var(--page);
     border-top: 7px solid var(--ink);
-    box-shadow: 0 -11px 0 -7px var(--page), 0 -13px 0 -7px var(--ink);
+    box-shadow:
+        0 -11px 0 -7px var(--page),
+        0 -13px 0 -7px var(--ink);
     pointer-events: auto;
 }
 .zs-news {
@@ -229,7 +257,11 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font: 900 21px/1 "Sofia Sans Extra Condensed", "Arial Narrow", Impact, sans-serif;
+    font:
+        900 21px/1 "Sofia Sans Extra Condensed",
+        "Arial Narrow",
+        Impact,
+        sans-serif;
 }
 .zs-tabs {
     display: grid;
@@ -278,7 +310,9 @@
     padding: 0 2px;
     border: 2.5px solid var(--ink);
     background: var(--pale);
-    transition: transform 0.08s, background 0.2s;
+    transition:
+        transform 0.08s,
+        background 0.2s;
 }
 .zs .zs-say button.thing {
     height: 48px;
@@ -333,7 +367,11 @@
 }
 .zs-act p {
     align-self: center;
-    font: 900 27px/1 "Sofia Sans Extra Condensed", "Arial Narrow", Impact, sans-serif;
+    font:
+        900 27px/1 "Sofia Sans Extra Condensed",
+        "Arial Narrow",
+        Impact,
+        sans-serif;
 }
 
 /* Bets */
@@ -355,7 +393,9 @@
     height: 100%;
 }
 .zs .zs-slip .field [aria-checked="true"] {
-    box-shadow: 0 0 0 3px var(--page), 0 0 0 7px var(--blue);
+    box-shadow:
+        0 0 0 3px var(--page),
+        0 0 0 7px var(--blue);
     z-index: 1;
 }
 .zs-slip .put {
@@ -449,7 +489,11 @@
     font-size: 14px;
 }
 .zs-tally li b {
-    font: 900 24px/32px "Sofia Sans Extra Condensed", "Arial Narrow", Impact, sans-serif;
+    font:
+        900 24px/32px "Sofia Sans Extra Condensed",
+        "Arial Narrow",
+        Impact,
+        sans-serif;
     text-align: right;
 }
 .zs-tally .me {
@@ -511,7 +555,11 @@
 }
 .zs-stamp b {
     display: block;
-    font: 900 76px/0.86 "Sofia Sans Extra Condensed", "Arial Narrow", Impact, sans-serif;
+    font:
+        900 76px/0.86 "Sofia Sans Extra Condensed",
+        "Arial Narrow",
+        Impact,
+        sans-serif;
 }
 .zs-stamp.won {
     color: #0d6b34;
@@ -545,7 +593,9 @@
     display: grid;
     grid-template-rows: minmax(0, 1fr) auto;
     background: var(--page);
-    box-shadow: 0 2px 0 #d99c83, 0 14px 50px #000a;
+    box-shadow:
+        0 2px 0 #d99c83,
+        0 14px 50px #000a;
 }
 .zs .zs-paper:focus {
     outline: 0;
@@ -555,7 +605,11 @@
     padding: 12px 16px 14px;
 }
 .zs-paper h1 {
-    font: 700 min(46px, 11.6vw) / 1 UnifrakturCook, "Old English Text MT", Georgia, serif;
+    font:
+        700 min(46px, 11.6vw) / 1 UnifrakturCook,
+        "Old English Text MT",
+        Georgia,
+        serif;
     text-align: center;
     white-space: nowrap;
 }
@@ -666,7 +720,11 @@
     text-align: left;
 }
 .zs-paper td:last-child {
-    font: 900 21px/1 "Sofia Sans Extra Condensed", "Arial Narrow", Impact, sans-serif;
+    font:
+        900 21px/1 "Sofia Sans Extra Condensed",
+        "Arial Narrow",
+        Impact,
+        sans-serif;
 }
 .zs-paper tr.me {
     background: var(--ink);
