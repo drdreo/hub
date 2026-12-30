@@ -77,7 +77,57 @@ const check = async (w, h) => {
     );
     await p.close();
 };
-await Promise.all([check(390, 780), check(360, 640)]);
+/** Thirty at one table: everybody's die can be read, and everybody can still be reached. */
+const full = async () => {
+    const ok = (yes, what) => {
+        console.log(yes ? "  ok  " : "  FAIL", "30 players", what);
+        if (!yes) bad++;
+    };
+    const p = await browser.newPage({ viewport: { width: 390, height: 780 }, hasTouch: true });
+    p.on("pageerror", e => ok(false, `page error ${e.message}`));
+    await p.goto(`${base}/labs/stammtisch/?idle&quick&seed=7&bots=40`);
+    await p.waitForFunction(() => window.lab);
+    const people = await p.evaluate(() => lab.room.room.state.players.map(x => ({ ...x })));
+    ok(people.length === 30, `the table stops at ${people.length}`);
+    ok(new Set(people.map(x => x.name)).size === 30, "no two share a name");
+    const set = more =>
+        p.evaluate(more => {
+            const s = lab.room.room.state;
+            Object.assign(s, { phase: "playing", choosing: false, total: 4, turn: "me" }, more);
+            lab.d.receive({ t: "welcome", you: "me", state: structuredClone(s) });
+        }, more);
+    const last = people.at(-1),
+        tag = p.getByRole("button", { name: `${last.name},` });
+    await set({ turn: people[12].id });
+    await p.waitForTimeout(400);
+    const seen = await p.evaluate(() =>
+        [...document.querySelectorAll(".zs-tag .zs-die")]
+            .map(e => e.getBoundingClientRect())
+            .filter(r => r.width && r.left >= 0 && r.right <= innerWidth && r.top >= 0)
+            .map(r => [r.left + r.width / 2, r.top + r.height / 2])
+    );
+    ok(seen.length === 29, `${seen.length} dice are on the screen`);
+    ok(
+        seen.every(([x, y], i) => seen.every(([u, v], j) => i === j || Math.hypot(x - u, y - v) > 14)),
+        "none hides another"
+    );
+    const names = await p.locator(".zs-tag span:visible").allTextContents();
+    ok(names.join() === people[12].name, `only whose turn it is has a name: ${names}`);
+    await tag.tap();
+    ok(await p.getByText(`At ${last.name}`).isVisible(), "tapping the last one's die aims there");
+    await p.locator(".zs-tabs button", { hasText: "Bet" }).tap();
+    await p.getByRole("radio", { name: last.name }).tap();
+    await p.getByRole("button", { name: `Outlive ${last.name}` }).tap();
+    ok(
+        await p.evaluate(id => lab.x.bets.value.some(b => b.from === "me" && b.to === id), last.id),
+        "a bet against the last one"
+    );
+    await set({ choosing: true, total: 0 });
+    await p.locator(".zs-victims button", { hasText: last.name }).tap();
+    ok((await p.evaluate(() => lab.room.room.state.turn)) === last.id, "and the turn can go there");
+    await p.close();
+};
+await Promise.all([check(390, 780), check(360, 640), full()]);
 await browser.close();
 console.log(bad ? `${bad} problems` : "all good");
 process.exit(bad ? 1 : 0);

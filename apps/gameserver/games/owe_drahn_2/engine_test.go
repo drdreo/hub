@@ -69,18 +69,18 @@ func TestGolden(t *testing.T) {
 
 func TestBotsAlwaysFinish(t *testing.T) {
 	for g := range 300 {
-		s, n := newState(), 2+g%7
+		s, n := newState(), 2+g%(maxPlayers-1)
 		for i := range n {
-			id := string(rune('a' + i))
+			id := string(rune('A' + i))
 			if _, err := s.step(Action{Type: "join", ID: id, Name: id, Bot: true}, rand.Float64); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if _, err := s.step(Action{Type: "ready", ID: "a", Ready: true}, rand.Float64); err != nil {
+		if _, err := s.step(Action{Type: "ready", ID: "A", Ready: true}, rand.Float64); err != nil {
 			t.Fatal(err)
 		}
 		for i := 0; s.Phase == "playing"; i++ {
-			if i > 5000 {
+			if i > 20000 {
 				t.Fatal("endless game")
 			}
 			if _, err := s.step(botAction(&s, *s.Turn, rand.Float64), rand.Float64); err != nil {
@@ -90,5 +90,18 @@ func TestBotsAlwaysFinish(t *testing.T) {
 		if len(s.alive()) != 1 {
 			t.Fatalf("want one survivor, got %d", len(s.alive()))
 		}
+	}
+}
+
+func TestTableIsFullAtMaxPlayers(t *testing.T) {
+	s := newState()
+	for i := range maxPlayers {
+		id := string(rune('A' + i))
+		if _, err := s.step(Action{Type: "join", ID: id, Name: id}, rand.Float64); err != nil {
+			t.Fatalf("player %d: %v", i+1, err)
+		}
+	}
+	if _, err := s.step(Action{Type: "join", ID: "late", Name: "Late"}, rand.Float64); err == nil {
+		t.Fatal("one more than maxPlayers got a seat")
 	}
 }
