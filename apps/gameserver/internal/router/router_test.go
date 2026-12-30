@@ -2,9 +2,11 @@ package router
 
 import (
 	"context"
+	"errors"
 	testgame "gameserver/games/test"
 	"gameserver/internal/client"
 	"gameserver/internal/game"
+	"gameserver/internal/interfaces"
 	"gameserver/internal/protocol"
 	"gameserver/internal/room"
 	"gameserver/internal/session"
@@ -299,4 +301,77 @@ func TestRouter(t *testing.T) {
 			t.Errorf("expected add_bot_result, got %s", response.Type)
 		}
 	})
+}
+
+// refusingGame accepts nobody back
+type refusingGame struct {
+	*testgame.TestGame
+	panics bool
+}
+
+func (g *refusingGame) OnClientReconnect(client interfaces.Client, room interfaces.Room, _ string) error {
+	if g.panics {
+		panic("reconnect")
+	}
+	return errors.New("no player found with provided ID")
+}
+
+func TestRefusedReconnectLeavesTheRoom(t *testing.T) {
+	tests := []struct {
+		name string
+		game interfaces.Game
+		room string // where the client wants to reconnect to
+	}{
+		{"by the game", &refusingGame{TestGame: testgame.NewTestGame()}, "own"},
+		{"by a panic of the game", &refusingGame{TestGame: testgame.NewTestGame(), panics: true}, "own"},
+		{"because the session is for another room", testgame.NewTestGame(), "other"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			session.InitGlobalStore(900)
+			registry := game.NewRegistry()
+			registry.RegisterGame(tt.game)
+			roomManager := room.NewRoomManager(registry)
+			defer roomManager.Stop()
+			router := NewRouter(context.Background(), client.NewManager(), roomManager, registry)
+			join := func(c *client.ClientMock, roomID string) {
+				router.HandleMessage(c, CreateMessage("join_room", map[string]any{
+					"gameType": "testGame", "playerName": "p", "roomId": roomID,
+				}))
+			}
+
+			join(client.NewClientMock("opponent"), tt.room)
+			dropped := client.NewClientMock("dropped")
+			join(dropped, "own")
+			dropped.Close()
+			dropped.Room().Leave(dropped)
+
+			back := client.NewClientMock("back")
+			router.HandleMessage(back, CreateMessage("reconnect", map[string]any{
+				"clientId": "dropped", "roomId": tt.room,
+			}))
+
+			messages := back.GetSentMessages()
+			if len(messages) != 1 || messages[0].Type != "reconnect_result" || messages[0].Success || messages[0].Error == "" {
+				t.Fatalf("expected one failed reconnect_result, got %+v", messages)
+			}
+			if back.Room() != nil {
+				t.Error("expected the client to have no room")
+			}
+			target, err := roomManager.GetRoom(tt.room)
+			if err != nil {
+				t.Fatal(err)
+			}
+			target.Broadcast(protocol.NewSuccessResponse("game_state", nil))
+			if got := len(back.GetSentMessages()); got != 1 {
+				t.Errorf("expected no messages of the room, got %d", got-1)
+			}
+
+			back.ClearMessages()
+			join(back, tt.room)
+			if messages := back.GetSentMessages(); len(messages) == 0 || messages[0].Type != "join_room_result" || !messages[0].Success {
+				t.Errorf("expected the client to join normally afterwards, got %+v", messages)
+			}
+		})
+	}
 }

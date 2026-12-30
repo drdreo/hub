@@ -251,13 +251,12 @@ func (r *Router) handleReconnect(client interfaces.Client, data json.RawMessage)
 		return
 	}
 
-	// Find room (either from session or from request)
+	// The session decides about the room, naming it in the request is optional
 	roomID := sessionData.RoomID
-	if recon.RoomID != "" {
-		if recon.RoomID != sessionData.RoomID {
-			log.Warn().Str("recon_room", recon.RoomID).Str("session_room", sessionData.RoomID).Msg("room mismatch, using request room")
-		}
-		roomID = recon.RoomID
+	if recon.RoomID != "" && recon.RoomID != roomID {
+		log.Warn().Str("recon_room", recon.RoomID).Str("session_room", roomID).Msg("room mismatch")
+		client.Send(protocol.NewErrorResponse("reconnect_result", ErrSessionRoomMismatch.Error()))
+		return
 	}
 
 	targetRoom, err := r.roomManager.GetRoom(roomID)
@@ -268,13 +267,6 @@ func (r *Router) handleReconnect(client interfaces.Client, data json.RawMessage)
 	}
 
 	// Join room and reconnect
-	if err = targetRoom.Join(client); err != nil {
-		log.Error().Str("room", roomID).Err(err).Msg("client failed to join during reconnect")
-		client.Send(protocol.NewErrorResponse("reconnect_result", err.Error()))
-		return
-	}
-
-	// Handle reconnection at game level
 	if err = r.gameRegistry.HandleClientReconnect(client, targetRoom, recon.ClientID); err != nil {
 		log.Error().Str("room", roomID).Err(err).Msg("game failed to reconnect client")
 		client.Send(protocol.NewErrorResponse("reconnect_result", err.Error()))
@@ -422,6 +414,7 @@ var (
 	ErrClientAlreadyInRoom = errors.New("client is already in a room")
 	ErrClientWithoutRoom   = errors.New("client is not in a room")
 	ErrSessionInvalid      = errors.New("session expired or not found")
+	ErrSessionRoomMismatch = errors.New("session belongs to another room")
 	ErrMessageInvalid      = errors.New("invalid message format")
 
 	ErrGameTypeRequired   = errors.New("game type is required")

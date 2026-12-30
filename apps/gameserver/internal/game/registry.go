@@ -146,7 +146,8 @@ func (r *Registry) HandleClientLeave(client interfaces.Client, room interfaces.R
 	})
 }
 
-// HandleClientReconnect notifies the game when a client leaves
+// HandleClientReconnect joins the client into the room and lets the game give it back its seat.
+// Both are one event of the room. A client that the game refuses leaves again before the next event.
 func (r *Registry) HandleClientReconnect(client interfaces.Client, room interfaces.Room, oldClientId string) error {
 	gameType := room.GameType()
 	game, err := r.GetGame(gameType)
@@ -155,7 +156,22 @@ func (r *Registry) HandleClientReconnect(client interfaces.Client, room interfac
 	}
 
 	return room.Run(func() error {
-		return game.OnClientReconnect(client, room, oldClientId)
+		if err := room.Join(client); err != nil {
+			return err
+		}
+
+		seated := false
+		defer func() { // also runs if the game panics
+			if !seated {
+				room.Leave(client)
+				client.SetRoom(nil)
+			}
+		}()
+		if err := game.OnClientReconnect(client, room, oldClientId); err != nil {
+			return err
+		}
+		seated = true
+		return nil
 	})
 }
 
