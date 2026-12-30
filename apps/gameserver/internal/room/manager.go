@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"gameserver/internal/interfaces"
+	"gameserver/internal/safe"
 	"maps"
 	"slices"
 	"sync"
@@ -70,7 +71,10 @@ func (m *RoomManager) startCleanup() {
 		for {
 			select {
 			case <-m.cleanupTicker.C:
-				m.Cleanup()
+				safe.Do("room cleanup", func() error {
+					m.Cleanup()
+					return nil
+				})
 			case <-m.cleanupStop:
 				m.cleanupTicker.Stop()
 				return
@@ -85,11 +89,12 @@ func (m *RoomManager) Stop() {
 
 	// Close all remaining rooms
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	rooms := m.rooms
+	m.rooms = make(map[string]interfaces.Room)
+	m.mu.Unlock()
 
-	for id, room := range m.rooms {
+	for _, room := range rooms {
 		room.Close()
-		delete(m.rooms, id)
 	}
 
 	log.Info().Msg("room manager stopped")
@@ -110,8 +115,12 @@ func (m *RoomManager) CreateRoom(ctx context.Context, createOptions interfaces.C
 		return nil, err
 	}
 
-	// Store room
+	// Store room. If two players opened the same link at once, the second one gets the first one's room.
 	m.mu.Lock()
+	if existing, exists := m.rooms[room.ID()]; exists && !existing.IsClosed() {
+		m.mu.Unlock()
+		return existing, nil
+	}
 	m.rooms[room.ID()] = room
 	m.mu.Unlock()
 
@@ -158,18 +167,18 @@ func (m *RoomManager) RemoveRoom(roomID string) {
 
 	log.Info().Str("roomId", roomID).Msg("removing room")
 
-	var gameType string
-	if room, exists := m.rooms[roomID]; exists {
-		gameType = room.GameType()
-		room.Close()
-		delete(m.rooms, roomID)
-	}
-
+	room, exists := m.rooms[roomID]
+	delete(m.rooms, roomID)
 	m.mu.Unlock()
 
+	if !exists {
+		return
+	}
+	room.Close()
+
 	// Notify about room list change after releasing the lock
-	if gameType != "" && m.onRoomListChange != nil {
-		m.onRoomListChange(gameType)
+	if m.onRoomListChange != nil {
+		m.onRoomListChange(room.GameType())
 	}
 }
 
@@ -192,7 +201,7 @@ func (m *RoomManager) Cleanup() []string {
 	}
 	roomsToCleanup := make([]roomInfo, 0)
 	for id, room := range m.rooms {
-		if len(room.Clients()) == 0 {
+		if isAbandoned(room) {
 			roomsToCleanup = append(roomsToCleanup, roomInfo{id: id, gameType: room.GameType()})
 		}
 	}
@@ -217,7 +226,7 @@ func (m *RoomManager) Cleanup() []string {
 
 		// Double-check room is still empty (could have changed between locks)
 		if room, exists := m.rooms[info.id]; exists {
-			if len(room.Clients()) == 0 {
+			if isAbandoned(room) {
 				room.Close()
 				delete(m.rooms, info.id)
 				affectedGameTypes[info.gameType] = true
@@ -245,6 +254,15 @@ func (m *RoomManager) Cleanup() []string {
 	}
 
 	return gameTypes
+}
+
+// isAbandoned reports if a room is empty and nothing else is going to close it.
+// Rooms with a running close timer still wait for their players to reconnect.
+func isAbandoned(room interfaces.Room) bool {
+	if timed, ok := room.(interface{ ClosesSoon() bool }); ok && timed.ClosesSoon() {
+		return false
+	}
+	return len(room.Clients()) == 0
 }
 
 var (

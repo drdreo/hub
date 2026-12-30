@@ -48,6 +48,8 @@ TELLIT_DATABASE_URL=postgres://user:password@host:port/dbname
 
 If not set, defaults to SQLite in development mode.
 
+The game connects only to store finished stories and waits up to a minute for a sleeping database. The room does not wait for it.
+
 ### Schema
 
 ```sql

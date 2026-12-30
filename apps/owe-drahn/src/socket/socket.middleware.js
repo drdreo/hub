@@ -306,6 +306,10 @@ function handleIncomingMessage(message, store) {
             }
             break;
 
+        case "pong":
+            // Answer to the ConnectionManager's health check
+            break;
+
         default:
             console.warn("Unhandled message type:", message.type);
     }

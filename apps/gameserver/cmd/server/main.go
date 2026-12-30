@@ -90,12 +90,12 @@ func main() {
 		Stage:          stage,
 		CredentialsDir: "apps/gameserver/games/owe_drahn/database/credentials",
 	}); err != nil {
-		log.Fatal().Err(err).Msg("Failed to register owe_drahn")
+		gameUnavailable("owe_drahn", err)
 	}
-	if err := tell_it.RegisterGame(rootCtx, gameRegistry, tell_it.GameConfig{
+	if err := tell_it.RegisterGame(gameRegistry, tell_it.GameConfig{
 		Stage: stage,
 	}); err != nil {
-		log.Fatal().Err(err).Msg("Failed to register tell_it")
+		gameUnavailable("tell_it", err)
 	}
 
 	http.HandleFunc("/", homeHandler)
@@ -121,6 +121,12 @@ func main() {
 	if err := http.ListenAndServe(addr, nil); err != nil {
 		log.Fatal().Err(err).Msg("Failed to start server")
 	}
+}
+
+// gameUnavailable reports a game that can not start. The other games run without it.
+func gameUnavailable(name string, err error) {
+	log.Error().Err(err).Str("game", name).Msg("failed to register game, starting without it")
+	sentry.CaptureException(fmt.Errorf("register %s: %w", name, err))
 }
 
 func initObservability() func() {

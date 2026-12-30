@@ -155,7 +155,7 @@ func (g *DiceGame) HandleMessage(client interfaces.Client, room interfaces.Room,
 			bustedPlayer := state.Players[state.CurrentTurn]
 
 			// Schedule the turn end after a delay to allow for animations
-			time.AfterFunc(BustedAnimationDelay, func() {
+			room.After(BustedAnimationDelay, func() {
 				room.Broadcast(bustedMsg)
 				bustedPlayer.TurnScore = 0
 				bustedPlayer.RoundScore = 0
