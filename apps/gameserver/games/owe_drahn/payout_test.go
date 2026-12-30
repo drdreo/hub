@@ -294,3 +294,86 @@ func TestCancelledSideBetIsSentToClients(t *testing.T) {
 		t.Errorf("unexpected result %s", raw)
 	}
 }
+
+func TestOpenSideBetsAreLimited(t *testing.T) {
+	tb := sit(t, 3)
+	proposal := interfaces.M{"opponentId": tb.ids[1], "amount": 1}
+	first := tb.bet(0, 1, 1)
+	for range maxOpenSideBets - 1 {
+		tb.bet(0, 1, 1)
+	}
+	tb.refused(0, "sidebet_propose", proposal)
+	tb.must(1, "sidebet_accept", interfaces.M{"betId": first})
+	tb.refused(0, "sidebet_propose", proposal) // an accepted bet is still open
+	tb.bet(2, 1, 1)                            // others are not affected
+
+	tb.must(1, "sidebet_decline", interfaces.M{"betId": tb.state.SideBets[1].ID})
+	tb.must(0, "sidebet_propose", proposal)
+	if want := maxOpenSideBets + 1; len(tb.state.SideBets) != want {
+		t.Errorf("expected only the %d open bets to be kept, got %d", want, len(tb.state.SideBets))
+	}
+}
+
+func TestSideBetsOfPlayersWhoLeftDoNotCount(t *testing.T) {
+	tb := sit(t, 3)
+	for range maxOpenSideBets {
+		tb.must(1, "sidebet_accept", interfaces.M{"betId": tb.bet(0, 1, 1)})
+	}
+	tb.game.OnClientLeave(tb.th.Clients[tb.ids[1]], tb.room)
+	tb.bet(0, 2, 1)
+	if len(tb.state.SideBets) != 1 {
+		t.Errorf("expected only the new bet, got %d", len(tb.state.SideBets))
+	}
+}
+
+// Amounts beyond what a float can add exactly, or at all, would make the balances wrong
+func TestHugeBetsAreRefused(t *testing.T) {
+	tb := sit(t, 3)
+	for _, amount := range []float64{maxBet + 1, 1e17, 1e308} {
+		tb.refused(0, "set_main_bet", interfaces.M{"amount": amount})
+		tb.refused(0, "sidebet_propose", interfaces.M{"opponentId": tb.ids[1], "amount": amount})
+	}
+	tb.must(0, "set_main_bet", interfaces.M{"amount": maxBet})
+	tb.bet(0, 1, maxBet)
+}
+
+// Players drop, come back with a new ID and leave during the game, and the money still adds up
+func TestBalancesWithReconnectsAndLeavers(t *testing.T) {
+	tb := sit(t, 3)
+	reconnect := func(player int) {
+		t.Helper()
+		old, id := tb.ids[player], tb.ids[player]+"-back"
+		c := tb.th.CreateClient(id)
+		c.SetRoom(tb.room)
+		if err := tb.game.OnClientReconnect(c, tb.room, old); err != nil {
+			t.Fatal(err)
+		}
+		tb.ids[player] = id
+	}
+	tb.must(0, "set_main_bet", interfaces.M{"amount": 2.5})
+	tb.must(1, "sidebet_accept", interfaces.M{"betId": tb.bet(0, 1, 3)})
+	pending := tb.bet(1, 2, 4)
+	reconnect(2)
+	tb.must(2, "sidebet_accept", interfaces.M{"betId": pending})
+
+	tb.start("5,5,6,6,6,6")
+	tb.must(0, "roll", nil)
+	reconnect(1)
+	tb.must(1, "roll", nil)
+	tb.game.OnClientLeave(tb.th.Clients[tb.ids[1]], tb.room)
+	tb.must(2, "roll", nil) // 16
+	tb.assertBalances(0, 4, -6.5)
+	reconnect(0)
+	tb.must(0, "roll", nil)
+	tb.must(1, "roll", nil)
+	tb.must(0, "roll", nil) // 18
+	tb.assertBalances(-5.5, 12, -6.5)
+	tb.assertFinished(1)
+
+	reconnect(0) // while the result is shown
+	tb.room.scheduled[0]()
+	tb.assertBalances(-5.5, 12, -6.5)
+	if !tb.game.ValidateZeroSum(tb.state) {
+		t.Error("balances do not add up to zero after the reset")
+	}
+}

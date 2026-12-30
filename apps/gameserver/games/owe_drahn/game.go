@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -24,7 +26,14 @@ const (
 	minPlayers = 2
 	// dbTimeout limits how long a slow database can hold up a room
 	dbTimeout = 10 * time.Second
+	// maxBet keeps amounts in a range in which balances add up exactly
+	maxBet = 1_000_000
+	// maxOpenSideBets is how many pending and accepted side bets a player can have proposed.
+	// Clients get the list of all bets with every update.
+	maxOpenSideBets = 10
 )
+
+var errBetTooHigh = fmt.Errorf("the highest bet is %d", maxBet)
 
 type Game struct {
 	dbService database.Database
@@ -406,6 +415,9 @@ func (g *Game) handleSetMainBet(state *GameState, payload []byte) error {
 	if mainBetData.Amount <= 0 {
 		return errors.New("main bet must be greater than 0")
 	}
+	if mainBetData.Amount > maxBet {
+		return errBetTooHigh
+	}
 
 	log.Debug().Float64("amount", mainBetData.Amount).Msg("setting main bet")
 	state.MainBet = mainBetData.Amount
@@ -513,6 +525,9 @@ func (g *Game) handleProposeSideBet(client interfaces.Client, state *GameState, 
 	if amount <= 0 {
 		return nil, errors.New("amount must be greater than 0")
 	}
+	if amount > maxBet {
+		return nil, errBetTooHigh
+	}
 
 	state.mu.Lock()
 	defer state.mu.Unlock()
@@ -524,6 +539,21 @@ func (g *Game) handleProposeSideBet(client interfaces.Client, state *GameState, 
 	opponent, ok := state.Players[opponentID]
 	if !ok {
 		return nil, errors.New("opponent not found")
+	}
+
+	// Bets that are over are only kept until the next proposal
+	state.SideBets = slices.DeleteFunc(state.SideBets, func(bet *models.SideBet) bool {
+		over := bet.Status == models.BetStatusDeclined || bet.Status == models.BetStatusResolved
+		return over || state.Players[bet.ChallengerID] == nil || state.Players[bet.OpponentID] == nil
+	})
+	open := 0
+	for _, bet := range state.SideBets {
+		if bet.ChallengerID == challengerId {
+			open++
+		}
+	}
+	if open >= maxOpenSideBets {
+		return nil, fmt.Errorf("only %d open side bets are allowed", maxOpenSideBets)
 	}
 
 	bet := &models.SideBet{
