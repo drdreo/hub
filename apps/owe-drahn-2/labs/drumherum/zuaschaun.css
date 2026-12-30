@@ -93,16 +93,16 @@
     left: 0;
     top: 0;
     min-width: 72px;
-    max-width: 104px;
+    max-width: 128px;
     min-height: 44px;
     box-sizing: border-box;
     padding: 4px 8px 5px;
     border: 0;
     background: var(--page);
-    display: grid;
-    align-content: center;
-    justify-items: center;
-    gap: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
     clip-path: polygon(
         0 4%,
         30% 0,
@@ -122,23 +122,85 @@
         sans-serif;
 }
 .zs-tag span {
-    max-width: 100%;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.zs-sticks {
-    width: 56px;
-    height: 14px;
-    stroke-width: 4;
+.zs-die {
+    --d: 30px;
+    flex: none;
+    width: var(--d);
+    height: var(--d);
+    perspective: 120px;
 }
-.zs-sticks .on {
-    stroke: currentColor;
+.zs-die > i {
+    display: block;
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+    transform: translateZ(calc(var(--d) / -2));
 }
-.zs-sticks .off {
-    stroke: currentColor;
-    stroke-width: 1.2;
-    opacity: 0.55;
+.zs-die svg {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+    fill: #17130a;
+}
+.zs-die rect {
+    fill: #fbf3df;
+    stroke: #17130a;
+    stroke-width: 2;
+}
+.zs-die .n1 {
+    fill: #c4200f;
+}
+.zs-die .n0 rect {
+    fill: #4a403a;
+}
+.zs-die .n0 path {
+    stroke: #e8d9c8;
+    stroke-width: 3;
+    stroke-linecap: round;
+}
+.zs-die .front {
+    transform: translateZ(calc(var(--d) / 2));
+}
+.zs-die .top {
+    transform: rotateX(90deg) translateZ(calc(var(--d) / 2));
+}
+/* Turned down: the side with one pip less comes over the top, slowly enough to hurt. */
+.zs-die.down > i {
+    transform: translateZ(calc(var(--d) / -2)) rotateX(-90deg);
+    animation: zs-down 0.9s cubic-bezier(0.5, 0, 0.2, 1);
+}
+@keyframes zs-down {
+    0% {
+        transform: translateZ(calc(var(--d) / -2));
+    }
+    25% {
+        transform: scale3d(1.35, 1.35, 1.35) translateZ(calc(var(--d) / -2)) rotateX(8deg);
+    }
+    75% {
+        transform: scale3d(1.35, 1.35, 1.35) translateZ(calc(var(--d) / -2)) rotateX(-90deg);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .zs-die.down > i {
+        animation: none;
+    }
+}
+/* On a phone a wide tag would hide the numbers on the table. */
+@media (max-width: 600px) {
+    .zs .zs-tag {
+        flex-direction: column;
+        gap: 1px;
+        max-width: 104px;
+    }
+    .zs-tag .zs-die {
+        --d: 25px;
+    }
 }
 .zs .zs-tag.aimed {
     background: #fff;
@@ -241,7 +303,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    height: 24px;
+    height: 32px;
     font-size: 16px;
     font-weight: 700;
     white-space: nowrap;
