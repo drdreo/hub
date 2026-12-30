@@ -389,18 +389,6 @@ func (g *DiceGame) handleEndTurn(room interfaces.Room) {
 	room.SetState(state)
 }
 
-func (g *DiceGame) RemoveDice(dice []int, diceIndxes []int) []int {
-	// Remove selected dice from main dice pool
-	newDice := make([]int, 0)
-	for i, die := range dice {
-		selected := slices.Contains(diceIndxes, i)
-		if !selected {
-			newDice = append(newDice, die)
-		}
-	}
-	return newDice
-}
-
 func (g *DiceGame) start(state *GameState) {
 	state.Started = true
 

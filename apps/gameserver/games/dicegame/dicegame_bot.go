@@ -17,18 +17,16 @@ const BOT_DELAY = 2000 // 2 second delay for bot actions
 
 type DiceGameBot struct {
 	*client.BotClient
-	game                *DiceGame
-	myTurn              bool
-	combinationToSelect []int
+	game   *DiceGame
+	myTurn bool
 }
 
 func NewDiceGameBot(game *DiceGame, reg interfaces.GameRegistry) *DiceGameBot {
 	id := uuid.New().String() // create random id
 	bot := &DiceGameBot{
-		BotClient:           client.NewBotClient(id, reg),
-		game:                game,
-		myTurn:              false,
-		combinationToSelect: make([]int, 0),
+		BotClient: client.NewBotClient(id, reg),
+		game:      game,
+		myTurn:    false,
 	}
 	bot.SetMessageHandler(bot.handleMessage)
 	return bot
@@ -137,13 +135,12 @@ func (b *DiceGameBot) decideMove(state *GameState) (action string, payload any) 
 		return "roll", nil
 	}
 
-	// 2. Select some dice
-	scoringIdx := b.findScoringDiceIdx(state)
-	log.Debug().Int("scoringIdx", scoringIdx).Msg("found scoring dice")
-	// we still have scoring dice left and havent set aside too many yet
-	if scoringIdx != -1 && len(state.SetAside) <= 3 {
-		log.Debug().Int("scoringIdx", scoringIdx).Msg("selecting dice")
-		return "select", map[string]int{"diceIndex": scoringIdx}
+	// 2. Select all scoring dice, one at a time
+	for _, idx := range scoringDice(state.Dice) {
+		if !slices.Contains(state.SelectedDice, idx) {
+			log.Debug().Int("scoringIdx", idx).Msg("selecting dice")
+			return "select", map[string]int{"diceIndex": idx}
+		}
 	}
 
 	// 3. Set dice aside
@@ -162,64 +159,39 @@ func (b *DiceGameBot) decideMove(state *GameState) (action string, payload any) 
 	return "", nil
 }
 
-func (b *DiceGameBot) findScoringDiceIdx(state *GameState) int {
-	// 1. select all 1s
-	// 2. no 1s left, select all 5s
-	// 3. gotta check for multiples
-	scoringPriorities := []int{1, 5}
-
-	for _, priority := range scoringPriorities {
-		for idx, die := range state.Dice {
-			// Don't select dice that are already selected
-			if slices.Contains(state.SelectedDice, idx) {
-				continue
-			}
-
-			if die == priority {
-				return idx
-			}
-		}
+// scoringDice returns the indexes of all dice that are worth points: a run, sets of three or more, ones and fives
+func scoringDice(dice []int) []int {
+	counts := make(map[int]int)
+	for _, die := range dice {
+		counts[die]++
 	}
-
-	if len(b.combinationToSelect) == 0 {
-		b.combinationToSelect = b.detectOtherDiceToSelect(state.Dice)
-	}
-
-	if len(b.combinationToSelect) > 0 {
-		combinationDie := b.combinationToSelect[0]
-		stateDiceIdx := -1
-		for idx, die := range state.Dice {
-			if die != combinationDie {
-				continue
+	inRun := make(map[int]bool)
+	for _, run := range [][2]int{{1, 6}, {1, 5}, {2, 6}} {
+		if containsRun(dice, run[0], run[1]) {
+			for die := run[0]; die <= run[1]; die++ {
+				inRun[die] = true
 			}
-
-			// if we have already selected that dice, continue search
-			if slices.Contains(state.SelectedDice, idx) {
-				continue
-			}
-
-			stateDiceIdx = idx
-			// Found a valid index, so break the loop
 			break
 		}
-
-		if stateDiceIdx != -1 {
-			// remove the selected dice from the combination list
-			b.combinationToSelect = slices.Delete(b.combinationToSelect, 0, 1)
-			return stateDiceIdx
-		}
-
-		// No valid dice found in this round, so clear the combination list to avoid getting stuck
-		b.combinationToSelect = []int{}
-		return -1
 	}
 
-	return -1
+	var indexes []int
+	for idx, die := range dice {
+		if die == 1 || die == 5 || counts[die] >= 3 || inRun[die] {
+			indexes = append(indexes, idx)
+		}
+		inRun[die] = false // a run needs each number once
+	}
+	return indexes
 }
 
+// shouldEndTurn decides if the bot banks its points together with the selected dice
 func (b *DiceGameBot) shouldEndTurn(state *GameState) bool {
-	// end turn if we have banked at least 3 dice or are about to bank more than 3 dice
-	return len(state.SetAside) >= 3 || len(state.SetAside)+len(state.SelectedDice) >= 3
+	if me := state.Players[b.ID()]; me != nil && me.Score+me.RoundScore+me.TurnScore >= state.TargetScore {
+		return true
+	}
+	// few dice are left to roll, so a bust is likely
+	return len(state.SetAside)+len(state.SelectedDice) >= 3
 }
 
 func (b *DiceGameBot) checkBotTurn(state *GameState) {
@@ -232,7 +204,6 @@ func (b *DiceGameBot) checkBotTurn(state *GameState) {
 		log.Debug().Msg("no longer my turn, cleaning up")
 		// Reset flags when it's no longer the bot's turn
 		b.myTurn = false
-		b.combinationToSelect = []int{}
 	}
 }
 
@@ -278,26 +249,4 @@ func (b *DiceGameBot) allDiceInvalid(dice []int) bool {
 	}
 
 	return true
-}
-
-// checkMultiples checks for three of a kind and beyond.
-func (b *DiceGameBot) detectOtherDiceToSelect(stateDice []int) []int {
-	// Count occurrences for remaining dice
-	var combinations []int
-	counts := make(map[int]int)
-	for _, die := range stateDice {
-		counts[die]++
-	}
-
-	// Check for three of a kind and beyond
-	for num, count := range counts {
-		if count >= 3 {
-			log.Debug().Int("num", num).Int("count", count).Msg("Found three or more of a kind")
-			for range count {
-				combinations = append(combinations, num)
-			}
-		}
-	}
-
-	return combinations
 }

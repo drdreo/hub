@@ -6,16 +6,17 @@ A push-your-luck dice game inspired by Kingdom Come: Deliverance 2's dice game a
 
 ### Basic Rules
 
+- Two players play against each other, or one player against a bot
 - Players start with six dice
 - Each turn, players can:
     1. Roll all available dice
     2. Set aside any scoring combinations
     3. Continue rolling remaining dice, but only after setting aside at least one scoring die of the last roll
-    4. End their turn to bank points
+    4. End their turn to bank points, but only after setting aside at least one scoring die of the last roll
 - After all six dice were set aside, the player can roll six fresh dice
 - If a roll contains no scoring combinations, the player loses all points accumulated in that turn. They can not make another move, and the turn ends after a few seconds
 - A player who leaves, or is disconnected for 6 seconds, loses the unsaved points of the turn. Their turns are skipped until they are back
-- First player to reach the target score (10,000 points) wins
+- First player to reach the target score (3,000 points) wins
 
 ### Scoring Combinations
 
@@ -42,11 +43,6 @@ A push-your-luck dice game inspired by Kingdom Come: Deliverance 2's dice game a
 - Each additional die beyond three of a kind doubles the score
     - Example: Four "2s" = 400 points, Five "2s" = 800 points
 
-### Special Features
-
-- The Devil's Head (special die) functions as a joker
-- Future implementation will include special dice with unique properties
-
 ## Technical Implementation
 
 ### Game State
@@ -65,19 +61,17 @@ The game maintains the following state:
 Players can perform the following actions:
 
 1. `roll` - Roll all available dice
-2. `select` - Select a dice for setting aside
-3. `set_aside` - Set aside selected dice for scoring
-4. `end_turn` - End current turn and bank points
+2. `select` - Select the die at `diceIndex`, or deselect it again. Selects one die per message
+3. `set_aside` - Set aside the selected dice for scoring. With `endTurn` it also ends the turn and banks all points
+4. `end_turn` - End the turn and bank the points that are already set aside. Refused while rolled dice are waiting or without points
 
 ### Message Format
 
 ```json
-{
-    "type": "action_type",
-    "playerId": "player_id",
-    "diceIndex": [0, 1, 2]
-    // Optional, used for select and set_aside action
-}
+{ "type": "roll" }
+{ "type": "select", "data": { "diceIndex": 0 } }
+{ "type": "set_aside", "data": { "endTurn": true } }
+{ "type": "end_turn" }
 ```
 
 ## Future Enhancements

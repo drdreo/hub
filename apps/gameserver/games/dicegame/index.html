@@ -307,6 +307,7 @@
                 isMyTurn: false,
                 dice: [],
                 setAside: [],
+                roundScore: 0,
                 turnScore: 0,
                 selectedDice: [],
                 socket: null,
@@ -400,19 +401,10 @@
                 const data = message.data || {};
 
                 switch (message.type) {
-                    case "create_room_result":
-                        // Just log the room creation, we'll wait for the joined event
-                        console.log("Room creation successful, waiting for join event with client ID");
-                        if (data.roomId) {
-                            statusElement.textContent = `Room created: ${data.roomId}`;
-                            roomIdInput.value = data.roomId;
-                            roomIdInput.readOnly = true;
-                        }
-                        break;
-                    case "joined":
+                    case "join_room_result":
                         handleJoined(data);
                         break;
-                    case "reconnected":
+                    case "reconnect_result":
                         handleReconnected(data);
                         break;
                     case "game_state":
@@ -457,6 +449,11 @@
                 // Show waiting or game area
                 gameStatusElement.textContent = "Waiting for another player to join...";
                 gameAreaElement.style.display = "block";
+
+                // The first state arrives before the client knows its own ID
+                if (lastKnownState) {
+                    handleGameState(lastKnownState);
+                }
             }
 
             // Handle successful reconnection
@@ -516,9 +513,13 @@
                 // Update game state with server data - use defensive programming
                 gameState.dice = Array.isArray(data.dice) ? data.dice : [];
                 gameState.setAside = Array.isArray(data.setAside) ? data.setAside : [];
-                gameState.turnScore = typeof data.turnScore === "number" ? data.turnScore : 0;
+                gameState.selectedDice = Array.isArray(data.selectedDice) ? data.selectedDice : [];
                 gameState.players = data.players || {};
                 gameState.currentTurn = data.currentTurn || null;
+                // the points set aside in this turn, and those of the selected dice
+                const player = gameState.players[gameState.currentTurn];
+                gameState.roundScore = player ? player.roundScore : 0;
+                gameState.turnScore = player ? player.roundScore + player.turnScore : 0;
                 gameState.gameStarted = Object.keys(gameState.players).length >= 2;
 
                 // Restore clientId if it was defined before
@@ -592,7 +593,11 @@
                         gameStatusElement.textContent = "Your turn! Roll the dice or end your turn.";
                         // Enable buttons for current player
                         rollButton.disabled = false;
-                        endTurnButton.disabled = false;
+                        // points can be banked with the selected dice, or before the next roll
+                        const rolled = gameState.dice.some(die => die !== 0);
+                        endTurnButton.disabled = rolled
+                            ? gameState.selectedDice.length === 0
+                            : gameState.roundScore === 0;
                         setAsideButton.disabled = gameState.selectedDice.length === 0;
                     } else {
                         gameStatusElement.textContent = "Waiting for opponent's move...";
@@ -699,7 +704,7 @@
 
                 // Make dice selectable if it's the player's turn
                 if (gameState.isMyTurn) {
-                    diceElement.addEventListener("click", () => toggleDiceSelection(index));
+                    diceElement.addEventListener("click", () => selectDice(index));
                 }
 
                 // Apply selected state if appropriate
@@ -708,29 +713,6 @@
                 }
 
                 return diceElement;
-            }
-
-            function toggleDiceSelection(index) {
-                const selectedIndex = gameState.selectedDice.indexOf(index);
-
-                if (selectedIndex === -1) {
-                    // Add to selection
-                    gameState.selectedDice.push(index);
-                } else {
-                    // Remove from selection
-                    gameState.selectedDice.splice(selectedIndex, 1);
-                }
-
-                // Enable set aside button if dice are selected
-                setAsideButton.disabled = gameState.selectedDice.length === 0;
-
-                // Update UI to reflect selection
-                updateDiceDisplay();
-
-                // Send selection to server for score preview
-                if (gameState.selectedDice.length > 0) {
-                    selectDice(gameState.selectedDice);
-                }
             }
 
             // Ensures client ID is properly set before taking actions
@@ -756,9 +738,10 @@
                 }
 
                 const message = {
-                    type: "create_room",
+                    type: "join_room",
                     data: {
-                        gameType: "dicegame"
+                        gameType: "dicegame",
+                        playerName: "Player 1"
                     }
                 };
 
@@ -780,7 +763,9 @@
                 const message = {
                     type: "join_room",
                     data: {
-                        roomId: roomId
+                        gameType: "dicegame",
+                        roomId: roomId,
+                        playerName: "Player 2"
                     }
                 };
 
@@ -789,9 +774,6 @@
 
             function rollDice() {
                 if (!ensureClientId() || !gameState.isMyTurn) return;
-
-                // Reset selected dice
-                gameState.selectedDice = [];
 
                 // Simple action with no data payload
                 const message = {
@@ -803,18 +785,19 @@
                 gameState.socket.send(JSON.stringify(message));
             }
 
-            function selectDice(indices) {
+            // Selects a die, or deselects it again. The server answers with the new selection.
+            function selectDice(index) {
                 if (!ensureClientId() || !gameState.isMyTurn) return;
 
                 // Action with data payload
                 const message = {
                     type: "select",
                     data: {
-                        diceIndex: indices
+                        diceIndex: index
                     }
                 };
 
-                console.log("Sending select action for indices:", indices);
+                console.log("Sending select action for index:", index);
                 gameState.socket.send(JSON.stringify(message));
             }
 
@@ -826,28 +809,24 @@
                 const message = {
                     type: "set_aside",
                     data: {
-                        diceIndex: gameState.selectedDice
+                        endTurn: false
                     }
                 };
 
                 console.log("Sending set_aside action for indices:", gameState.selectedDice);
-
-                // Clear selection after sending
-                gameState.selectedDice = [];
-
                 gameState.socket.send(JSON.stringify(message));
             }
 
             function endTurn() {
                 if (!ensureClientId() || !gameState.isMyTurn) return;
 
-                // Simple action with no data payload
-                const message = {
-                    type: "end_turn"
-                    // No data needed
-                };
+                // Selected dice are set aside first
+                const message =
+                    gameState.selectedDice.length > 0
+                        ? { type: "set_aside", data: { endTurn: true } }
+                        : { type: "end_turn" };
 
-                console.log("Sending end_turn action");
+                console.log("Ending the turn with:", message);
                 gameState.socket.send(JSON.stringify(message));
             }
 

@@ -202,8 +202,12 @@ func (g *DiceGame) HandleMessage(client interfaces.Client, room interfaces.Room,
 			log.Error().Err(err).Msg(ErrSetAsideInvalid.Error())
 			return ErrSetAsideInvalid
 		}
-	//case "end_turn":
-	//	g.handleEndTurn(room)
+	case "end_turn":
+		// dice of the last roll have to be set aside first
+		if rolled || state.Players[state.CurrentTurn].RoundScore == 0 {
+			return ErrNothingToBank
+		}
+		g.handleEndTurn(room)
 	default:
 		client.Send(protocol.NewErrorResponse("error", "Unknown message type: "+msgType))
 	}
@@ -248,6 +252,7 @@ var (
 	ErrBusted                 = errors.New("busted")
 	ErrNotRolled              = errors.New("roll the dice first")
 	ErrNothingSetAside        = errors.New("set dice aside before rolling again")
+	ErrNothingToBank          = errors.New("set dice aside before ending the turn")
 	ErrSelectPayloadInvalid   = errors.New("select payload invalid")
 	ErrSelectInvalid          = errors.New("select invalid")
 	ErrSetAsidePayloadInvalid = errors.New("set aside payload invalid ")
