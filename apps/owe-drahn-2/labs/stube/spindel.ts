@@ -13,6 +13,7 @@ import {
     Color,
     CustomBlending,
     CylinderGeometry,
+    DstColorFactor,
     DirectionalLight,
     DoubleSide,
     Fog,
@@ -72,7 +73,16 @@ const SLOTS = 17,
     DEAD = 16;
 const riseAt = (c: number) => (c <= 15 ? c * STEP : 15 * STEP + (c - 15) * 1.55);
 
-function tableTop(px: number) {
+/** The still table: a ring that starts bottom left and climbs clockwise to bottom right, like a volume knob. */
+export const RING = {
+    from: (128 / 180) * Math.PI,
+    step: (284 / 180 / 15) * Math.PI,
+    out: 4.84,
+    /** Slots get deeper as it gets worse. */ inner: (n: number) => 4.02 - 0.5 * clamp(n / 15),
+    at: (n: number) => (128 / 180) * Math.PI + n * ((284 / 180 / 15) * Math.PI)
+};
+
+function tableTop(px: number, still = false) {
     const s = new Slab(px, px),
         U = px / 10,
         C = px / 2,
@@ -154,6 +164,20 @@ function tableTop(px: number) {
         });
     carve(
         g => {
+            if (still) {
+                g.lineWidth = 0.05 * U;
+                for (let n = 0; n <= 15; n++) {
+                    const a = RING.at(n - 0.5),
+                        b = RING.at(n + 0.5),
+                        R = RING.inner(n);
+                    g.beginPath();
+                    g.arc(C, C, R * U, a, b);
+                    g.arc(C, C, RING.out * U, b, a, true);
+                    g.closePath();
+                    g.stroke();
+                }
+                return;
+            }
             ring(g, 0, 0, 3.3, 0.055);
             ring(g, 0, 0, 4.86, 0.05);
             g.lineWidth = 0.045 * U;
@@ -171,6 +195,17 @@ function tableTop(px: number) {
     // Danger zone: ox-blood paint, long since rubbed thin.
     s.stamp(
         g => {
+            if (still) {
+                for (let n = 10; n <= 15; n++) {
+                    const a = RING.at(n - 0.5) + 0.01,
+                        b = RING.at(n + 0.5) - 0.01;
+                    g.beginPath();
+                    g.arc(C, C, (RING.inner(n) + 0.04) * U, a, b);
+                    g.arc(C, C, (RING.out - 0.04) * U, b, a, true);
+                    g.fill();
+                }
+                return;
+            }
             g.beginPath();
             const a = Math.PI / 2 + 9.5 * SLOT + 0.012,
                 b = Math.PI / 2 + 15.5 * SLOT - 0.012;
@@ -190,6 +225,20 @@ function tableTop(px: number) {
     const numerals = (g: CanvasRenderingContext2D, from: number, to: number) => {
         g.textAlign = "center";
         g.textBaseline = "alphabetic";
+        // On the still table every number stands upright for whoever looks at it, and grows with the danger.
+        if (still) {
+            for (let n = from; n <= to; n++) {
+                const R = (RING.inner(n) + RING.out) / 2,
+                    k = mix(0.74, 1.2, clamp(n / 15));
+                g.save();
+                g.translate(C + Math.cos(RING.at(n)) * R * U, C + Math.sin(RING.at(n)) * R * U);
+                g.scale(U * k, U * k);
+                g.font = "900 1.12px 'Grenze Gotisch', 'Georgia', serif";
+                g.fillText(String(n), 0, 0.36);
+                g.restore();
+            }
+            return;
+        }
         for (let n = from; n <= to; n++)
             at(g, Math.PI / 2 + n * SLOT, 4.08, () => {
                 g.font = "900 1.5px 'Grenze Gotisch', 'Georgia', serif";
@@ -228,7 +277,21 @@ function tableTop(px: number) {
             g.fillRect(-0.01, 0.27, 0.13, 0.22);
             g.globalCompositeOperation = "source-over";
         });
-    carve(skull, 10, 0.95);
+    if (still)
+        carve(
+            g => {
+                g.save();
+                g.translate(C, C + 4.3 * U);
+                g.scale(U, U);
+                g.textAlign = "center";
+                g.font = "900 0.8px 'Grenze Gotisch', serif";
+                g.fillText("owe drahn", 0, 0.2);
+                g.restore();
+            },
+            9,
+            0.9
+        );
+    else carve(skull, 10, 0.95);
     // Tally strokes, a name crossed out, and a complaint.
     carve(
         g => {
@@ -306,8 +369,16 @@ const nudge = (n: number) => (x: number) =>
     (Math.sin(clamp((x - 0.5) / 0.5) * Math.PI) * 0.22) / Math.max(1, n);
 
 export function spindel(
-    o: { /** Where a figure's feet are. The base pawns stick out 0.8 below y=0. */ seatY?: number } = {}
-): Act {
+    o: {
+        /** Where a figure's feet are. The base pawns stick out 0.8 below y=0. */ seatY?: number;
+        /** Nothing turns or rises: the count climbs a ring of light in the table instead. */ still?: boolean;
+        /** Somebody else frames the table. */ framed?: boolean;
+    } = {}
+): Act & { /** Dim everything, 0..1. */ dim(k: number): void } {
+    const still = !!o.still;
+    let dimmed = 1,
+        ember: ShaderMaterial | undefined,
+        marker: Group | undefined;
     const seatY = o.seatY ?? -0.8;
     let room: Group,
         top: Group,
@@ -340,6 +411,11 @@ export function spindel(
     const apply = (ctx: Ctx, c: number) => {
         const da = (c - shown) * SLOT;
         shown = c;
+        if (still) {
+            if (ember) ember.uniforms["n"]!.value = c;
+            if (marker) marker.rotation.y = -RING.at(clamp(c, 0, 15.4));
+            return;
+        }
         top.rotation.y = c * SLOT;
         room.position.y = -riseAt(c);
         rideAlong(ctx, da);
@@ -347,7 +423,7 @@ export function spindel(
     };
     const placeStools = (ctx: Ctx) => {
         const ps = ctx.view().players,
-            spin = shown * SLOT * 1.6;
+            spin = still ? 0 : shown * SLOT * 1.6;
         seatCount = ps.length;
         for (let i = 0; i < 8; i++) {
             const p = ps[i];
@@ -380,7 +456,7 @@ export function spindel(
     /** Crank the screw. */
     const crank = (ctx: Ctx, to: number, ms: number, e = ease.inOut) => {
         const from = shown;
-        frame.go(to, ms * 1.25);
+        if (!o.framed) frame.go(to, ms * 1.25);
         return ctx.clock.tween(ms, k => apply(ctx, mix(from, to, k)), e);
     };
     const lean = (ctx: Ctx, id: string | null, amount: number, kick = 0) => {
@@ -454,7 +530,7 @@ export function spindel(
         const face = new Mesh(
             planar(new CircleGeometry(4.87, low ? 64 : 128).rotateX(-Math.PI / 2), 5),
             new MeshStandardMaterial({
-                ...tableTop(low ? 1024 : 1536),
+                ...tableTop(low ? 1024 : 1536, still),
                 roughness: 0.9,
                 normalScale: new Vector2(1.1, 1.1)
             })
@@ -511,7 +587,58 @@ gl_FragColor=vec4(vec3(2.3,.3,.02)*glow,burn);}`
         burn.rotation.x = -Math.PI / 2;
         burn.position.y = 0.006;
         burn.renderOrder = 1;
-        top.add(burn);
+        if (!still) top.add(burn);
+        else {
+            // The ring lights up from inside the wood, slot by slot. One quad, one draw call.
+            // It multiplies the wood instead of covering it, so carved numbers stay dark and bone ones flare.
+            ember = new ShaderMaterial({
+                transparent: true,
+                depthWrite: false,
+                blending: CustomBlending,
+                blendSrc: DstColorFactor,
+                blendDst: OneFactor,
+                uniforms: {
+                    n: { value: 0 },
+                    t: { value: 0 },
+                    power: { value: 1 },
+                    from: { value: RING.from },
+                    step: { value: RING.step }
+                },
+                vertexShader: `varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+                fragmentShader: `varying vec2 p;uniform float n,t,power,from,step;
+float h(vec2 v){return fract(sin(dot(v,vec2(41.3,289.1)))*43758.5);}
+float q(vec2 v){vec2 i=floor(v),f=fract(v);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+void main(){float r=length(p),a=atan(-p.y,p.x);a=mod(a-from+step*.5,6.2831853);
+float s=a/step,i=floor(s);if(i>15.5||i<.5)discard;
+float inner=4.02-.5*i/15.,e=min(min(r-inner,4.84-r),min(fract(s),1.-fract(s))*step*r);
+float on=clamp(n-i+1.,0.,1.);if(e<0.||on<=0.)discard;
+float soft=smoothstep(.02,.12,e),edge=1.-smoothstep(.03,.34,e);
+float now=1.-clamp(abs(n-i),0.,1.);float bad=step1(i);
+vec3 c=mix(vec3(1.,.56,.16),vec3(1.,.2,.1),bad);
+float live=.86+.14*q(p*2.2+t*.35);
+gl_FragColor=vec4(c*soft*on*power*live*(2.6+edge*2.4+now*2.6+bad*3.4),1.);}`.replace(
+                    "step1(i)",
+                    "i>9.5?1.:0."
+                )
+            });
+            const glow = new Mesh(new PlaneGeometry(10, 10), ember);
+            glow.rotation.x = -Math.PI / 2;
+            glow.position.y = 0.008;
+            glow.renderOrder = 1;
+            // A brass pointer that slides along the inside of the ring.
+            marker = new Group();
+            const tip = new Mesh(
+                merge([
+                    put(new CylinderGeometry(0.2, 0.2, 0.1, 3), 0, 0, 0, 0, Math.PI / 2, 0),
+                    put(new BoxGeometry(0.34, 0.08, 0.09), -0.24, 0, 0)
+                ]),
+                brass
+            );
+            tip.position.set(3.32, 0.05, 0);
+            tip.castShadow = true;
+            marker.add(tip);
+            top.add(glow, marker);
+        }
 
         // One schnapps nobody dares to finish, standing in the groove between 12 and 13.
         glass = new Group();
@@ -551,8 +678,8 @@ gl_FragColor=vec4(vec3(2.3,.3,.02)*glow,burn);}`
         schnapps.position.y = 0.2;
         schnapps.castShadow = true;
         glass.add(schnapps, wall);
-        const ga = Math.PI / 2 + 12.5 * SLOT;
-        glass.position.set(Math.cos(ga) * 4.55, 0, Math.sin(ga) * 4.55);
+        const ga = still ? Math.PI / 2 - 0.42 : Math.PI / 2 + 12.5 * SLOT;
+        glass.position.set(Math.cos(ga) * 4.45, 0, Math.sin(ga) * 4.45);
         top.add(glass);
         scene.add(top);
 
@@ -573,7 +700,7 @@ gl_FragColor=vec4(vec3(2.3,.3,.02)*glow,burn);}`
             brass
         );
         sight.castShadow = true;
-        scene.add(sight);
+        if (!still) scene.add(sight);
         const seat = uv(cyl(0.62, 0.56, 0.16, 24), 2.4, 3, "#c79a6c").translate(0, -0.08, 0),
             rod = thread(0.17, 0.12, 9, 0.62, 2, low ? 14 : 22, low ? 90 : 150).translate(0, -0.16, 0);
         stools = new InstancedMesh(seat, old, 8);
@@ -905,7 +1032,7 @@ gl_FragColor=vec4(vec3(2.3,.3,.02)*glow,burn);}`
         // ---- the lamp ----
         lamp = new Group();
         const hang = 9;
-        lamp.position.y = LAMP + hang;
+        lamp.position.y = LAMP + hang + (still ? 3.1 : 0);
         const L = new Group();
         L.scale.setScalar(0.88);
         L.position.y = -hang;
@@ -1015,6 +1142,7 @@ gl_FragColor=vec4(vec3(1.,.62,.3)*a*.16,1.);}`
 
     return {
         name: "stube-spindel",
+        dim: k => void (dimmed = k),
         init: build,
         sync(v, ctx) {
             ctx.shared.world = { name: "spindel", count: () => shown };
@@ -1026,7 +1154,8 @@ gl_FragColor=vec4(vec3(1.,.62,.3)*a*.16,1.);}`
             focus = v.phase === "over" ? 1 : 0;
             lean(ctx, v.phase === "over" ? v.winner : v.turn, focus ? 0.3 : 0.055);
             swing.still();
-            frame.cut(c);
+            dimmed = 1;
+            if (!o.framed) frame.cut(c);
         },
         on: {
             joined: (_, ctx) => placeStools(ctx),
@@ -1098,7 +1227,7 @@ gl_FragColor=vec4(vec3(1.,.62,.3)*a*.16,1.);}`
             },
             over(e, ctx) {
                 lean(ctx, e.winner, 0.3, 0.2);
-                frame.go(0, 900);
+                if (!o.framed) frame.go(0, 900);
                 void ctx.clock.tween(900, k => (focus = k));
                 // On a slow machine the reset can already be queued: the winner still gets a moment.
                 return ctx.clock.wait(1600);
@@ -1108,35 +1237,39 @@ gl_FragColor=vec4(vec3(1.,.62,.3)*a*.16,1.);}`
                 power = 0.5;
                 apply(ctx, 0);
                 lean(ctx, null, 0);
-                frame.go(0, 700);
+                if (!o.framed) frame.go(0, 700);
             }
         },
         update(dt, t, ctx) {
             // The loop already runs while the workshop is still painting textures.
             if (!frame) return;
-            frame.watch(shown);
+            if (!o.framed) frame.watch(shown);
             if (seatCount !== ctx.view().players.length) placeStools(ctx);
             swing.step(dt);
             jitter.step(dt);
             const heat = smooth(9, 15.4, shown),
-                rise = riseAt(shown),
-                h = Math.max(1.2, LAMP + 0.5 - rise);
+                rise = still ? 0 : riseAt(shown),
+                h = Math.max(1.2, LAMP + (still ? 3.6 : 0.5) - rise);
             // Mains hum: the bulb gets nervous near the end, never a flash.
             const hum = calm
                 ? 1
                 : 1 - heat * 0.1 * noise(t * 7, 3) + (heat > 0.6 ? 0.03 * Math.sin(t * 31) : 0);
-            const p = power * hum;
+            const p = power * hum * dimmed;
+            if (ember) {
+                ember.uniforms["t"]!.value = calm ? 0 : t;
+                ember.uniforms["power"]!.value = mix(1, 0.25, dark) * (0.75 + 0.25 * power);
+            }
             lamp.rotation.z = swing.x + Math.sin(t * 0.7) * 0.006;
             lamp.rotation.x = -swing.z + Math.cos(t * 0.53) * 0.005;
             // The eye adapts, so closer is hotter but not white.
             spot.intensity = 235 * Math.pow(h / 6.6, 0.95) * p * mix(1, 1.5, focus);
-            spot.angle = mix(1.04, 0.36, focus);
+            spot.angle = mix(still ? 0.78 : 1.04, 0.36, focus);
             bounce.intensity = mix(26, 34, heat) * p * (1 - focus * 0.6);
             shade.emissiveIntensity = mix(1.05, 2.1, heat) * p + 0.004;
             bulb.color.setRGB(9 * p + 0.5 * dark, 5.4 * p + 0.12 * dark, 2.2 * p + 0.01);
             haze.uniforms.k.value = p * mix(1, 1.5, heat) * (1 - focus);
             haze.uniforms.t.value = scorch.uniforms.t.value = t;
-            scorch.uniforms.k.value = smooth(9.5, 15.2, shown);
+            scorch.uniforms.k.value = still ? 0 : smooth(9.5, 15.2, shown);
             moon.intensity = mix(0.7, 1.9, dark);
             hemi.intensity = mix(1.7, 1.1, dark) * (1 - focus * 0.5);
             const q = calm ? 0 : heat * heat;

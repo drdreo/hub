@@ -26,6 +26,7 @@ const only = process.argv.includes("--only")
     : null;
 // Section names and order in the gallery.
 const NAMES = {
+    stammtisch: "New: the table built from your keeps",
     dice: "The throw",
     stube: "Worlds you could sit in",
     plakat: "Worlds made of print",

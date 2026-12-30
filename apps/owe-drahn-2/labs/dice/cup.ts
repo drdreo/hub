@@ -257,7 +257,26 @@ function cupModel(high: boolean) {
     return g;
 }
 
-export function cupDice(): Act {
+export interface CupHost {
+    /** Set the light, 0..1.2 of normal. Without it the cup dims the larch world's own lamp. */ dim?(
+        k: number
+    ): void;
+    /** How far out it stands and rolls. Smaller leaves the rim of the table free. */ reach?: number;
+    /** 0..1: how much the camera follows a risky roll. */ push?: number;
+    /** The host frames the table. */ framed?: boolean;
+    hint?: string;
+}
+export function cupDice(o: CupHost = {}): Act {
+    const reach = o.reach ?? 3.35,
+        shrink = reach / 3.35,
+        push = o.push ?? 1;
+    let level = FULL;
+    /** All light changes go through here. */
+    const glow = (i: number) => {
+        level = i;
+        if (o.dim) o.dim(i / FULL);
+        else key.intensity = i;
+    };
     const joy = { value: 0 },
         die = new Group(),
         cup = new Group();
@@ -295,7 +314,7 @@ export function cupDice(): Act {
     const upright = (yaw = 0) => new Quaternion().setFromAxisAngle(UP, yaw).multiply(HALF);
     /** Standing on its foot by a seat, ready to grab. The origin is the mouth, so it is up in the air. */
     const parked = (ctx: Ctx, id: string) =>
-        ctx.seat(id).inward.clone().multiplyScalar(-3.35).setY(TALL);
+        ctx.seat(id).inward.clone().multiplyScalar(-reach).setY(TALL);
     const thump = (ctx: Ctx, at: Vector3, p: number, mine: boolean) => {
         strike(STRIKES.leather, 0.45 + p * 0.55, at.x / 6);
         strike(STRIKES.wood, 0.2 + p * 0.4, at.x / 6);
@@ -338,7 +357,9 @@ export function cupDice(): Act {
             held = !!hand.hold,
             s = cupSpot(e.throw);
         const dead = () => my !== run;
-        spot = V(s[0], 0, s[1]).applyQuaternion(turn);
+        spot = V(s[0], 0, s[1])
+            .multiplyScalar(shrink ** 1.6)
+            .applyQuaternion(turn);
         power = e.throw.power;
         hand.cancel();
         carry = null;
@@ -391,17 +412,14 @@ export function cupDice(): Act {
             const h = ctx.rig.home;
             void ctx.rig.to(
                 {
-                    pos: h.pos.clone().lerp(spot.clone().add(V(0, 5.2, 4.6)), 0.3 + r * 0.45),
-                    look: h.look.clone().lerp(spot, 0.6 + r * 0.4),
-                    fov: 42 - 8 * r
+                    pos: h.pos.clone().lerp(spot.clone().add(V(0, 5.2, 4.6)), (0.3 + r * 0.45) * push),
+                    look: h.look.clone().lerp(spot, (0.6 + r * 0.4) * push),
+                    fov: (h.fov ?? 42) - 8 * r * push
                 },
                 beats.breath + beats.peek * 0.6,
                 ease.inOut
             );
-            void ctx.clock.tween(
-                beats.breath,
-                k => (key.intensity = mix(FULL, FULL * (1 - 0.45 * r), k))
-            );
+            void ctx.clock.tween(beats.breath, k => glow(mix(FULL, FULL * (1 - 0.45 * r), k)));
         }
         // Held breath. The thrower may take the cup and lift at their own pace, up to the deadline.
         const b = (breath = { id, lift: 0, y0: 0, from: 0, sent: 0, open: r > 0 }),
@@ -436,22 +454,22 @@ export function cupDice(): Act {
         const a0 = base.p.clone(),
             aq = base.q.clone(),
             // Beside the die as the camera sees it, never in front of it.
-            stand = spot
-                .clone()
-                .add(V(spot.x > 0.6 ? -2.5 : 2.5, 0, -0.5))
-                .setY(e.bust ? 2.7 : TALL),
+            stand = (
+                o.reach
+                    ? // In front and to the side: a cup is tall, and behind the die it would cover the rim.
+                      V(spot.x > 0.2 ? -0.72 : 0.72, 0, 0.42).multiplyScalar(reach)
+                    : spot.clone().add(V(spot.x > 0.6 ? -2.5 : 2.5, 0, -0.5))
+            ).setY(e.bust ? 2.7 : TALL),
             l = Math.hypot(stand.x, stand.z);
-        if (l > 3.7) stand.setX((stand.x * 3.7) / l).setZ((stand.z * 3.7) / l);
+        const far2 = o.reach ? reach - 0.1 : reach + 0.35;
+        if (l > far2) stand.setX((stand.x * far2) / l).setZ((stand.z * far2) / l);
         strike(STRIKES.whoosh, 0.35);
         const open = new Quaternion().setFromAxisAngle(axis, -1.3).multiply(down),
             endQ = e.bust
                 ? new Quaternion().setFromAxisAngle(axis, -0.55).multiply(down)
                 : upright(e.throw.spin);
         if (r > 0)
-            void ctx.clock.tween(
-                260,
-                k => (key.intensity = mix(FULL * (1 - 0.45 * r), e.bust ? 2.2 : FULL, k))
-            );
+            void ctx.clock.tween(260, k => glow(mix(FULL * (1 - 0.45 * r), e.bust ? 2.2 : FULL, k)));
         const flight = ctx.clock.tween(
             beats.lift + 130,
             k => {
@@ -498,12 +516,12 @@ export function cupDice(): Act {
         thump(ctx, spot, 1, false);
         strike(STRIKES.crack, 0.7, spot.x / 6);
         dust.chips(spot.clone().setY(0.05), 26, 6, 0.09, SHAVE);
-        const i = key.intensity;
+        const i = level;
         void ctx.clock
-            .tween(70, k => (key.intensity = mix(i, 0.7, k)))
+            .tween(70, k => glow(mix(i, 0.7, k)))
             .then(async () => {
                 await ctx.clock.wait(650);
-                await ctx.clock.tween(900, k => (key.intensity = mix(0.7, FULL, k)));
+                await ctx.clock.tween(900, k => glow(mix(0.7, FULL, k)));
             });
         await ctx.clock.wait(180);
     }
@@ -592,7 +610,7 @@ export function cupDice(): Act {
             hand = new Hand(ctx, {
                 target: () => cup.position.clone().setY(cup.position.y - 0.9),
                 y: 1.6,
-                rest: 3.3,
+                rest: reach,
                 reach: 110,
                 grab: () => {
                     carry = null;
@@ -659,9 +677,9 @@ export function cupDice(): Act {
                     return true;
                 }
             });
-            frame = framing(ctx);
+            frame = o.framed ? () => undefined : framing(ctx);
             frame();
-            help = hint(ctx, "Grab the cup. Shake. Let go.", hand, () =>
+            help = hint(ctx, o.hint ?? "Grab the cup. Shake. Let go.", hand, () =>
                 cup.position.clone().add(V(0, -TALL - 0.2, 0.9))
             );
         },
@@ -674,7 +692,7 @@ export function cupDice(): Act {
             inside = true;
             hand.cancel();
             joy.value = 0;
-            key.intensity = FULL;
+            glow(FULL);
             base.p.copy(view.turn ? parked(ctx, view.turn) : V(0, TALL, 0));
             base.q.copy(upright());
         },

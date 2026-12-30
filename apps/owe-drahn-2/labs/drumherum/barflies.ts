@@ -6,8 +6,7 @@ import { pick } from "./shared.tsx";
 /** Bots with opinions. They heckle, throw things, offer bets and, once dead, bet on the living. */
 export function barflies(x: Local, lab: () => ReturnType<typeof runLab>): Act {
     let quiet = 0;
-    const bots = (ctx: Ctx, not?: string) =>
-        ctx.view().players.filter(p => p.id.startsWith("bot-") && p.id !== not);
+    const bots = (ctx: Ctx, not?: string) => ctx.view().players.filter(p => p.bot && p.id !== not);
     const speak = (
         ctx: Ctx,
         chance: number,
@@ -48,7 +47,10 @@ export function barflies(x: Local, lab: () => ReturnType<typeof runLab>): Act {
             let answered = "";
             x.bets.subscribe(() => {
                 const mine = x.bets.value.find(
-                    b => b.status === "open" && b.from === ctx.me() && b.to.startsWith("bot-")
+                    b =>
+                        b.status === "open" &&
+                        b.from === ctx.me() &&
+                        ctx.view().players.some(p => p.bot && p.id === b.to)
                 );
                 if (!mine || mine.id === answered) return;
                 answered = mine.id;
@@ -95,7 +97,7 @@ export function barflies(x: Local, lab: () => ReturnType<typeof runLab>): Act {
                 else speak(ctx, 0.7, any(ctx, e.id), "toss", "knodl", e.id, 150);
             },
             chose(e, ctx) {
-                if (e.target.startsWith("bot-"))
+                if (ctx.view().players.some(p => p.bot && p.id === e.target))
                     speak(ctx, 0.8, e.target, "say", Math.random() < 0.7 ? "dank" : "oida", e.id, 100);
             },
             reset(_e, ctx) {

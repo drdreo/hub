@@ -25,7 +25,7 @@ import "./zuaschaun.css";
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 
 /** What this screen knows beyond the table: the last line of news, the paper, and money just won or lost. */
-interface Desk {
+export interface Desk {
     news: Cell<string>;
     paper: Cell<Recap | null>;
     stamp: Cell<{ n: number; why: string; key: number } | null>;
@@ -36,6 +36,31 @@ interface Desk {
     rematch: boolean;
 }
 
+export const newDesk = (): Desk => ({
+    news: new Cell(""),
+    paper: new Cell<Recap | null>(null),
+    stamp: new Cell<{ n: number; why: string; key: number } | null>(null),
+    tags: new Map(),
+    floor: 1e4,
+    right: 1e4,
+    rematch: false
+});
+/** Keeps the name tags over their seats. */
+export const nameTags = (desk: Desk, flying: ReturnType<typeof flings>, height = 2.1): Act => ({
+    name: "tags",
+    update(_dt, _t, ctx) {
+        const W = Math.min(ctx.stage.el.clientWidth, desk.right);
+        for (const [id, el] of desk.tags) {
+            const p = flying.point(id, ctx, height),
+                half = el.offsetWidth / 2 + 6;
+            el.style.transform = `translate(${Math.min(W - half, Math.max(half, p.x))}px,${Math.max(
+                el.offsetHeight + 8,
+                p.y
+            )}px) translate(-50%,-100%)`;
+        }
+    }
+});
+
 export function start() {
     fonts(
         "Sofia+Sans+Extra+Condensed:wght@700;900",
@@ -45,30 +70,9 @@ export function start() {
     const x = new Local(),
         air = document.createElement("div");
     air.className = "zs-air";
-    const desk: Desk = {
-        news: new Cell(""),
-        paper: new Cell<Recap | null>(null),
-        stamp: new Cell<{ n: number; why: string; key: number } | null>(null),
-        tags: new Map(),
-        floor: 1e4,
-        right: 1e4,
-        rematch: false
-    };
+    const desk = newDesk();
     const flying = flings(air, () => desk.floor - 24);
-    const tags: Act = {
-        name: "tags",
-        update(_dt, _t, ctx) {
-            const W = Math.min(ctx.stage.el.clientWidth, desk.right);
-            for (const [id, el] of desk.tags) {
-                const p = flying.point(id, ctx, 2.1),
-                    half = el.offsetWidth / 2 + 6;
-                el.style.transform = `translate(${Math.min(W - half, Math.max(half, p.x))}px,${Math.max(
-                    el.offsetHeight + 8,
-                    p.y
-                )}px) translate(-50%,-100%)`;
-            }
-        }
-    };
+    const tags = nameTags(desk, flying);
     // eslint-disable-next-line prefer-const
     let lab: ReturnType<typeof runLab>;
     lab = runLab({
@@ -101,7 +105,7 @@ export function start() {
 }
 
 /** Writes everything down, and has the front page ready when the last one falls. */
-function reporter(desk: Desk, x: Local): Act {
+export function reporter(desk: Desk, x: Local): Act {
     let log: GameEvent[] = [],
         heckles: Record<string, number> = {},
         stamps = 0;
@@ -185,9 +189,10 @@ interface Props {
     d: Director;
     x: Local;
     desk: Desk;
+    /** Another screen handles the lobby. */ noLobby?: boolean;
 }
 type Tab = "say" | "bet" | "tally";
-function Table({ d, x, desk }: Props) {
+export function Table({ d, x, desk, noLobby }: Props) {
     const v = useCell(d.view),
         me = useCell(d.me) ?? "",
         error = useCell(d.error),
@@ -379,7 +384,9 @@ function Table({ d, x, desk }: Props) {
                     )}
                 </div>
                 <div className="zs-act">
-                    {v.phase === "lobby" ? (
+                    {v.phase === "lobby" && noLobby ? (
+                        <p>Who's in?</p>
+                    ) : v.phase === "lobby" ? (
                         <button
                             className="roll"
                             data-act="ready"
@@ -659,7 +666,7 @@ function Tally({
 }
 
 /** The front page and the rubber stamp, above everything else. */
-function Front({ d, x, desk }: Props) {
+export function Front({ d, x, desk }: Props) {
     const paper = useCell(desk.paper),
         stamp = useCell(desk.stamp),
         v = useCell(d.view),

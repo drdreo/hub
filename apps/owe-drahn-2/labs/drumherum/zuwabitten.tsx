@@ -27,7 +27,7 @@ const STAKE_WORDS = [
 ];
 
 /** The people who would really be on their own phones. */
-class FakeFriends {
+export class FakeFriends {
     private timers: ReturnType<typeof setTimeout>[] = [];
     constructor(private lab: ReturnType<typeof runLab>) {}
     private get room() {
@@ -69,21 +69,15 @@ class FakeFriends {
     }
 }
 
-export function start() {
-    fonts("Grenze+Gotisch:wght@500;700;900", "Grenze:ital,wght@0,500;0,700;1,500");
-    if (!query.has("bots")) {
-        query.set("bots", "0");
-        history.replaceState(null, "", `?${query}`);
-    }
-    const x = new Local();
-    let cloth: HTMLElement | null = null,
-        opened = 0;
-    const handover: Act = {
+/** The lobby is a tablecloth. When the round starts it is pulled off the table, and afterwards it is laid again. */
+export function tablecloth() {
+    const c = { el: null as HTMLElement | null, /** When this player sat down. */ opened: 0 };
+    const act: Act = {
         name: "cloth",
         on: {
             async started(_e, ctx) {
-                if (!cloth) return;
-                const el = cloth;
+                const el = c.el;
+                if (!el) return;
                 if (calm()) {
                     await ctx.clock.tween(300, k => (el.style.opacity = String(1 - k)));
                 } else {
@@ -106,13 +100,15 @@ export function start() {
                 el.style.visibility = "hidden";
             },
             rolled() {
-                if (!opened) return;
-                document.dispatchEvent(new CustomEvent("firstthrow", { detail: Date.now() - opened }));
-                opened = 0;
+                if (!c.opened) return;
+                document.dispatchEvent(
+                    new CustomEvent("firstthrow", { detail: Date.now() - c.opened })
+                );
+                c.opened = 0;
             },
             async reset(_e, ctx) {
-                if (!cloth) return;
-                const el = cloth;
+                const el = c.el;
+                if (!el) return;
                 el.style.visibility = "";
                 el.style.opacity = "";
                 if (calm()) return void (el.style.transform = "");
@@ -125,8 +121,19 @@ export function start() {
             }
         }
     };
+    return Object.assign(c, { act });
+}
+
+export function start() {
+    fonts("Grenze+Gotisch:wght@500;700;900", "Grenze:ital,wght@0,500;0,700;1,500");
+    if (!query.has("bots")) {
+        query.set("bots", "0");
+        history.replaceState(null, "", `?${query}`);
+    }
+    const x = new Local();
+    const cloth = tablecloth();
     const lab = runLab({
-        extra: [x.act, handover],
+        extra: [x.act, cloth.act],
         hud: (d, el) => {
             const over = el.appendChild(document.createElement("div")),
                 table = el.appendChild(document.createElement("div"));
@@ -139,8 +146,8 @@ export function start() {
                     d={d}
                     x={x}
                     friends={() => friends}
-                    clothRef={e => (cloth = e)}
-                    onOpen={() => (opened = Date.now())}
+                    clothRef={e => (cloth.el = e)}
+                    onOpen={() => (cloth.opened = Date.now())}
                 />
             );
         }
@@ -156,11 +163,12 @@ interface AppProps {
     friends(): FakeFriends;
     clothRef(e: HTMLElement | null): void;
     onOpen(): void;
+    /** Skip the home screen: robots and screenshots. */ quick?: boolean;
 }
-function App({ d, x, friends, clothRef, onOpen }: AppProps) {
+export function App({ d, x, friends, clothRef, onOpen, quick }: AppProps) {
     const invited = readWord(query.get("room") ?? "");
     const [word, setWord] = useState(() => invited ?? newWord());
-    const [seated, setSeated] = useState(false);
+    const [seated, setSeated] = useState(!!quick);
     const [first, setFirst] = useState<number | null>(null);
     const [name, setName] = useState(() => memory.get("name") ?? pick(NAMES));
     const [look, setLook] = useState(() => Number(memory.get("look") ?? Math.floor(Math.random() * 8)));
