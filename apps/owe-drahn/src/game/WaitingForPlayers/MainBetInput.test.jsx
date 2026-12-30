@@ -56,4 +56,17 @@ describe("MainBetInput", () => {
         expect(input().value).toBe("5");
         expect(setMainBet).not.toHaveBeenCalled();
     });
+
+    it("sends nothing while the field is empty", () => {
+        fireEvent.change(input(), { target: { value: "" } });
+        act(() => vi.advanceTimersByTime(1000));
+        expect(setMainBet).not.toHaveBeenCalled();
+    });
+
+    it("sends nothing after the game started", () => {
+        fireEvent.change(input(), { target: { value: "25" } });
+        cleanup();
+        act(() => vi.advanceTimersByTime(1000));
+        expect(setMainBet).not.toHaveBeenCalled();
+    });
 });
