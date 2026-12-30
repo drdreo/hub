@@ -205,6 +205,7 @@ func wsHandler(w http.ResponseWriter, r *http.Request, router *router.Router, cl
 	c.OnMessage = func(message []byte) {
 		router.HandleMessage(c, message)
 	}
+	c.OnDisconnect = func() { router.HandleDisconnect(c) }
 
 	// Start read/write pumps
 	c.StartPumps()

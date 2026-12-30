@@ -32,6 +32,7 @@ type GameRoom struct {
 
 	mu      sync.RWMutex
 	clients map[string]interfaces.Client
+	tokens  map[string]string // token -> client ID
 	state   any
 	closed  bool
 
@@ -51,6 +52,7 @@ func NewRoom(manager interfaces.RoomManager, gameType string, roomId *string) *G
 		id:       id,
 		gameType: gameType,
 		clients:  make(map[string]interfaces.Client),
+		tokens:   make(map[string]string),
 		manager:  manager,
 		closed:   false,
 	}
@@ -192,6 +194,40 @@ func (room *GameRoom) Clients() map[string]interfaces.Client {
 	defer room.mu.RUnlock()
 
 	return maps.Clone(room.clients)
+}
+
+// SetToken makes token the only way back to the seat of a client. A known token moves to the new client.
+// Tokens are secret: only send them to their owner, and never log them.
+func (room *GameRoom) SetToken(token, clientID string) {
+	room.mu.Lock()
+	defer room.mu.Unlock()
+	room.tokens[token] = clientID
+}
+
+// Token returns the token of a client, or "" if it has none
+func (room *GameRoom) Token(clientID string) string {
+	room.mu.RLock()
+	defer room.mu.RUnlock()
+	for token, owner := range room.tokens {
+		if owner == clientID {
+			return token
+		}
+	}
+	return ""
+}
+
+// TokenOwner returns the ID of the client with this token, or "" if nobody has it
+func (room *GameRoom) TokenOwner(token string) string {
+	room.mu.RLock()
+	defer room.mu.RUnlock()
+	return room.tokens[token]
+}
+
+// RemoveToken makes a token invalid
+func (room *GameRoom) RemoveToken(token string) {
+	room.mu.Lock()
+	defer room.mu.Unlock()
+	delete(room.tokens, token)
 }
 
 // State returns the room's current state

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
@@ -18,6 +17,7 @@ import (
 	"gameserver/internal/client"
 	"gameserver/internal/game"
 	"gameserver/internal/interfaces"
+	"gameserver/internal/playtest"
 	"gameserver/internal/room"
 	"gameserver/internal/router"
 	"gameserver/internal/session"
@@ -78,6 +78,7 @@ func startTestServer(t *testing.T, games ...interfaces.Game) *testServer {
 		}
 		c := client.NewWebsocketClient(conn, clients, r.URL.Query().Get("game"))
 		c.OnMessage = func(m []byte) { rt.HandleMessage(c, m) }
+		c.OnDisconnect = func() { rt.HandleDisconnect(c) }
 		c.StartPumps()
 	}))
 	t.Cleanup(srv.Close)
@@ -106,19 +107,21 @@ func (c *testConn) join(gameType, roomID string) error {
 
 // waitFor reads messages until one of the given type arrives
 func (c *testConn) waitFor(msgType string) error {
+	_, err := c.receive(msgType)
+	return err
+}
+
+// receive is waitFor with the message. The others that arrived together with it are lost.
+func (c *testConn) receive(msgType string) (playtest.Message, error) {
 	c.SetReadDeadline(time.Now().Add(2 * time.Second))
 	for {
-		_, raw, err := c.ReadMessage()
-		if err != nil {
-			return fmt.Errorf("waiting for %s: %w", msgType, err)
-		}
-		var messages []struct{ Type string }
-		if err := json.Unmarshal(raw, &messages); err != nil {
-			return err
+		var messages []playtest.Message
+		if err := c.ReadJSON(&messages); err != nil {
+			return playtest.Message{}, fmt.Errorf("waiting for %s: %w", msgType, err)
 		}
 		for _, m := range messages {
 			if m.Type == msgType {
-				return nil
+				return m, nil
 			}
 		}
 	}
