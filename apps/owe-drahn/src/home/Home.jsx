@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router"; // Use this hook for navigation
 import { useFirebase } from "../auth/Firebase"; // Custom hook for Firebase context
 import SignInGoogle from "../auth/SignIn/SignIn";
+import { storeAuthUser } from "../auth/auth.actions";
 import { gameLeave } from "../game/game.actions";
 import { getRoomList, joinRoom } from "../socket/socket.actions";
 import { debounce } from "../utils/helpers";
@@ -12,7 +13,7 @@ import "./Home.scss";
 const Home = () => {
     const [room, setRoom] = useState("");
     const [username, setUsername] = useState("");
-    const [usernameSetFromDB, setUsernameSetFromDB] = useState(false);
+    const accountUsername = useRef(null); // what the account last put into the field
     const overview = useSelector(state => state.home.overview);
     const [formError, setFormError] = useState("");
     const reconnected = useSelector(state => state.socket.reconnected);
@@ -35,13 +36,16 @@ const Home = () => {
     }, [connectionStatus, dispatch]);
 
     useEffect(() => {
-        if (authUser && authUser.username !== username && !usernameSetFromDB) {
-            setUsername(authUser.username);
-            setUsernameSetFromDB(true);
-        } else if (!authUser) {
-            setUsernameSetFromDB(false);
+        if (!authUser) {
+            accountUsername.current = null;
+            return;
         }
-    }, [authUser, usernameSetFromDB, username]);
+        // The stored user comes first and the one from the database later. Never replace what is being typed.
+        const previous = accountUsername.current;
+        const next = authUser.username ?? "";
+        accountUsername.current = next;
+        setUsername(current => (previous === null || current === previous ? next : current));
+    }, [authUser]);
 
     // Handle reconnection - offer to rejoin existing game
     useEffect(() => {
@@ -81,10 +85,11 @@ const Home = () => {
             if (authUser && firebase) {
                 console.log("Saving username:", username);
                 firebase.userUpdate(authUser.uid, { username });
+                dispatch(storeAuthUser({ ...authUser, username }));
             }
         }, 200),
         // If authUser or firebase change, we need a new function instance.
-        [authUser, firebase]
+        [authUser, firebase, dispatch]
     );
 
     const updateUsername = evt => {
