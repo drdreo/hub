@@ -13,19 +13,12 @@ export interface LabOpts {
     /** Play by other rules. */ rules?: Rules;
     hud?: ((d: Director, el: HTMLElement) => void) | null;
 }
-/**
- * Boot an experiment against a local table with bots. URL flags:
- *   ?auto    bots play every seat     ?bots=5   number of bots     ?seed=7  repeatable dice
- *   ?idle    no game runs, trigger moments yourself with lab.fire(...)
- *   ?manual  the clock only moves when something calls lab.step(ms): used for frame-exact screenshots
- *   ?fast=4  fast-forward, so a robot can finish a whole round quickly
- *   ?v=b     which take to show, see takeId()
- *   ?low     phone quality tier
- */
-export function runLab(o: LabOpts) {
+/** Put a stage and its HUD on the page. Nobody plays on it yet. */
+export function mount(o: LabOpts): Director {
     const q = new URLSearchParams(window.location.search),
         el = document.body.appendChild(document.createElement("div"));
-    el.style.cssText = "position:fixed;inset:0;overflow:hidden;background:#000";
+    // clip, not hidden: tapping something half covered would scroll a hidden overflow, and the table with it.
+    el.style.cssText = "position:fixed;inset:0;overflow:clip;background:#000";
     document.body.style.margin = "0";
     const acts = [
         o.world ?? baseWorld(),
@@ -42,6 +35,20 @@ export function runLab(o: LabOpts) {
         h.style.cssText = "position:absolute;inset:0;pointer-events:none";
         (o.hud ?? baseHud)(d, h);
     }
+    return d;
+}
+/**
+ * Boot an experiment against a local table with bots. URL flags:
+ *   ?auto    bots play every seat     ?bots=5   number of bots     ?seed=7  repeatable dice
+ *   ?idle    no game runs, trigger moments yourself with lab.fire(...)
+ *   ?manual  the clock only moves when something calls lab.step(ms): used for frame-exact screenshots
+ *   ?fast=4  fast-forward, so a robot can finish a whole round quickly
+ *   ?v=b     which take to show, see takeId()
+ *   ?low     phone quality tier
+ */
+export function runLab(o: LabOpts) {
+    const q = new URLSearchParams(window.location.search),
+        d = mount(o);
     d.clock.rate = RoomCore.rate = Number(q.get("fast") ?? 1);
     const room = localRoom("You", m => d.receive(m), {
         bots: Number(q.get("bots") ?? 3),

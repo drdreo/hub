@@ -141,7 +141,7 @@ func TestWatchersCannotAct(t *testing.T) {
 	if seat != "" {
 		t.Fatalf("a full table seated %q", seat)
 	}
-	for _, kind := range []string{"ready", "roll", "removeBot", "signal"} {
+	for _, kind := range []string{"ready", "roll", "removeBot", "signal", "stake", "bet", "answer", "cancel"} {
 		if err := s.say(ninth, M{"t": kind}); err == nil {
 			t.Errorf("a watcher could %s", kind)
 		}

@@ -3,12 +3,12 @@
  * Plays the game through the real buttons, the way a person would.
  *   node scripts/play.mjs <lab>                    one lab, headless and fast-forwarded, until someone wins
  *   node scripts/play.mjs <lab> --headed --slow    watch it in a real window
- *   node scripts/play.mjs --online 3               three browsers at one online table (needs the Go server)
+ *   node scripts/play.mjs --online 3 --max 400     three browsers at one online table (needs the Go server, runs in real time)
  *   options: --base http://localhost:4300  --take b  --fast 6  --max 55 (seconds)  --phone  --shots 5 (seconds between pictures)  --query "bots=5"
  * Buttons are found by data-act="ready|roll|owe|choose". Any HUD that carries those is playable.
  * Exits 1 on a page error or when no round finishes in time.
  */
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright-core";
 
@@ -30,8 +30,15 @@ const { values: v, positionals } = parseArgs({
 const lab = positionals[0];
 const seats = v.online ? Number(v.online) : 1;
 const url = v.online
-    ? `${v.base}/?room=robot-${Date.now().toString(36)}`
+    ? `${v.base}/?quick&room=${await freeTable()}`
     : `${v.base}/labs/${lab}/?v=${v.take}&fast=${v.headed ? 1 : v.fast}&${v.query}`;
+/** Tables are named by two of our words. A random one is most likely empty. */
+async function freeTable() {
+    const words = readFileSync(new URL("../labs/drumherum/words.ts", import.meta.url), "utf8");
+    const [a, b] = [...words.matchAll(/"([^"]{80,})"/g)].map(m => m[1].split(" "));
+    const any = xs => xs.filter(w => /^[a-z]+$/i.test(w))[Math.floor(Math.random() * 15)];
+    return `${any(a)}-${any(b)}`.toLowerCase();
+}
 const browser = await chromium.launch({
     headless: !v.headed,
     executablePath:
@@ -43,12 +50,14 @@ const browser = await chromium.launch({
         "--autoplay-policy=no-user-gesture-required",
         ...(v.headed
             ? []
-            : [
-                  "--enable-unsafe-swiftshader",
-                  "--use-gl=angle",
-                  "--use-angle=swiftshader",
-                  "--ignore-gpu-blocklist"
-              ])
+            : process.platform === "darwin"
+              ? ["--use-angle=metal"]
+              : [
+                    "--enable-unsafe-swiftshader",
+                    "--use-gl=angle",
+                    "--use-angle=swiftshader",
+                    "--ignore-gpu-blocklist"
+                ])
     ]
 });
 let bad = 0;
@@ -67,7 +76,7 @@ for (let i = 0; i < seats; i++) {
             !/favicon|404/.test(m.text()) &&
             (bad++, console.log(`[${i}] console`, m.text().slice(0, 400)))
     );
-    await p.goto(v.online ? `${url}&name=Robot${i + 1}` : url);
+    await p.goto(v.online ? `${url}&name=Robot${i + 1}` : url, { waitUntil: "domcontentloaded" });
     await p.waitForFunction(() => window.lab?.d ?? window.game, null, { timeout: 60000 });
     pages.push(p);
 }

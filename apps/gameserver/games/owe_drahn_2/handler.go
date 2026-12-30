@@ -66,11 +66,22 @@ type table struct {
 	turnAt   time.Time // zero = no clock
 	resetAt  time.Time
 	nextSeat int
+	waiting  []waiter
+	extras   Extras
+	ante     []string // seats that put their stake in when the round started
+	nextBet  int
+}
+
+// waiter came while a round was running, or found the table full. They watch, and sit down as soon as they can.
+type waiter struct {
+	client interfaces.Client
+	name   string
+	look   *int
 }
 
 func newTable() *table {
 	return &table{state: newState(), seats: map[string]string{}, keys: map[string]string{},
-		gone: map[string]time.Time{}, signals: map[string]*bucket{}}
+		gone: map[string]time.Time{}, signals: map[string]*bucket{}, extras: newExtras()}
 }
 
 // forget drops everything about a seat except its place in the rules.
@@ -123,7 +134,8 @@ func (g *Game) OnClientJoin(c interfaces.Client, room interfaces.Room, o interfa
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	var had struct {
-		Key string `json:"key"`
+		Key  string `json:"key"`
+		Look *int   `json:"look"`
 	}
 	_ = json.Unmarshal(o.Options, &had) // no or strange options: a new player
 	if seat := t.keys[had.Key]; seat != "" {
@@ -134,20 +146,47 @@ func (g *Game) OnClientJoin(c interfaces.Client, room interfaces.Room, o interfa
 		c.Send(welcome(t, seat, had.Key))
 		return
 	}
+	w := waiter{client: c, name: o.PlayerName, look: had.Look}
+	if err := g.sit(room, t, w); err != nil {
+		// Whoever cannot sit down watches.
+		if !c.IsBot() {
+			t.waiting = append(t.waiting, w)
+		}
+		c.Send(welcome(t, "", ""))
+	}
+}
+
+// sit gives somebody a seat of their own and tells them the key to it.
+func (g *Game) sit(room interfaces.Room, t *table, w waiter) error {
 	t.nextSeat++
 	seat := fmt.Sprintf("s%d", t.nextSeat)
-	if err := g.act(room, t, Action{Type: "join", ID: seat, Name: o.PlayerName, Bot: c.IsBot()}); err != nil {
-		// Whoever cannot sit down watches.
-		c.Send(welcome(t, "", ""))
-		return
+	if err := g.act(room, t, Action{Type: "join", ID: seat, Name: w.name, Bot: w.client.IsBot(), Look: w.look}); err != nil {
+		return err
 	}
-	t.seats[c.ID()] = seat
+	t.seats[w.client.ID()] = seat
 	key := ""
-	if !c.IsBot() {
+	if !w.client.IsBot() {
 		key = uuid.NewString()
 		t.keys[key] = seat
 	}
-	c.Send(welcome(t, seat, key))
+	w.client.Send(welcome(t, seat, key))
+	return nil
+}
+
+// seatWaiting lets the watchers sit down, first come first served.
+func (g *Game) seatWaiting(room interfaces.Room, t *table) {
+	if len(t.waiting) == 0 {
+		return
+	}
+	here := room.Clients()
+	t.waiting = slices.DeleteFunc(t.waiting, func(w waiter) bool { return here[w.client.ID()] == nil })
+	for len(t.waiting) > 0 && t.state.Phase == "lobby" && len(t.state.Players) < maxPlayers {
+		w := t.waiting[0]
+		t.waiting = t.waiting[1:]
+		if err := g.sit(room, t, w); err != nil {
+			log.Error().Err(err).Str("roomId", room.ID()).Msg("owe drahn 2: could not seat a watcher")
+		}
+	}
 }
 
 func (g *Game) OnBotAdd(c interfaces.Client, room interfaces.Room, reg interfaces.GameRegistry) (interfaces.Client, string, error) {
@@ -175,6 +214,7 @@ func (g *Game) OnClientLeave(c interfaces.Client, room interfaces.Room) {
 	t := room.State().(*table)
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.waiting = slices.DeleteFunc(t.waiting, func(w waiter) bool { return w.client.ID() == c.ID() })
 	if seat := t.seats[c.ID()]; seat != "" {
 		t.forget(seat)
 		g.try(room, t, Action{Type: "leave", ID: seat})
@@ -201,6 +241,9 @@ func (g *Game) HandleMessage(c interfaces.Client, room interfaces.Room, kind str
 		Target string          `json:"target"`
 		Kind   string          `json:"kind"`
 		Data   json.RawMessage `json:"data"`
+		Amount int             `json:"amount"`
+		Bet    string          `json:"bet"`
+		Yes    bool            `json:"yes"`
 	}
 	if err := json.Unmarshal(data, &m); err != nil {
 		return errors.New("invalid message")
@@ -220,28 +263,52 @@ func (g *Game) HandleMessage(c interfaces.Client, room interfaces.Room, kind str
 			return errors.New("The round is already running.")
 		}
 		for _, p := range slices.Backward(t.state.Players) {
-			if p.Bot {
+			if p.Bot && (m.Target == "" || m.Target == p.ID) {
 				g.dropBot(room, t, p.ID)
 				break
 			}
 		}
 		return nil
+	case "stake", "bet", "answer", "cancel":
+		if !t.allow(seat) {
+			return errors.New("Slow down.")
+		}
+		var err error
+		switch m.T {
+		case "stake":
+			err = t.setStake(m.Amount)
+		case "bet":
+			err = t.propose(seat, m.Target, m.Amount, time.Now(), g.rng)
+		case "answer":
+			err = t.answer(seat, m.Bet, m.Yes)
+		case "cancel":
+			err = t.cancel(seat, m.Bet)
+		}
+		if err == nil {
+			sendExtras(room, t)
+		}
+		return err
 	case "signal":
 		if len(m.Kind) > 24 || len(m.Data) > maxSignal {
 			return errors.New("signal too large")
 		}
-		b, now := t.signals[seat], time.Now()
-		if b == nil {
-			b = &bucket{left: burst, at: now}
-			t.signals[seat] = b
-		}
-		if !b.take(now) {
+		if !t.allow(seat) {
 			return nil // cosmetic, so nobody misses it
 		}
 		send(room, M{"t": "signal", "from": seat, "kind": m.Kind, "data": m.Data})
 		return nil
 	}
 	return errors.New("unknown message")
+}
+
+// allow counts what a seat sends to everybody besides its moves.
+func (t *table) allow(seat string) bool {
+	b, now := t.signals[seat], time.Now()
+	if b == nil {
+		b = &bucket{left: burst, at: now}
+		t.signals[seat] = b
+	}
+	return b.take(now)
 }
 
 func (g *Game) dropBot(room interfaces.Room, t *table, seat string) {
@@ -280,6 +347,10 @@ func (g *Game) tick(room interfaces.Room, t *table, now time.Time) {
 		t.resetAt = time.Time{}
 		g.try(room, t, Action{Type: "reset"})
 	}
+	g.seatWaiting(room, t) // before anybody can start the next round without them
+	if t.botsAnswer(now, g.rng) {
+		sendExtras(room, t)
+	}
 	if !t.turnAt.IsZero() && now.After(t.turnAt) && t.state.Turn != nil {
 		t.turnAt = now.Add(awayTime) // if the move fails or panics, it is not tried again on every tick
 		g.try(room, t, botAction(&t.state, *t.state.Turn, g.rng))
@@ -297,6 +368,7 @@ func (g *Game) try(room interfaces.Room, t *table, a Action) bool {
 
 // act applies an action, sets the clocks and tells everyone. The caller holds t.mu.
 func (g *Game) act(room interfaces.Room, t *table, a Action) error {
+	playing := t.state.Phase == "playing"
 	ev, err := t.state.step(a, g.rng)
 	if err != nil {
 		return err
@@ -315,7 +387,11 @@ func (g *Game) act(room interfaces.Room, t *table, a Action) error {
 		log.Info().Str("roomId", room.ID()).Int("round", t.state.Round).Int("rolls", t.state.Rolls).Msg("owe drahn 2: game over")
 	}
 	g.setClock(t, a, ev, now, beat)
-	send(room, M{"t": "update", "events": ev, "state": t.state, "deadlineIn": t.deadlineIn(now)})
+	m := M{"t": "update", "events": ev, "state": t.state, "deadlineIn": t.deadlineIn(now)}
+	if paid := t.settle(ev, playing); len(paid) > 0 {
+		m["extras"] = paid
+	}
+	send(room, m)
 	return nil
 }
 
@@ -366,7 +442,7 @@ func (t *table) deadlineIn(now time.Time) any {
 type M = interfaces.M
 
 func welcome(t *table, you, key string) *protocol.Response {
-	m := M{"t": "welcome", "you": you, "state": t.state}
+	m := M{"t": "welcome", "you": you, "state": t.state, "extras": t.extras.clone()}
 	if key != "" {
 		m["key"] = key
 	}
@@ -380,4 +456,8 @@ func send(room interfaces.Room, m M) {
 			c.Send(msg)
 		}
 	}
+}
+
+func sendExtras(room interfaces.Room, t *table) {
+	send(room, M{"t": "extras", "extras": t.extras.clone()})
 }

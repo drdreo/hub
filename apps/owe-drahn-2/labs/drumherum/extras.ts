@@ -1,41 +1,13 @@
 import { Cell } from "../../src/cell.ts";
 import type { runLab } from "../../src/labs/lab.ts";
+import { BETS_CLOSE, type Bet, type TableExtras } from "../../src/net/extras.ts";
 import type { Act } from "../../src/stage/act.ts";
 
-/** A bet between two players on themselves: whoever survives longer takes the other's chips. */
-export interface Bet {
-    id: string;
-    from: string;
-    to: string;
-    amount: number;
-    /** `won` and `lost` are from the side of `from`. */ status:
-        "open" | "on" | "declined" | "won" | "lost" | "void";
-}
-
-/**
- * Everything these prototypes need that the table server can't do yet. The labs talk to this and nothing else,
- * so going online means writing one more class. `Local` below fakes it inside the tab.
- */
-export interface TableExtras {
-    /** Chips everyone puts in per round. The last one alive takes the lot. */ stake: Cell<number>;
-    /** Running balance per player id, over all rounds. Chips only. */ chips: Cell<
-        Record<string, number>
-    >;
-    bets: Cell<Bet[]>;
-    /** Take a seat with a name and a look. Also used to change them in the lobby. */
-    sit(name: string, look: number): void;
-    setStake(n: number): void;
-    propose(to: string, amount: number): void;
-    answer(bet: string, yes: boolean): void;
-    cancel(bet: string): void;
-}
-
-/** Bets close at this count: from here everybody can see who is in trouble. */
-export const BETS_CLOSE = 10;
-export const STAKES = [0, 1, 2, 5, 10, 25, 50];
+export { BETS_CLOSE, STAKES, type Bet, type TableExtras } from "../../src/net/extras.ts";
 
 type Lab = ReturnType<typeof runLab>;
 
+/** Chips and bets for a table that lives in this tab, with people who are made up. */
 export class Local implements TableExtras {
     stake = new Cell(5);
     chips = new Cell<Record<string, number>>({});
@@ -48,7 +20,9 @@ export class Local implements TableExtras {
         name: "extras",
         on: {
             died: e => this.settle(e.id),
-            left: e => {
+            left: (e, ctx) => {
+                // Walking out of a round is not a way out of a bet.
+                if (ctx.view().phase === "playing") this.settle(e.id);
                 this.bets.value = this.bets.value.map(b =>
                     (b.from === e.id || b.to === e.id) && (b.status === "open" || b.status === "on")
                         ? { ...b, status: "void" }
@@ -100,6 +74,9 @@ export class Local implements TableExtras {
         me.name = name.trim().slice(0, 16) || "Gast";
         this.lab!.d.receive({ t: "welcome", you: "me", state: structuredClone(room.state) });
     }
+    leave() {
+        /* the made-up friends go by themselves */
+    }
     setStake(n: number) {
         this.stake.value = n;
     }
@@ -115,6 +92,9 @@ export class Local implements TableExtras {
         this.add({ from, to, amount, status: "open" });
     }
     answer(bet: string, yes: boolean) {
+        // Or people would wait until the other one is in trouble.
+        const v = this.lab?.d.view.value;
+        if (yes && v?.phase === "playing" && v.total >= BETS_CLOSE) return;
         this.bets.value = this.bets.value.map(b =>
             b.id === bet && b.status === "open" ? { ...b, status: yes ? "on" : "declined" } : b
         );

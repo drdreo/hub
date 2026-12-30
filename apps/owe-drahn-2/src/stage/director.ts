@@ -78,7 +78,7 @@ export class Director {
             else void this.play();
         } else if (m.t === "signal")
             for (const a of this.acts) a.signal?.(m.from, m.kind, m.data, this.ctx);
-        else {
+        else if (m.t === "error") {
             this.error.value = m.message;
             setTimeout(() => (this.error.value = null), 2600);
         }

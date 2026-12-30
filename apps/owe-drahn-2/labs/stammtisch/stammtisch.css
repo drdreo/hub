@@ -65,6 +65,9 @@
     --page: #efe5cf;
     --pale: #fbf6e9;
 }
+.st .zs-paper h1 {
+    font-family: "Grenze Gotisch", "Old English Text MT", Georgia, serif;
+}
 .st .zs-paper .lead h2 {
     font-size: min(46px, 11.4vw);
     line-height: 0.95;

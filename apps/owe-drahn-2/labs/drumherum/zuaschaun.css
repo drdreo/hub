@@ -235,6 +235,12 @@
     background: var(--ink);
     color: #c9b3a8;
 }
+/* Their phone is gone. The table plays for them until they are back. */
+.zs-tag.away {
+    opacity: 0.55;
+    outline: 2px dashed currentColor;
+    outline-offset: -4px;
+}
 .zs-tag.dead span {
     text-decoration: line-through 2px;
 }

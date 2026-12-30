@@ -98,10 +98,15 @@ export class RoomCore {
                 );
             }
             case "removeBot": {
-                const bot = this.state.players.findLast(p => p.bot);
+                const bot = this.state.players.findLast(p => p.bot && (!m.target || p.id === m.target));
                 if (bot && this.state.phase === "lobby") this.act({ type: "leave", id: bot.id }, id);
                 return;
             }
+            case "stake":
+            case "bet":
+            case "answer":
+            case "cancel":
+                return; // Chips are kept outside: see Local in labs/drumherum/extras.ts
             case "signal":
                 if (player(this.state, id))
                     this.host.send(null, {

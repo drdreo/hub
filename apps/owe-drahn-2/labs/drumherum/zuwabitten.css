@@ -457,6 +457,9 @@
     display: grid;
     justify-items: center;
 }
+.zu-seat.away {
+    opacity: 0.45;
+}
 .zu-seat {
     position: relative;
     display: grid;

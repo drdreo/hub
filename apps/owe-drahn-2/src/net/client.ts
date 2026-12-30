@@ -52,15 +52,27 @@ export function localRoom(
 const PREFIX = "od2-",
     TYPE = "od2";
 
+const seatKey = (code: string) => `od2:seat:${PREFIX}${code.toLowerCase()}`;
+/** Does this tab still have a seat at that table, say after a reload? */
+export const hasSeat = (code: string) => {
+    try {
+        return !!sessionStorage.getItem(seatKey(code));
+    } catch {
+        return false;
+    }
+};
+/** Without a configured server: the one on the machine that served the page, so phones in the same wifi find it too. */
+const SERVER = import.meta.env.VITE_GAMESERVER_URL ?? `http://${globalThis.location?.hostname}:6969`;
+
 /** A table on the hub game server. See apps/gameserver/README.md for the envelope around our messages. */
 export function onlineRoom(
     code: string,
-    name: string,
+    me: { name: string; look?: number },
     onMsg: OnMsg,
     onStatus: (s: LinkStatus) => void = () => {}
 ): Connection {
     const roomId = PREFIX + code.toLowerCase(),
-        key = `od2:seat:${roomId}`;
+        key = seatKey(code);
     // The secret that gives us our seat back. Session storage, so two tabs are two players.
     const seat = {
         get: () => {
@@ -95,13 +107,11 @@ export function onlineRoom(
         raw("join_room", {
             gameType: "owedrahn2",
             roomId,
-            playerName: name,
-            options: { key: seat.get() ?? "" }
+            playerName: me.name,
+            options: { key: seat.get() ?? "", look: me.look }
         });
     const open = () => {
-        ws = new WebSocket(
-            `${import.meta.env.VITE_GAMESERVER_URL.replace(/^http/, "ws")}/ws?game=owedrahn2`
-        );
+        ws = new WebSocket(`${SERVER.replace(/^http/, "ws")}/ws?game=owedrahn2`);
         ws.onopen = join;
         ws.onmessage = e => {
             for (const m of JSON.parse(e.data) as {

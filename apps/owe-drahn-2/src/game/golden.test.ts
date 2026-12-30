@@ -69,6 +69,12 @@ function record() {
         " \t\n"
     ].forEach((name, i) => names.act({ type: "join", id: `p${i}`, name }));
 
+    // Everybody gets the face they ask for, unless it is taken or there is no such face.
+    const faces = table();
+    [3, 3, 0, 1, -1, 30, undefined].forEach((look, i) =>
+        faces.act({ type: "join", id: `p${i}`, name: `p${i}`, look })
+    );
+
     // A round that starts because a bot sits down, and one that starts because the last one not ready leaves.
     const joined = table();
     joined.act({ type: "join", id: "p0", name: "Resi" });
@@ -83,7 +89,7 @@ function record() {
     const bots = table();
     for (const id of ["b0", "b1"]) bots.act({ type: "join", id, name: id, bot: true });
 
-    return [...games, names.log, joined.log, left.log, bots.log];
+    return [...games, names.log, faces.log, joined.log, left.log, bots.log];
 }
 
 it("matches the games the Go server is tested against", () => {

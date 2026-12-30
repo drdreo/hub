@@ -4,10 +4,11 @@ import { useCell } from "../../src/cell.ts";
 import { MAX_PLAYERS, type Player } from "../../src/game/engine.ts";
 import { baseHud } from "../../src/hud/base.tsx";
 import { runLab } from "../../src/labs/lab.ts";
+import { hasSeat } from "../../src/net/client.ts";
 import type { Act } from "../../src/stage/act.ts";
 import { ease } from "../../src/stage/clock.ts";
 import type { Director } from "../../src/stage/director.ts";
-import { Local, STAKES } from "./extras.ts";
+import { Local, STAKES, type TableExtras } from "./extras.ts";
 import { Face, FACE_NAMES, lookColour } from "./faces.tsx";
 import { qr } from "./qr.ts";
 import { buzz, calm, fonts, memory, pick, query } from "./shared.tsx";
@@ -74,6 +75,12 @@ export function tablecloth() {
     const c = { el: null as HTMLElement | null, /** When this player sat down. */ opened: 0 };
     const act: Act = {
         name: "cloth",
+        sync(v) {
+            const el = c.el;
+            if (!el) return;
+            el.style.visibility = v.phase === "lobby" ? "" : "hidden";
+            if (v.phase === "lobby") el.style.transform = el.style.opacity = "";
+        },
         on: {
             async started(_e, ctx) {
                 const el = c.el;
@@ -159,8 +166,9 @@ export function start() {
 
 interface AppProps {
     d: Director;
-    x: Local;
-    friends(): FakeFriends;
+    x: TableExtras;
+    /** Made-up friends for a table without a server. Without them, everybody here is real. */
+    friends?(): FakeFriends;
     clothRef(e: HTMLElement | null): void;
     onOpen(): void;
     /** Skip the home screen: robots and screenshots. */ quick?: boolean;
@@ -168,9 +176,11 @@ interface AppProps {
 export function App({ d, x, friends, clothRef, onOpen, quick }: AppProps) {
     const invited = readWord(query.get("room") ?? "");
     const [word, setWord] = useState(() => invited ?? newWord());
-    const [seated, setSeated] = useState(!!quick);
+    // A robot, or somebody who reloaded the page, goes straight back to the table.
+    const back = !friends && !!invited && (!!quick || hasSeat(slug(invited)));
+    const [seated, setSeated] = useState(back || (!!quick && !!friends));
     const [first, setFirst] = useState<number | null>(null);
-    const [name, setName] = useState(() => memory.get("name") ?? pick(NAMES));
+    const [name, setName] = useState(() => query.get("name") ?? memory.get("name") ?? pick(NAMES));
     const [look, setLook] = useState(() => Number(memory.get("look") ?? Math.floor(Math.random() * 8)));
     useEffect(() => {
         const on = (e: Event) => {
@@ -180,24 +190,42 @@ export function App({ d, x, friends, clothRef, onOpen, quick }: AppProps) {
         document.addEventListener("firstthrow", on);
         return () => document.removeEventListener("firstthrow", on);
     }, []);
+    /** Keep the table in the address, so a reload finds it again. */
+    const remember = (w: string | null) => {
+        if (w) query.set("room", slug(w));
+        else query.delete("room");
+        history.replaceState(null, "", `?${query}`);
+    };
     const sit = (w: string, guests: boolean) => {
         memory.set("name", name);
         memory.set("look", String(look));
         setWord(w);
         onOpen();
-        x.sit(name || pick(NAMES), look);
-        if (guests) {
-            friends().sit("Kathi");
-            friends().sit("Flo");
-        }
-        if (!query.has("quiet")) friends().arrive(guests ? 2 : 0);
+        x.sit(name || pick(NAMES), look, slug(w));
+        const made = friends?.();
+        if (made) {
+            if (guests) {
+                made.sit("Kathi");
+                made.sit("Flo");
+            }
+            if (!query.has("quiet")) made.arrive(guests ? 2 : 0);
+        } else remember(w);
         setSeated(true);
     };
     const leave = () => {
-        friends().stop();
-        for (const p of d.view.value.players) if (p.id !== "me") friends().kick(p.id);
+        const made = friends?.();
+        if (made) {
+            made.stop();
+            for (const p of d.view.value.players) if (p.id !== "me") made.kick(p.id);
+        } else remember(null);
+        x.leave();
         setSeated(false);
     };
+    useEffect(() => {
+        if (back) sit(invited!, false);
+        // Once, when the page opens.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     return (
         <>
             <div
@@ -209,13 +237,14 @@ export function App({ d, x, friends, clothRef, onOpen, quick }: AppProps) {
                         d={d}
                         x={x}
                         word={word}
-                        friends={friends()}
+                        friends={friends?.()}
                         leave={leave}
                     />
                 ) : (
                     <Home
                         {...{ name, setName, look, setLook, sit }}
                         invited={invited}
+                        host={friends ? "Kathi wants" : "They want"}
                     />
                 )}
             </div>
@@ -259,8 +288,9 @@ interface HomeProps {
     setLook(n: number): void;
     sit(word: string, guests: boolean): void;
     invited: string | null;
+    host: string;
 }
-function Home({ name, setName, look, setLook, sit, invited }: HomeProps) {
+function Home({ name, setName, look, setLook, sit, invited, host }: HomeProps) {
     const [raw, setRaw] = useState(""),
         [error, setError] = useState(""),
         [dir, setDir] = useState(1),
@@ -291,7 +321,7 @@ function Home({ name, setName, look, setLook, sit, invited }: HomeProps) {
                 <Title />
                 {invited ? (
                     <p className="zu-invite">
-                        Kathi wants you at
+                        {host} you at
                         <strong>{invited}</strong>
                     </p>
                 ) : (
@@ -473,9 +503,9 @@ function Qr({ text }: { text: string }) {
 
 interface TableProps {
     d: Director;
-    x: Local;
+    x: TableExtras;
     word: string;
-    friends: FakeFriends;
+    friends?: FakeFriends;
     leave(): void;
 }
 function Table({ d, x, word, friends, leave }: TableProps) {
@@ -487,7 +517,7 @@ function Table({ d, x, word, friends, leave }: TableProps) {
     const [said, setSaid] = useState(""),
         [big, setBig] = useState(false),
         dialog = useRef<HTMLDialogElement>(null);
-    const link = `${location.origin}${location.pathname}?v=a&room=${slug(word)}`;
+    const link = `${location.origin}${location.pathname}?${friends ? "v=a&" : ""}room=${slug(word)}`;
     const I = v.players.find(p => p.id === me),
         ready = v.players.filter(p => p.ready).length,
         alone = v.players.length < 2,
@@ -616,7 +646,7 @@ function Table({ d, x, word, friends, leave }: TableProps) {
                                         buzz(12);
                                         d.send({ t: "ready", ready: !p.ready });
                                     }}
-                                    onKick={() => friends.kick(p.id)}
+                                    onKick={() => d.send({ t: "removeBot", target: p.id })}
                                 />
                             ) : (
                                 <button
@@ -647,11 +677,13 @@ function Table({ d, x, word, friends, leave }: TableProps) {
                     }}>
                     {I?.ready ? "Wait, not yet" : "Passt, count me in"}
                 </button>
-                <p className="zu-demo">
-                    Prototype: your friends are made up.
-                    <button onClick={() => friends.sit()}>One more</button>
-                    <button onClick={() => friends.ready()}>All ready</button>
-                </p>
+                {friends && (
+                    <p className="zu-demo">
+                        Prototype: your friends are made up.
+                        <button onClick={() => friends.sit()}>One more</button>
+                        <button onClick={() => friends.ready()}>All ready</button>
+                    </p>
+                )}
             </footer>
             <dialog
                 ref={dialog}
@@ -709,14 +741,14 @@ interface MatProps {
 }
 /** A seat is a beer mat. Face up: still talking. Flipped: ready. */
 function Mat({ p, i, mine, chips, onFlip, onKick }: MatProps) {
-    const bot = p.id.startsWith("bot-");
+    const bot = p.bot && !p.id.startsWith("friend-");
     const style = {
         "--look": lookColour(p.look),
         "--tilt": `${[-5, 3, -2, 6, 4, -4, 2, -6][i]}deg`
     } as CSSProperties;
     const label = `${p.name}${mine ? " (you)" : bot ? ", a bot" : ""}, ${
-        p.ready ? "ready" : "not ready"
-    }`;
+        !p.connected ? "lost the connection, " : ""
+    }${p.ready ? "ready" : "not ready"}`;
     const inside = (
         <span className={`zu-mat ${p.ready ? "flipped" : ""}`}>
             <span className="front">
@@ -742,7 +774,7 @@ function Mat({ p, i, mine, chips, onFlip, onKick }: MatProps) {
     );
     return (
         <div
-            className="zu-seat"
+            className={`zu-seat ${p.connected ? "" : "away"}`}
             style={style}>
             {mine ? (
                 <button

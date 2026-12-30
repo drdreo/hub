@@ -19,7 +19,7 @@ export interface Player {
     name: string;
     bot: boolean;
     connected: boolean;
-    /** The lowest free number, stable while seated: use for colour and character. */ look: number;
+    /** Theirs alone and stable while seated: use for colour and character. */ look: number;
     lives: number;
     ready: boolean;
     wins: number;
@@ -35,7 +35,7 @@ export interface State {
     rolls: number;
 }
 export type Action =
-    | { type: "join"; id: string; name: string; bot?: boolean }
+    | { type: "join"; id: string; name: string; bot?: boolean; /** The one they want. */ look?: number }
     | { type: "leave"; id: string }
     | { type: "connection"; id: string; connected: boolean }
     | { type: "ready"; id: string; ready: boolean }
@@ -155,8 +155,8 @@ export function step(prev: State, a: Action, rng: Rng): { state: State; events: 
             if (s.phase !== "lobby") fail("This round is already running.");
             if (s.players.length >= MAX_PLAYERS) fail("This table is full.");
             const used = new Set(s.players.map(p => p.look));
-            let look = 0;
-            while (used.has(look)) look++;
+            let look = a.look !== undefined && a.look >= 0 && a.look < MAX_PLAYERS ? a.look : 0;
+            if (used.has(look)) for (look = 0; used.has(look);) look++;
             s.players.push({
                 id: a.id,
                 // By code point like the server, so an emoji is never cut in half.

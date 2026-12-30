@@ -53,6 +53,7 @@ type Action struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	Bot       bool   `json:"bot"`
+	Look      *int   `json:"look"`
 	Connected bool   `json:"connected"`
 	Ready     bool   `json:"ready"`
 	Target    string `json:"target"`
@@ -168,9 +169,16 @@ func (s *State) step(a Action, rng Rng) ([]Event, error) {
 		if len(s.Players) >= maxPlayers {
 			return nil, errors.New("This table is full.")
 		}
+		taken := func(look int) bool {
+			return slices.ContainsFunc(s.Players, func(p Player) bool { return p.Look == look })
+		}
 		look := 0
-		for slices.ContainsFunc(s.Players, func(p Player) bool { return p.Look == look }) {
-			look++
+		if a.Look != nil && *a.Look >= 0 && *a.Look < maxPlayers {
+			look = *a.Look
+		}
+		if taken(look) {
+			for look = 0; taken(look); look++ {
+			}
 		}
 		name := []rune(strings.TrimFunc(a.Name, isSpace))
 		name = name[:min(16, len(name))]

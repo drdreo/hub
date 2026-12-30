@@ -48,7 +48,9 @@ export function barflies(x: Local, lab: () => ReturnType<typeof runLab>): Act {
                     answered.add(b.id);
                     void ctx.clock
                         .wait(900 + Math.random() * 1200)
-                        .then(() => x.answer(b.id, Math.random() < 0.75));
+                        .then(() =>
+                            x.answer(b.id, ctx.view().total < BETS_CLOSE && Math.random() < 0.75)
+                        );
                 }
             });
             if (!new URLSearchParams(location.search).has("idle"))

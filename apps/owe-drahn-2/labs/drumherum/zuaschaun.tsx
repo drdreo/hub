@@ -7,7 +7,7 @@ import type { Act, View } from "../../src/stage/act.ts";
 import { ease } from "../../src/stage/clock.ts";
 import type { Director } from "../../src/stage/director.ts";
 import { barflies } from "./barflies.ts";
-import { BETS_CLOSE, Local, type Bet } from "./extras.ts";
+import { BETS_CLOSE, Local, type Bet, type TableExtras } from "./extras.ts";
 import { Face, lookColour } from "./faces.tsx";
 import { flings, SAY, THINGS, type Thing } from "./flings.ts";
 import { frame } from "./frame.ts";
@@ -98,7 +98,7 @@ export function start() {
 }
 
 /** Writes everything down, and has the front page ready when the last one falls. */
-export function reporter(desk: Desk, x: Local): Act {
+export function reporter(desk: Desk, x: TableExtras): Act {
     let log: GameEvent[] = [],
         heckles: Record<string, number> = {},
         stamps = 0;
@@ -167,7 +167,8 @@ export function reporter(desk: Desk, x: Local): Act {
                 note(e, `${name(e.winner)} is the last one standing.`);
                 void ctx.clock.wait(1200).then(() => {
                     if (ctx.view().phase === "playing") return;
-                    desk.paper.value = recap(log, people, heckles);
+                    // Whoever came later has not seen the start.
+                    desk.paper.value = { ...recap(log, people, heckles), round: ctx.view().round };
                 });
             },
             reset: (_e, ctx) => {
@@ -182,7 +183,7 @@ export function reporter(desk: Desk, x: Local): Act {
 
 interface Props {
     d: Director;
-    x: Local;
+    x: TableExtras;
     desk: Desk;
     /** Another screen handles the lobby. */ noLobby?: boolean;
     /** On a phone, keep only the big buttons in reach and pull the rest up when asked. */ pullUp?: boolean;
@@ -227,6 +228,7 @@ export function Table({ d, x, desk, noLobby, pullUp }: Props) {
         others = v.players.filter(p => p.id !== me),
         playing = v.phase === "playing",
         dead = playing && !!I && !I.lives,
+        /** Came in the middle of a round: no seat yet. */ watching = playing && !I,
         mine = playing && v.turn === me && !v.busy,
         picking = playing && v.turn === me && v.choosing,
         sheet = !!pullUp && upright,
@@ -241,7 +243,7 @@ export function Table({ d, x, desk, noLobby, pullUp }: Props) {
         others.find(p => p.lives) ??
         others[0];
     const send = (kind: "say" | "toss", k: string) => {
-        if (hoarse || !target) return;
+        if (hoarse || !target || !I) return;
         buzz(10);
         d.send({ t: "signal", kind, data: { k, to: target.id } });
         setHoarse(true);
@@ -303,6 +305,7 @@ export function Table({ d, x, desk, noLobby, pullUp }: Props) {
                         <button onClick={() => x.answer(asked.id, false)}>Na</button>
                         <button
                             className="yes"
+                            disabled={playing && v.total >= BETS_CLOSE}
                             onClick={() => x.answer(asked.id, true)}>
                             Passt
                         </button>
@@ -314,11 +317,13 @@ export function Table({ d, x, desk, noLobby, pullUp }: Props) {
                         role="status">
                         {error ?? news}
                     </p>
-                    <span
-                        role="img"
-                        aria-label={`You: ${livesLeft(I?.lives ?? 0)}`}>
-                        You <LifeDie lives={I?.lives ?? 0} />
-                    </span>
+                    {I && (
+                        <span
+                            role="img"
+                            aria-label={`You: ${livesLeft(I.lives)}`}>
+                            You <LifeDie lives={I.lives} />
+                        </span>
+                    )}
                 </div>
                 <div
                     className="zs-tabs"
@@ -377,7 +382,7 @@ export function Table({ d, x, desk, noLobby, pullUp }: Props) {
                             </div>
                         </div>
                     ) : tab === "say" ? (
-                        <div className={`zs-say ${hoarse ? "hoarse" : ""}`}>
+                        <div className={`zs-say ${hoarse || !I ? "hoarse" : ""}`}>
                             <h2>
                                 At {target?.name ?? "nobody"}
                                 <small>
@@ -403,7 +408,7 @@ export function Table({ d, x, desk, noLobby, pullUp }: Props) {
                             ))}
                         </div>
                     ) : tab === "bet" ? (
-                        <Slip {...{ v, me, dead, x, bets, name }} />
+                        <Slip {...{ v, me, dead: dead || !I, x, bets, name }} />
                     ) : (
                         <Tally {...{ v, me, chips, stake }} />
                     )}
@@ -422,6 +427,11 @@ export function Table({ d, x, desk, noLobby, pullUp }: Props) {
                         </button>
                     ) : v.phase === "over" ? (
                         <p>The presses are running.</p>
+                    ) : watching ? (
+                        <p>
+                            You're watching.
+                            <small>There's a seat for you as soon as this round is over.</small>
+                        </p>
                     ) : dead ? (
                         <p>
                             You're dead. Best seat in the house.
@@ -601,8 +611,8 @@ function Tag({ p, v, desk, aimed, onAim }: TagProps) {
             }}
             className={`zs-tag ${v.turn === p.id ? "turn" : ""} ${p.lives ? "" : "dead"} ${
                 aimed ? "aimed" : ""
-            }`}
-            aria-label={`${p.name}, ${livesLeft(p.lives)}${
+            } ${p.connected ? "" : "away"}`}
+            aria-label={`${p.name}, ${livesLeft(p.lives)}${p.connected ? "" : ", lost the connection"}${
                 v.turn === p.id ? ", rolling now" : ""
             }. Aim here.`}
             aria-pressed={aimed}
@@ -617,7 +627,7 @@ interface SlipProps {
     v: View;
     me: string;
     dead: boolean;
-    x: Local;
+    x: TableExtras;
     bets: Bet[];
     name(id: string): string;
 }
