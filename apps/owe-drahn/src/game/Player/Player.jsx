@@ -80,7 +80,7 @@ const Player = ({ player, isPlayersTurn, started, connected, choosing, onClick, 
             ${player.life <= 0 ? "lost" : ""}               
             ${choosing ? "choosing" : ""} 
             ${player.rank > 0 ? "has-rank" : ""}`}>
-                {player.rank > 0 && (
+                {rankIcon && (
                     <div
                         className="player__rank"
                         title={`Rank ${player.rank}`}>

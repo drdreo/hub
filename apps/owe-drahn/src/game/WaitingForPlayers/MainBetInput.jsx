@@ -1,32 +1,37 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { setMainBet } from "../../socket/socket.actions";
 import "./MainBetInput.scss";
-import { useDebounce } from "../../utils/helpers";
 
 const MainBetInput = () => {
     const dispatch = useDispatch();
     const mainBetFromStore = useSelector(state => state.game.mainBet);
     const [localBet, setLocalBet] = useState(mainBetFromStore);
-    const debouncedBet = useDebounce(localBet, 500);
+    const sendTimer = useRef(null);
 
-    useEffect(() => {
-        const val = parseFloat(debouncedBet);
-        if (val > 0 && val !== mainBetFromStore) {
-            dispatch(setMainBet(val));
-        }
-    }, [debouncedBet, mainBetFromStore, dispatch]);
+    useEffect(() => () => clearTimeout(sendTimer.current), []);
 
     useEffect(() => {
         // Only update local if the store value is mathematically different.
         // This prevents "10." being forced to "10" while typing a decimal.
         if (parseFloat(localBet) !== mainBetFromStore) {
+            clearTimeout(sendTimer.current);
             setLocalBet(mainBetFromStore);
         }
     }, [mainBetFromStore]); // Remove localBet from dependency to avoid loops
 
+    // Only what this player typed is sent. Sending the old value back when another player changes the bet
+    // would make the clients overwrite each other forever.
     const handleMainBetChange = event => {
-        setLocalBet(event.target.value);
+        const { value } = event.target;
+        setLocalBet(value);
+        clearTimeout(sendTimer.current);
+        sendTimer.current = setTimeout(() => {
+            const amount = parseFloat(value);
+            if (amount > 0) {
+                dispatch(setMainBet(amount));
+            }
+        }, 500);
     };
 
     return (
