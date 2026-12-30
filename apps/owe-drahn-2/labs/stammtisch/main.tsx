@@ -53,6 +53,7 @@ const lab = runLab({
             <Table
                 {...{ d, x, desk }}
                 noLobby
+                pullUp
             />
         );
         el.append(air);

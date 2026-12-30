@@ -1,3 +1,7 @@
+/* Above the dice's own hint. */
+.st {
+    z-index: 1;
+}
 /* The lobby's mustard and ink carry on into the game, so the controls look like part of the same inn. */
 .st .zs,
 .st .zs-air {
@@ -66,6 +70,112 @@
     line-height: 0.95;
     text-transform: none;
     overflow-wrap: normal;
+}
+/*
+ * A phone held upright: the table gets the screen, the two big buttons get the thumb.
+ * Heckling, bets and chips are pulled up when asked and leave again by themselves.
+ */
+.st .pull .zs-panel {
+    display: grid;
+    grid-template:
+        "news news" 24px
+        "me tabs" 52px
+        "act act" 76px / auto minmax(0, 1fr);
+    gap: 6px 14px;
+    padding-top: 6px;
+}
+.st .pull .zs-news {
+    display: contents;
+}
+.st .pull .zs-news p {
+    grid-area: news;
+    font-size: 17px;
+    line-height: 24px;
+}
+.st .pull .zs-news span {
+    grid-area: me;
+    font-size: 24px;
+    gap: 9px;
+}
+.st .pull .zs-news .zs-die {
+    --d: 46px;
+}
+.st .pull .zs-tabs {
+    grid-area: tabs;
+    gap: 6px;
+    margin: 0;
+    border: 0;
+}
+.st .pull .zs-tabs button {
+    border: 2.5px solid var(--ink);
+    background: var(--pale);
+}
+.st .pull .zs-tabs [aria-selected="true"] {
+    background: var(--ink);
+}
+.st .pull .zs-act {
+    grid-area: act;
+    height: auto;
+}
+.st .pull .zs-body {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 7px);
+    height: auto;
+    padding: 12px max(12px, env(safe-area-inset-right)) 14px max(12px, env(safe-area-inset-left));
+    background: var(--page);
+    border-top: 4px solid var(--ink);
+    animation: st-pull 0.22s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.st .pull .zs-body[hidden] {
+    display: none;
+}
+@keyframes st-pull {
+    from {
+        transform: translateY(40px);
+        opacity: 0;
+    }
+}
+.st .pull .zs-say button,
+.st .pull .zs-say button.thing {
+    height: 58px;
+}
+.st .pull .zs-asked {
+    z-index: 1;
+}
+.st .pull .zs-away {
+    position: absolute;
+    inset: 0;
+    pointer-events: auto;
+}
+.st .pull .zs-count b {
+    font-size: calc(68px + var(--count, 0) * 3.4px);
+    line-height: 0.72;
+}
+.st .pull .zs-count {
+    top: max(16px, env(safe-area-inset-top));
+}
+.st .pull .zs-count.crowd b {
+    font-size: calc(52px + var(--count, 0) * 2px);
+}
+.st .zs-count.crowd span {
+    display: none;
+}
+/* Seven others side by side. */
+.st .pull:has(.crowd) .zs-tag {
+    min-width: 54px;
+    max-width: 60px;
+    padding: 3px 4px 4px;
+    font-size: 17px;
+}
+.st .pull:has(.crowd) .zs-tag .zs-die {
+    --d: 22px;
+}
+@media (max-height: 700px) {
+    .st .pull .zs-count b {
+        font-size: calc(50px + var(--count, 0) * 2.4px);
+    }
 }
 /* The evening paper lies on top of everything, the lobby's cloth included. */
 .st-top {

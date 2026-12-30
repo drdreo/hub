@@ -1,34 +1,63 @@
 import { Fog, Vector3 } from "three";
 import type { Act } from "../../src/stage/act.ts";
 import type { Shot } from "../../src/stage/rig.ts";
+import { TABLE } from "../../src/stage/stage.ts";
+import { UPRIGHT } from "../drumherum/shared.tsx";
 
 /**
  * One still camera. The controls take part of the screen, so the lens is shifted: the table sits in the middle of what
  * is left, and every shot other acts ask for does too.
+ *
+ * On a phone held upright nobody sits at the sides. The others share the far half of the table, in the same order, so
+ * the table itself can be as wide as the screen.
  */
 export function framing(
     free: () => { /** px from the left */ right: number; /** px from the top */ floor: number }
 ): Act {
     let was = "";
+    const upright = matchMedia(UPRIGHT);
     return {
         name: "framing",
+        init(ctx) {
+            const round = ctx.seat;
+            ctx.seat = id => {
+                const ps = ctx.view().players,
+                    n = ps.length,
+                    at = (x: string | null) =>
+                        Math.max(
+                            0,
+                            ps.findIndex(p => p.id === x)
+                        ),
+                    i = (at(id) - at(ctx.me()) + n) % Math.max(1, n);
+                if (!upright.matches || !i) return round(id);
+                const others = n - 1,
+                    half = Math.min(64, 27 * (others - 1)),
+                    deg = others > 1 ? -half + (2 * half * (i - 1)) / (others - 1) : 0,
+                    angle = Math.PI * 1.5 + (deg * Math.PI) / 180,
+                    inward = new Vector3(-Math.cos(angle), 0, -Math.sin(angle));
+                return { angle, inward, pos: inward.clone().multiplyScalar(-TABLE.seatRadius) };
+            };
+        },
         update(_dt, _t, ctx) {
             const { camera, el } = ctx.stage,
                 cw = el.clientWidth,
                 ch = el.clientHeight,
                 f = free(),
                 w = Math.min(cw, Math.max(200, f.right)),
-                h = Math.min(ch, Math.max(180, f.floor)),
+                phone = upright.matches,
+                // The count stands above the table on a phone, not beside it.
+                top = phone ? Math.min(84, f.floor * 0.13) : 0,
+                h = Math.min(ch, Math.max(180, f.floor)) - top,
                 n = ctx.view().players.length,
-                key = [cw, ch, w, h, n > 2].join();
+                key = [cw, ch, w, h, n > 2, phone].join();
             if (key === was) return;
             const tall = w / h < 1.05,
-                elev = ((tall ? 50 : 41) * Math.PI) / 180,
+                elev = ((phone ? 54 : tall ? 50 : 41) * Math.PI) / 180,
                 fov = 34,
                 t = Math.tan((fov * Math.PI) / 360),
                 a = cw / ch,
                 // Room for seats at the sides, and for mats and name tags at the far end.
-                halfW = n > 2 ? 7.25 : 6,
+                halfW = phone ? 5.35 : n > 2 ? 7.25 : 6,
                 halfH = 6.3 * Math.sin(elev) + (tall ? 2.1 : 1.75),
                 dist = Math.max(halfW / (t * a * (w / cw)), halfH / (t * (h / ch))),
                 pull = Math.max(1, 1.18 / Math.max(0.42, a)) ** 0.82,
@@ -40,7 +69,7 @@ export function framing(
                         .add(look),
                     fov
                 };
-            camera.setViewOffset(cw, ch, (cw - w) / 2, (ch - h) / 2, cw, ch);
+            camera.setViewOffset(cw, ch, (cw - w) / 2, (ch - h) / 2 - top, cw, ch);
             if (was) void ctx.rig.setHome(s, 350);
             else {
                 ctx.rig.home = s;

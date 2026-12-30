@@ -433,7 +433,7 @@ export function spindel(
                 for (const m of [stools, shafts, feet]) m.setMatrixAt(i, M4);
                 continue;
             }
-            const a = Math.PI / 2 + seatAngle(ctx, i, ps.length),
+            const a = ctx.seat(p.id).angle,
                 x = Math.cos(a) * 6.3,
                 z = Math.sin(a) * 6.3;
             M4.makeRotationY(spin + i).setPosition(x, seatY, z);
@@ -446,13 +446,6 @@ export function spindel(
             shafts.instanceMatrix.needsUpdate =
             feet.instanceMatrix.needsUpdate =
                 true;
-    };
-    const seatAngle = (ctx: Ctx, i: number, n: number) => {
-        const me = ctx.me(),
-            ps = ctx.view().players;
-        let mine = 0;
-        for (let k = 0; k < n; k++) if (ps[k]!.id === me) mine = k;
-        return (((i - mine + n) % n) / n) * TAU;
     };
     /** Crank the screw. */
     const crank = (ctx: Ctx, to: number, ms: number, e = ease.inOut) => {

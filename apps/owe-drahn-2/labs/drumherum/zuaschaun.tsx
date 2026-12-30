@@ -12,7 +12,7 @@ import { Face, lookColour } from "./faces.tsx";
 import { flings, SAY, THINGS, type Thing } from "./flings.ts";
 import { frame } from "./frame.ts";
 import { recap, type Recap, type Who } from "./recap.ts";
-import { buzz, calm, fonts, list, memory } from "./shared.tsx";
+import { buzz, calm, fonts, list, memory, UPRIGHT, useMedia } from "./shared.tsx";
 import "./zuaschaun.css";
 
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
@@ -185,9 +185,10 @@ interface Props {
     x: Local;
     desk: Desk;
     /** Another screen handles the lobby. */ noLobby?: boolean;
+    /** On a phone, keep only the big buttons in reach and pull the rest up when asked. */ pullUp?: boolean;
 }
 type Tab = "say" | "bet" | "tally";
-export function Table({ d, x, desk, noLobby }: Props) {
+export function Table({ d, x, desk, noLobby, pullUp }: Props) {
     const v = useCell(d.view),
         me = useCell(d.me) ?? "",
         error = useCell(d.error),
@@ -199,6 +200,8 @@ export function Table({ d, x, desk, noLobby }: Props) {
     const [tab, setTab] = useState<Tab>("say"),
         [pinned, setPinned] = useState<string | null>(null),
         [hoarse, setHoarse] = useState(false),
+        [open, setOpen] = useState(false),
+        upright = useMedia(UPRIGHT),
         panel = useRef<HTMLElement>(null);
     useLayoutEffect(() => {
         const el = panel.current!,
@@ -225,7 +228,13 @@ export function Table({ d, x, desk, noLobby }: Props) {
         playing = v.phase === "playing",
         dead = playing && !!I && !I.lives,
         mine = playing && v.turn === me && !v.busy,
-        picking = playing && v.turn === me && v.choosing;
+        picking = playing && v.turn === me && v.choosing,
+        sheet = !!pullUp && upright,
+        shown = !sheet || open || picking;
+    // Your turn: whatever was pulled up gets out of the way.
+    useEffect(() => {
+        if (mine) setOpen(false);
+    }, [mine]);
     const target =
         others.find(p => p.id === pinned) ??
         others.find(p => p.id === v.turn) ??
@@ -236,6 +245,8 @@ export function Table({ d, x, desk, noLobby }: Props) {
         buzz(10);
         d.send({ t: "signal", kind, data: { k, to: target.id } });
         setHoarse(true);
+        // Get out of the way, or you miss it land.
+        setOpen(false);
         setTimeout(() => setHoarse(false), 700);
     };
     const kills = [1, 2, 4, 5, 6].filter(n => v.total + n > LIMIT);
@@ -245,7 +256,7 @@ export function Table({ d, x, desk, noLobby }: Props) {
         : ["trau", "owe", "geh", "nix", "oida", "baba"];
     return (
         <div
-            className="zs"
+            className={`zs ${sheet ? "pull" : ""}`}
             inert={reading}>
             <div
                 className="zs-count"
@@ -258,10 +269,25 @@ export function Table({ d, x, desk, noLobby }: Props) {
                 <Tag
                     key={p.id}
                     {...{ p, v, desk }}
-                    aimed={tab === "say" && target?.id === p.id}
-                    onAim={() => setPinned(o => (o === p.id ? null : p.id))}
+                    aimed={shown && tab === "say" && target?.id === p.id}
+                    onAim={() => {
+                        if (!sheet) return setPinned(o => (o === p.id ? null : p.id));
+                        if (picking) {
+                            if (mine && p.lives) d.send({ t: "choose", target: p.id });
+                            return;
+                        }
+                        setPinned(p.id);
+                        setTab("say");
+                        setOpen(true);
+                    }}
                 />
             ))}
+            {sheet && open && (
+                <div
+                    className="zs-away"
+                    onPointerDown={() => setOpen(false)}
+                />
+            )}
             <section
                 className="zs-panel"
                 ref={panel}
@@ -309,11 +335,14 @@ export function Table({ d, x, desk, noLobby }: Props) {
                             role="tab"
                             id={`zs-tab-${id}`}
                             aria-controls="zs-body"
-                            aria-selected={tab === id}
+                            aria-selected={shown && tab === id}
                             aria-label={
                                 id === "tally" ? `Your chips: ${label}. Open the table.` : undefined
                             }
-                            onClick={() => setTab(id)}>
+                            onClick={() => {
+                                setOpen(o => !(o && tab === id));
+                                setTab(id);
+                            }}>
                             {id === "tally" && <Chip />}
                             {label}
                         </button>
@@ -322,6 +351,7 @@ export function Table({ d, x, desk, noLobby }: Props) {
                 <div
                     className="zs-body"
                     id="zs-body"
+                    hidden={!shown}
                     role="tabpanel"
                     aria-labelledby={`zs-tab-${tab}`}>
                     {picking ? (
