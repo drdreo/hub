@@ -141,6 +141,18 @@
 .st .pull .zs-say button.thing {
     height: 58px;
 }
+.st .pull .zs-say h2:has(.zs-who) {
+    height: 50px;
+}
+.st .pull .zs-say h2 .zs-who {
+    height: 48px;
+    margin: 0;
+}
+.st .pull .zs-victims.crowd > div,
+.st .pull .zs-tally.crowd ol {
+    height: auto;
+    max-height: 40vh;
+}
 .st .pull .zs-asked {
     z-index: 1;
 }
@@ -159,7 +171,8 @@
 .st .pull .zs-count.crowd b {
     font-size: calc(52px + var(--count, 0) * 2px);
 }
-.st .zs-count.crowd span {
+.st .zs-count.crowd span,
+.st .pull .zs-count.full span {
     display: none;
 }
 /* Seven others side by side. */

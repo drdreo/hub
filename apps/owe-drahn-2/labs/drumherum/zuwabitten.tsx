@@ -598,36 +598,40 @@ function Table({ d, x, word, friends, leave }: TableProps) {
                 </div>
             </div>
             <ul
-                className="zu-seats"
+                className={`zu-seats ${v.players.length >= 8 ? "many" : ""}`}
                 aria-label="Seats">
-                {Array.from({ length: MAX_PLAYERS }, (_, i) => {
-                    const p = v.players[i];
-                    return (
-                        <li key={p?.id ?? `free-${i}`}>
-                            {p ? (
-                                <Mat
-                                    p={p}
-                                    i={i}
-                                    mine={p.id === me}
-                                    chips={v.round ? chips[p.id] : undefined}
-                                    onFlip={() => {
-                                        buzz(12);
-                                        d.send({ t: "ready", ready: !p.ready });
-                                    }}
-                                    onKick={() => friends.kick(p.id)}
-                                />
-                            ) : (
-                                <button
-                                    className="zu-free"
-                                    aria-label={`Seat ${i + 1} is free. Put a bot there.`}
-                                    onClick={() => d.send({ t: "addBot" })}>
-                                    <span>+</span>
-                                    bot
-                                </button>
-                            )}
-                        </li>
-                    );
-                })}
+                {/* Eight places are laid. When they are taken there is always room for one more. */}
+                {Array.from(
+                    { length: Math.min(MAX_PLAYERS, Math.max(8, v.players.length + 1)) },
+                    (_, i) => {
+                        const p = v.players[i];
+                        return (
+                            <li key={p?.id ?? `free-${i}`}>
+                                {p ? (
+                                    <Mat
+                                        p={p}
+                                        i={i}
+                                        mine={p.id === me}
+                                        chips={v.round ? chips[p.id] : undefined}
+                                        onFlip={() => {
+                                            buzz(12);
+                                            d.send({ t: "ready", ready: !p.ready });
+                                        }}
+                                        onKick={() => friends.kick(p.id)}
+                                    />
+                                ) : (
+                                    <button
+                                        className="zu-free"
+                                        aria-label={`Seat ${i + 1} is free. Put a bot there.`}
+                                        onClick={() => d.send({ t: "addBot" })}>
+                                        <span>+</span>
+                                        bot
+                                    </button>
+                                )}
+                            </li>
+                        );
+                    }
+                )}
             </ul>
             <footer className="zu-go">
                 <p
@@ -710,7 +714,7 @@ function Mat({ p, i, mine, chips, onFlip, onKick }: MatProps) {
     const bot = p.id.startsWith("bot-");
     const style = {
         "--look": lookColour(p.look),
-        "--tilt": `${[-5, 3, -2, 6, 4, -4, 2, -6][i]}deg`
+        "--tilt": `${[-5, 3, -2, 6, 4, -4, 2, -6][i % 8]}deg`
     } as CSSProperties;
     const label = `${p.name}${mine ? " (you)" : bot ? ", a bot" : ""}, ${
         p.ready ? "ready" : "not ready"

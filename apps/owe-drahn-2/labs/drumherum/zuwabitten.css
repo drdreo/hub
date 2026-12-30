@@ -780,3 +780,25 @@
         margin-bottom: 20px;
     }
 }
+
+/* A full house: smaller mats, and the seats scroll by themselves. */
+.zu-seats.many {
+    grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+    max-height: 232px;
+    padding: 8px 10px 0 0;
+    box-sizing: border-box;
+    overflow: hidden auto;
+}
+.zu-seats.many .back {
+    font-size: 0;
+}
+.zu-seats.many .zu-mat,
+.zu-seats.many .zu-free {
+    width: 54px;
+    height: 54px;
+}
+@media (min-width: 760px) and (orientation: landscape) {
+    .zu-seats.many {
+        max-height: 52vh;
+    }
+}

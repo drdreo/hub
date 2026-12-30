@@ -15,7 +15,7 @@ const (
 	limit      = 15
 	oweMin     = 10
 	startLives = 6
-	maxPlayers = 8
+	maxPlayers = 30 // Best with fewer than 10. This only keeps a table from growing without end.
 )
 
 // Throw is how a player threw the die. It is replayed on every screen and never affects the result.

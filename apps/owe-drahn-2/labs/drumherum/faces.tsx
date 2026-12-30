@@ -291,7 +291,9 @@ const FACES: { name: string; draw: Draw }[] = [
     }
 ];
 export const FACE_NAMES = FACES.map(f => f.name);
-export const lookColour = (look: number) => LOOKS[look % LOOKS.length]!;
+/** Eight faces, eight colours. The ninth player gets the first face again, on another colour, and so on up to 64. */
+export const lookColour = (look: number) =>
+    LOOKS[(look + Math.floor(look / LOOKS.length) * 3) % LOOKS.length]!;
 
 /** A printed head on its colour. `bare` leaves the disc out. */
 export function Face({ look, dead, bare }: { look: number; dead?: boolean; bare?: boolean }) {

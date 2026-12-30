@@ -83,7 +83,9 @@ lab.d.view.subscribe(() => {
         n = lab.d.view.value.total;
     el?.style.setProperty("--count", String(Math.min(16, n)));
     el?.classList.toggle("hot", n >= OWE_MIN);
-    el?.classList.toggle("crowd", lab.d.view.value.players.length > 6);
+    const seats = lab.d.view.value.players.length;
+    el?.classList.toggle("crowd", seats > 6 && seats <= 8);
+    el?.classList.toggle("full", seats > 16);
     // Posed screenshots start mid-game: no cloth on the table.
     if (cloth.el && query.has("idle"))
         cloth.el.style.visibility = lab.d.view.value.phase === "lobby" ? "" : "hidden";

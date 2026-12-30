@@ -240,6 +240,12 @@ export function Table({ d, x, desk, noLobby, pullUp }: Props) {
         others.find(p => p.id === v.turn) ??
         others.find(p => p.lives) ??
         others[0];
+    // More than eight names would hide the table: show who matters now, and pick the others from a list.
+    const crowd = v.players.length > CROWD,
+        from = v.players.findIndex(p => p.id === v.turn),
+        upNext = crowd
+            ? [...v.players.slice(from + 1), ...v.players.slice(0, from + 1)].find(p => p.lives)
+            : undefined;
     const send = (kind: "say" | "toss", k: string) => {
         if (hoarse || !target) return;
         buzz(10);
@@ -270,6 +276,13 @@ export function Table({ d, x, desk, noLobby, pullUp }: Props) {
                     key={p.id}
                     {...{ p, v, desk }}
                     aimed={shown && tab === "say" && target?.id === p.id}
+                    quiet={
+                        crowd &&
+                        p.id !== v.turn &&
+                        p.id !== v.winner &&
+                        !(playing && p.id === upNext?.id) &&
+                        !(shown && tab === "say" && target?.id === p.id)
+                    }
                     onAim={() => {
                         if (!sheet) return setPinned(o => (o === p.id ? null : p.id));
                         if (picking) {
@@ -355,7 +368,7 @@ export function Table({ d, x, desk, noLobby, pullUp }: Props) {
                     role="tabpanel"
                     aria-labelledby={`zs-tab-${tab}`}>
                     {picking ? (
-                        <div className="zs-victims">
+                        <div className={`zs-victims ${crowd ? "crowd" : ""}`}>
                             <h2>Who has to go next?</h2>
                             <div>
                                 {others
@@ -379,10 +392,21 @@ export function Table({ d, x, desk, noLobby, pullUp }: Props) {
                     ) : tab === "say" ? (
                         <div className={`zs-say ${hoarse ? "hoarse" : ""}`}>
                             <h2>
-                                At {target?.name ?? "nobody"}
-                                <small>
-                                    {pinned ? "tap the tag to let go" : "tap a name tag to aim"}
-                                </small>
+                                {crowd ? (
+                                    <Who
+                                        label="Aim at"
+                                        people={others}
+                                        value={target?.id}
+                                        onPick={setPinned}
+                                    />
+                                ) : (
+                                    <>
+                                        At {target?.name ?? "nobody"}
+                                        <small>
+                                            {pinned ? "tap the tag to let go" : "tap a name tag to aim"}
+                                        </small>
+                                    </>
+                                )}
                             </h2>
                             {(Object.keys(THINGS) as Thing[]).map(k => (
                                 <button
@@ -464,6 +488,31 @@ export function Table({ d, x, desk, noLobby, pullUp }: Props) {
         </div>
     );
 }
+
+const CROWD = 8;
+interface WhoProps {
+    label: string;
+    people: Player[];
+    value?: string;
+    onPick(id: string): void;
+}
+/** Everybody in one list, for tables where faces and name tags would not fit. */
+const Who = ({ label, people, value, onPick }: WhoProps) => (
+    <select
+        className="zs-who"
+        aria-label={label}
+        value={value ?? ""}
+        onChange={e => onPick(e.target.value)}>
+        {!value && <option value="">Pick somebody</option>}
+        {people.map(p => (
+            <option
+                key={p.id}
+                value={p.id}>
+                {p.name}, {livesLeft(p.lives)}
+            </option>
+        ))}
+    </select>
+);
 
 const Chip = () => (
     <svg
@@ -580,16 +629,18 @@ interface TagProps {
     v: View;
     desk: Desk;
     aimed: boolean;
+    /** Leave the name out for now. */ quiet: boolean;
     onAim(): void;
 }
 /** A name over a seat. Tapping it aims your next remark there. */
-function Tag({ p, v, desk, aimed, onAim }: TagProps) {
+function Tag({ p, v, desk, aimed, quiet, onAim }: TagProps) {
     return (
         <button
             ref={el => {
                 if (el) desk.tags.set(p.id, el);
                 else desk.tags.delete(p.id);
             }}
+            hidden={quiet}
             className={`zs-tag ${v.turn === p.id ? "turn" : ""} ${p.lives ? "" : "dead"} ${
                 aimed ? "aimed" : ""
             }`}
@@ -651,25 +702,34 @@ function Slip({ v, me, dead, x, bets, name }: SlipProps) {
             </h2>
             {!dead && (
                 <>
-                    <div
-                        className="field"
-                        role="radiogroup"
-                        aria-label="Bet against">
-                        {field.map(p => (
-                            <button
-                                key={p.id}
-                                role="radio"
-                                aria-checked={who?.id === p.id}
-                                aria-label={p.name}
-                                style={{ "--look": lookColour(p.look) } as CSSProperties}
-                                onClick={() => setOn(p.id)}>
-                                <Face
-                                    look={p.look}
-                                    bare
-                                />
-                            </button>
-                        ))}
-                    </div>
+                    {field.length >= CROWD ? (
+                        <Who
+                            label="Bet against"
+                            people={field}
+                            value={who?.id}
+                            onPick={setOn}
+                        />
+                    ) : (
+                        <div
+                            className="field"
+                            role="radiogroup"
+                            aria-label="Bet against">
+                            {field.map(p => (
+                                <button
+                                    key={p.id}
+                                    role="radio"
+                                    aria-checked={who?.id === p.id}
+                                    aria-label={p.name}
+                                    style={{ "--look": lookColour(p.look) } as CSSProperties}
+                                    onClick={() => setOn(p.id)}>
+                                    <Face
+                                        look={p.look}
+                                        bare
+                                    />
+                                </button>
+                            ))}
+                        </div>
+                    )}
                     <div className="put">
                         {[1, 5, 10].map(n => (
                             <button
@@ -732,7 +792,7 @@ function Tally({
         (a, b) => (chips[b.id] ?? 0) - (chips[a.id] ?? 0) || b.wins - a.wins
     );
     return (
-        <div className="zs-tally">
+        <div className={`zs-tally ${rows.length > CROWD ? "crowd" : ""}`}>
             <h2>
                 The table so far
                 <small>

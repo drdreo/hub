@@ -133,7 +133,7 @@ export const baseSeats = (): Act => {
             if (!m) {
                 m = new Mesh(
                     new CapsuleGeometry(0.45, 0.7),
-                    new MeshStandardMaterial({ color: LOOKS[p.look] })
+                    new MeshStandardMaterial({ color: LOOKS[p.look % LOOKS.length] })
                 );
                 m.castShadow = true;
                 pawns.set(p.id, m);

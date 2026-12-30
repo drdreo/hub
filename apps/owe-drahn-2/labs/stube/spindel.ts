@@ -34,6 +34,7 @@ import {
     Vector2,
     type BufferGeometry
 } from "three";
+import { MAX_PLAYERS } from "../../src/game/engine.ts";
 import { ToneMappingMode } from "postprocessing";
 import type { Act, Ctx } from "../../src/stage/act.ts";
 import { ease } from "../../src/stage/clock.ts";
@@ -426,9 +427,10 @@ export function spindel(
         const ps = ctx.view().players,
             spin = still ? 0 : shown * SLOT * 1.6;
         seatCount = ps.length;
-        for (let i = 0; i < 8; i++) {
+        for (let i = 0; i < MAX_PLAYERS; i++) {
             const p = ps[i];
-            if (!p) {
+            // More than eight, and it is standing room only.
+            if (!p || ps.length > 8) {
                 M4.makeScale(0, 0, 0);
                 for (const m of [stools, shafts, feet]) m.setMatrixAt(i, M4);
                 continue;
@@ -697,7 +699,7 @@ gl_FragColor=vec4(c*soft*on*power*live*(2.6+edge*2.4+now*2.6+bad*3.4),1.);}`.rep
         if (!still) scene.add(sight);
         const seat = uv(cyl(0.62, 0.56, 0.16, 24), 2.4, 3, "#c79a6c").translate(0, -0.08, 0),
             rod = thread(0.17, 0.12, 9, 0.62, 2, low ? 14 : 22, low ? 90 : 150).translate(0, -0.16, 0);
-        stools = new InstancedMesh(seat, old, 8);
+        stools = new InstancedMesh(seat, old, MAX_PLAYERS);
         shafts = new InstancedMesh(paint(rod, "#8f6a45"), old, 8);
         const legs: BufferGeometry[] = [
             uv(cyl(0.26, 0.3, 0.42, 12), 2, 1, "#9b6f49").translate(0, FLOOR + 1.25, 0)

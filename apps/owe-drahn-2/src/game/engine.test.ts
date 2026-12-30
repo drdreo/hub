@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { botAction } from "./bots.ts";
-import { alive, newState, step, type Action, type State } from "./engine.ts";
+import { alive, MAX_PLAYERS, newState, step, type Action, type State } from "./engine.ts";
 
 const die = (n: number) => () => (n - 0.5) / 6;
 const run = (s: State, a: Action, n = 1) => step(s, a, die(n));
@@ -46,6 +46,19 @@ describe("owe drahn rules", () => {
         expect(s.turn).toBe("p1");
         s = run(s, { type: "leave", id: "p1" }).state;
         expect([s.phase, s.winner]).toEqual(["over", "p2"]);
+    });
+    it("seats a full house, turns the next one away, and still finds one survivor", () => {
+        let s = newState();
+        for (let i = 0; i < MAX_PLAYERS; i++)
+            s = run(s, { type: "join", id: `p${i}`, name: `P${i}` }).state;
+        expect(new Set(s.players.map(p => p.look)).size).toBe(30);
+        expect(() => run(s, { type: "join", id: "late", name: "Late" })).toThrow("full");
+        for (const p of s.players) s = run(s, { type: "ready", id: p.id, ready: true }).state;
+        for (let n = 0; s.phase === "playing"; n++) {
+            s = step(s, botAction(s, s.turn!, Math.random), Math.random).state;
+            if (n > 20000) throw new Error("endless");
+        }
+        expect(alive(s)).toHaveLength(1);
     });
     it("bots always finish a round with one survivor", () => {
         for (let g = 0; g < 300; g++) {

@@ -29,13 +29,24 @@ export function framing(
                             ps.findIndex(p => p.id === x)
                         ),
                     i = (at(id) - at(ctx.me()) + n) % Math.max(1, n);
-                if (!upright.matches || !i) return round(id);
-                const others = n - 1,
-                    half = Math.min(64, 27 * (others - 1)),
-                    deg = others > 1 ? -half + (2 * half * (i - 1)) / (others - 1) : 0,
+                const others = n - 1;
+                if (!i) return round(id);
+                if (!upright.matches) {
+                    // A crowd stands in two rows.
+                    const s = round(id);
+                    if (n > 16 && i % 2) s.pos.multiplyScalar(1.24);
+                    return s;
+                }
+                const rows = Math.ceil(others / 8),
+                    cols = Math.ceil(others / rows),
+                    k = i - 1,
+                    r = TABLE.seatRadius + (k % rows) * 1.05,
+                    half =
+                        rows > 1 ? (Math.asin(5 / r) * 180) / Math.PI : Math.min(64, 27 * (cols - 1)),
+                    deg = cols > 1 ? -half + (2 * half * Math.floor(k / rows)) / (cols - 1) : 0,
                     angle = Math.PI * 1.5 + (deg * Math.PI) / 180,
                     inward = new Vector3(-Math.cos(angle), 0, -Math.sin(angle));
-                return { angle, inward, pos: inward.clone().multiplyScalar(-TABLE.seatRadius) };
+                return { angle, inward, pos: inward.clone().multiplyScalar(-r) };
             };
         },
         update(_dt, _t, ctx) {
@@ -43,13 +54,13 @@ export function framing(
                 cw = el.clientWidth,
                 ch = el.clientHeight,
                 f = free(),
+                n = ctx.view().players.length,
                 w = Math.min(cw, Math.max(200, f.right)),
                 phone = upright.matches,
                 // The count stands above the table on a phone, not beside it.
-                top = phone ? Math.min(84, f.floor * 0.13) : 0,
+                top = phone ? Math.min(84, f.floor * 0.13) + (n > 16 ? f.floor * 0.05 : 0) : 0,
                 h = Math.min(ch, Math.max(180, f.floor)) - top,
-                n = ctx.view().players.length,
-                key = [cw, ch, w, h, n > 2, phone].join();
+                key = [cw, ch, w, h, n > 2, n > 16, phone].join();
             if (key === was) return;
             const tall = w / h < 1.05,
                 elev = ((phone ? 54 : tall ? 50 : 41) * Math.PI) / 180,
@@ -57,8 +68,8 @@ export function framing(
                 t = Math.tan((fov * Math.PI) / 360),
                 a = cw / ch,
                 // Room for seats at the sides, and for mats and name tags at the far end.
-                halfW = phone ? 5.35 : n > 2 ? 7.25 : 6,
-                halfH = 6.3 * Math.sin(elev) + (tall ? 2.1 : 1.75),
+                halfW = phone ? 5.35 : n > 16 ? 8.6 : n > 2 ? 7.25 : 6,
+                halfH = (!phone && n > 16 ? 7.6 : 6.3) * Math.sin(elev) + (tall ? 2.1 : 1.75),
                 dist = Math.max(halfW / (t * a * (w / cw)), halfH / (t * (h / ch))),
                 pull = Math.max(1, 1.18 / Math.max(0.42, a)) ** 0.82,
                 look = new Vector3(0, 0.4, tall ? 0 : 0.1),

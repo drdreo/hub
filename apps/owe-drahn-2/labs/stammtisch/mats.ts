@@ -140,7 +140,7 @@ export function mats(): Act {
         update(dt, t, ctx) {
             const v = ctx.view(),
                 n = v.players.length,
-                size = n > 6 ? 0.78 : n > 4 ? 0.9 : 1,
+                size = n > 8 ? 0.64 : n > 6 ? 0.78 : n > 4 ? 0.9 : 1,
                 cam = ctx.stage.camera.position;
             for (const [id, m] of all) {
                 const s = ctx.seat(id),
