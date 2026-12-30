@@ -64,7 +64,8 @@ for (const l of labs) {
             html.replace("<head>", `<head><script>window.__take=${JSON.stringify(t.id)}</script>`)
         );
 }
-const json = JSON.stringify(labs).replace(/</g, "\\u003c");
+// Goes straight into the script as a literal, without the outer brackets.
+const json = JSON.stringify(labs).slice(1, -1).replace(/</g, "\\u003c");
 writeFileSync(
     `${OUT}/index.html`,
     readFileSync("gallery/index.html", "utf8").replace("/*DATA*/", () => json)

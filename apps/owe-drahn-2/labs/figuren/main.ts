@@ -1,4 +1,4 @@
-import { runLab, takeId } from "../../src/labs/lab.ts";
+import { pickTake, runLab } from "../../src/labs/lab.ts";
 import { Cast, type Body, type Take } from "./cast.ts";
 import { perchten } from "./take-a.ts";
 import { kegelclub } from "./take-b.ts";
@@ -14,7 +14,7 @@ document.head.insertAdjacentHTML(
     </style>`
 );
 const takes: Record<string, () => Take<any>> = { a: perchten, b: kegelclub, c: kasperltheater };
-const cast = new Cast<Body>((takes[takeId()] ?? perchten)());
+const cast = new Cast<Body>(pickTake(takes)());
 const lab = runLab({ seats: cast.act() });
 /** Everything another prototype needs: fig.react(playerId, "laugh", aboutPlayerId?) */
 (window as any).fig = {

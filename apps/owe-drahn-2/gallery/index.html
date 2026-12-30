@@ -346,15 +346,10 @@
                 </div>
             </div>
         </div>
-        <script
-            id="data"
-            type="application/json">
-            /*DATA*/
-        </script>
         <script>
             {
                 const $ = id => document.getElementById(id),
-                    labs = JSON.parse($("data").textContent);
+                    labs = [/*DATA*/];
                 const all = labs.flatMap(l =>
                     l.takes.map(t => ({ ...t, lab: l.lab, labTitle: l.title, key: l.lab + "-" + t.id }))
                 );

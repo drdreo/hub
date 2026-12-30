@@ -1,4 +1,4 @@
-import { runLab, takeId } from "../../src/labs/lab.ts";
+import { pickTake, runLab } from "../../src/labs/lab.ts";
 import { drehscheibe, drehscheibeHud } from "./drehscheibe.ts";
 import { laut, lautHud } from "./laut.ts";
 import { plakat, plakatHud } from "./plakat.ts";
@@ -10,4 +10,4 @@ const takes = {
     b: () => runLab({ world: nix, extra: [drehscheibe()], hud: hud(drehscheibeHud) }),
     c: () => runLab({ world: nix, extra: [laut()], hud: hud(lautHud) })
 };
-(takes[takeId() as keyof typeof takes] ?? takes.a)();
+pickTake<() => unknown>(takes)();

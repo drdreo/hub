@@ -1,4 +1,4 @@
-import { runLab, takeId } from "../../src/labs/lab.ts";
+import { runLab, pickTake } from "../../src/labs/lab.ts";
 import { RoomCore, type Rules } from "../../src/net/room.ts";
 import { houseBot } from "./bots.ts";
 import { houseHud } from "./hud.tsx";
@@ -8,7 +8,7 @@ import { TAKES } from "./takes.ts";
 
 // ?lives=4 plays any take shorter.
 const lives = Number(new URLSearchParams(location.search).get("lives")) || undefined,
-    take = { ...(TAKES[takeId()] ?? TAKES.a!) };
+    take = { ...pickTake(TAKES) };
 take.house = { ...take.house, lives };
 
 // The room waits for the show; tell it how long the new moments take.
