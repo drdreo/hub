@@ -191,32 +191,35 @@ func TestTheTableSeesWhoIsWatching(t *testing.T) {
 }
 
 func TestBotsHurryWhenOnlyTheyAreAlive(t *testing.T) {
-	s := open(t)
-	a, _, _ := s.join("a", "")
-	for _, id := range []string{"b1", "b2", "b3"} {
-		s.bot(id)
-	}
-	s.ready(a)
-	pause := func(total int) (show, think time.Duration) {
-		s.t.state.Total = total
-		s.g.tick(s.room, s.t, s.t.turnAt.Add(time.Millisecond))
-		return time.Until(s.t.turnFrom).Round(100 * time.Millisecond), s.thinks()
-	}
-	s.must(a, M{"t": "roll"})
-	if show, think := pause(1); show != 1900*time.Millisecond || think != 300*time.Millisecond {
-		t.Fatalf("a is alive, but the bots rush: %v and %v", show, think)
-	}
-	*s.t.state.Turn = "s1"
-	s.die(a)
-	if show := time.Until(s.t.turnFrom); show < 5*time.Second {
-		t.Fatalf("a dies in only %v", show)
-	}
-	if show, think := pause(1); show != 1900*time.Millisecond || think != 75*time.Millisecond {
-		t.Fatalf("a low roll takes %v and %v", show, think)
-	}
-	if show, think := pause(10); show != 3300*time.Millisecond || think != 250*time.Millisecond {
-		t.Fatalf("a risky roll takes %v and %v", show, think)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		s := open(t)
+		a, _, _ := s.join("a", "")
+		for _, id := range []string{"b1", "b2", "b3"} {
+			s.bot(id)
+		}
+		s.ready(a)
+		pause := func(total int) (show, think time.Duration) {
+			s.t.state.Total = total
+			s.g.tick(s.room, s.t, s.t.turnAt.Add(time.Millisecond))
+			return time.Until(s.t.turnFrom), s.thinks()
+		}
+		s.must(a, M{"t": "roll"})
+		if show, think := pause(1); show != 1900*time.Millisecond || think != 300*time.Millisecond {
+			t.Fatalf("a is alive, but the bots rush: %v and %v", show, think)
+		}
+		*s.t.state.Turn = "s1"
+		s.die(a)
+		if show := time.Until(s.t.turnFrom); show < 5*time.Second {
+			t.Fatalf("a dies in only %v", show)
+		}
+		if show, think := pause(1); show != 1900*time.Millisecond || think != 75*time.Millisecond {
+			t.Fatalf("a low roll takes %v and %v", show, think)
+		}
+		if show, think := pause(10); show != 3300*time.Millisecond || think != 250*time.Millisecond {
+			t.Fatalf("a risky roll takes %v and %v", show, think)
+		}
+		s.room.Close()
+	})
 }
 
 func TestLookingThroughTheWindow(t *testing.T) {

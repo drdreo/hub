@@ -1,8 +1,10 @@
 package owe_drahn_2
 
 import (
+	"fmt"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"gameserver/internal/client"
@@ -333,33 +335,79 @@ func TestBotsAreQuickUntilItGetsDangerous(t *testing.T) {
 }
 
 func TestTheTableWaitsForWhatTheScreensShow(t *testing.T) {
-	s, a, b, c := playing(t)
-	beat := func() time.Duration { return s.t.turnFrom.Sub(time.Now()).Round(100 * time.Millisecond) }
-	s.must(a, M{"t": "roll"})
-	if got := beat(); got != 1900*time.Millisecond {
-		t.Errorf("a low roll takes %v", got)
+	synctest.Test(t, func(t *testing.T) {
+		s, a, b, c := playing(t)
+		beat := func() time.Duration { return time.Until(s.t.turnFrom) }
+		s.must(a, M{"t": "roll"})
+		if got := beat(); got != 1900*time.Millisecond {
+			t.Errorf("a low roll takes %v", got)
+		}
+		s.t.state.Total = 9
+		s.must(b, M{"t": "roll"})
+		if got := beat(); got != 3300*time.Millisecond {
+			t.Errorf("a roll to 10 takes %v", got)
+		}
+		s.t.state.Total = 14
+		s.must(c, M{"t": "roll"})
+		if got := beat(); got != 3800*time.Millisecond {
+			t.Errorf("a roll to 15 takes %v", got)
+		}
+		s.die(a)
+		if got := beat(); got != 5300*time.Millisecond {
+			t.Errorf("a death takes %v", got)
+		}
+		s.t.state.Total = 12
+		s.must(b, M{"t": "owe"})
+		if got := beat(); got != 1400*time.Millisecond {
+			t.Errorf("turning it down takes %v", got)
+		}
+		s.must(b, M{"t": "choose", "target": "s3"})
+		if got := beat(); got != 1200*time.Millisecond {
+			t.Errorf("choosing takes %v", got)
+		}
+		s.room.Close()
+	})
+}
+
+func TestAFullTableDoesNotWaitForWatchers(t *testing.T) {
+	s := open(t)
+	all := []*client.ClientMock{}
+	for i := range maxPlayers {
+		c, _, _ := s.join(fmt.Sprint("p", i), "")
+		all = append(all, c)
 	}
-	s.t.state.Total = 9
-	s.must(b, M{"t": "roll"})
-	if got := beat(); got != 3300*time.Millisecond {
-		t.Errorf("a roll to 10 takes %v", got)
+	late, _, _ := s.join("late", "")
+	s.must(all[0], M{"t": "bet", "target": "s2", "amount": 5})
+	s.ready(all...)
+	s.phase("lobby", 0) // for the answer, not for late
+	s.must(all[1], M{"t": "answer", "bet": s.t.extras.Bets[0].ID, "yes": true})
+	s.phase("playing", 1)
+
+	// Nobody leaves, so there is no seat to wait for.
+	finish := func() {
+		for _, c := range all[:maxPlayers-1] {
+			s.die(c)
+		}
 	}
-	s.t.state.Total = 14
-	s.must(c, M{"t": "roll"})
-	if got := beat(); got != 3800*time.Millisecond {
-		t.Errorf("a roll to 15 takes %v", got)
+	finish()
+	s.phase("over", 1)
+	s.ready(all...)
+	s.phase("playing", 2)
+	if s.t.seats[late.ID()] != "" {
+		t.Fatal("late sat down at a full table")
 	}
-	s.die(a)
-	if got := beat(); got != 5300*time.Millisecond {
-		t.Errorf("a death takes %v", got)
+
+	// The last one who is missing leaves: the watcher gets that seat before the next round.
+	finish()
+	s.phase("over", 2)
+	s.ready(all[:maxPlayers-1]...)
+	s.g.OnClientLeave(all[maxPlayers-1], s.room)
+	s.phase("over", 2)
+	s.g.tick(s.room, s.t, time.Now().Add(time.Second))
+	s.phase("lobby", 2)
+	if s.t.seats[late.ID()] == "" {
+		t.Fatal("no seat for late")
 	}
-	s.t.state.Total = 12
-	s.must(b, M{"t": "owe"})
-	if got := beat(); got != 1400*time.Millisecond {
-		t.Errorf("turning it down takes %v", got)
-	}
-	s.must(b, M{"t": "choose", "target": "s3"})
-	if got := beat(); got != 1200*time.Millisecond {
-		t.Errorf("choosing takes %v", got)
-	}
+	s.ready(late)
+	s.phase("playing", 3)
 }
