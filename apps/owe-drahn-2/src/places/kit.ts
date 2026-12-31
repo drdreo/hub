@@ -436,15 +436,19 @@ export function reflections(ctx: Ctx, build: (s: Scene) => void): Texture {
 }
 
 /** Google Fonts with a deadline: a slow network must not hold the table. */
+const sheets = new Map<string, Promise<void>>();
 export async function fonts(css: string, faces: string[]) {
-    document.head.append(
-        Object.assign(document.createElement("link"), {
+    // Coming back to a place must not ask for its font again.
+    let loaded = sheets.get(css);
+    if (!loaded) {
+        const link = Object.assign(document.createElement("link"), {
             rel: "stylesheet",
             href: `https://fonts.googleapis.com/css2?${css}&display=swap`
-        })
-    );
-    const link = document.head.lastElementChild as HTMLLinkElement;
-    const loaded = new Promise<void>(r => ((link.onload = () => r()), (link.onerror = () => r())));
+        });
+        loaded = new Promise<void>(r => (link.onload = link.onerror = () => r()));
+        sheets.set(css, loaded);
+        document.head.append(link);
+    }
     await Promise.race([
         loaded
             .then(() => Promise.all(faces.map(f => document.fonts.load(f, "0123456789Aß"))))

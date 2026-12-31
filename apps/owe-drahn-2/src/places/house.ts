@@ -240,7 +240,8 @@ export function house(fallback: () => Place): House {
             return (ready = move(load, my));
         },
         dim: k => void (dimmed = k),
-        place: () => now,
+        // Not before it can be seen.
+        place: () => (now?.root.parent ? now : null),
         init(ctx) {
             site = Object.assign(Object.create(ctx) as Site, {
                 low: ctx.stage.quality === "low",

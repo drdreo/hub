@@ -89,6 +89,8 @@ async function one(place, size) {
             `(async()=>{const B=lab.room.room.state.players.map(p=>p.id);
              const s=lab.room.room.state.players;s.forEach((p,i)=>(p.lives=[4,6,3,5,1,2,6][i%7]));
              lab.pose(${pose});await new Promise(r=>setTimeout(r,60));await lab.step(400);
+             // Not through the cloth of the lobby.
+             for(let i=0;i<100&&lab.d.stage.covered;i++)await new Promise(r=>setTimeout(r,20));
              void (async()=>{${events}})();await lab.step(${ms});})()`
         );
         const png = await p.screenshot();
