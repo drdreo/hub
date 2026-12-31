@@ -19,8 +19,8 @@ func TestNewStory(t *testing.T) {
 
 func TestStory_AddText(t *testing.T) {
 	story := NewStory("user1")
-	story.AddText("Once upon a time")
-	story.AddText("there was a brave knight")
+	story.AddText("Once upon a time", writer{})
+	story.AddText("there was a brave knight", writer{})
 
 	if len(story.Texts) != 2 {
 		t.Errorf("Expected 2 texts, got %d", len(story.Texts))
@@ -39,8 +39,8 @@ func TestStory_GetLatestText(t *testing.T) {
 		t.Errorf("Expected empty string for empty story, got '%s'", story.GetLatestText())
 	}
 
-	story.AddText("First text")
-	story.AddText("Second text")
+	story.AddText("First text", writer{})
+	story.AddText("Second text", writer{})
 
 	if story.GetLatestText() != "Second text" {
 		t.Errorf("Expected 'Second text', got '%s'", story.GetLatestText())
@@ -49,9 +49,9 @@ func TestStory_GetLatestText(t *testing.T) {
 
 func TestStory_Serialize(t *testing.T) {
 	story := NewStory("user1")
-	story.AddText("Once upon a time")
-	story.AddText("there was a brave knight")
-	story.AddText("who fought a dragon")
+	story.AddText("Once upon a time", writer{})
+	story.AddText("there was a brave knight", writer{})
+	story.AddText("who fought a dragon", writer{})
 
 	expected := "Once upon a time. there was a brave knight. who fought a dragon"
 	result := story.Serialize()
@@ -63,9 +63,9 @@ func TestStory_Serialize(t *testing.T) {
 
 func TestStory_Stats(t *testing.T) {
 	story := NewStory("user1")
-	story.AddText("Once upon a time")
-	story.AddText("there was a brave knight")
-	story.AddText("who fought a dragon")
+	story.AddText("Once upon a time", writer{})
+	story.AddText("there was a brave knight", writer{})
+	story.AddText("who fought a dragon", writer{})
 
 	expectedTurns := 3
 	expectedWords := 13

@@ -2,6 +2,7 @@ package tell_it
 
 import (
 	"gameserver/games/tell_it/models"
+	"slices"
 	"strings"
 )
 
@@ -9,6 +10,14 @@ type Story struct {
 	ID      string   `json:"id"`
 	OwnerID string   `json:"ownerId"`
 	Texts   []string `json:"texts"`
+	// writers has the writer of each text. Lines are anonymous: keep it unexported, so that no message or log line
+	// can contain it.
+	writers []writer
+}
+
+// writer is who wrote a text, with the ID and name of that moment
+type writer struct {
+	id, name string
 }
 
 func NewStory(ownerID string) *Story {
@@ -18,8 +27,9 @@ func NewStory(ownerID string) *Story {
 	}
 }
 
-func (s *Story) AddText(text string) {
+func (s *Story) AddText(text string, by writer) {
 	s.Texts = append(s.Texts, text)
+	s.writers = append(s.writers, by)
 }
 
 func (s *Story) GetLatestText() string {
@@ -47,18 +57,16 @@ func (s *Story) GetStats() models.StoryStats {
 }
 
 func (s *Story) ToDTO(author string, includeAll bool) *models.StoryDTO {
-	text := ""
-	if includeAll {
-		text = s.Serialize()
-	} else {
-		text = s.GetLatestText()
-	}
-
-	return &models.StoryDTO{
-		Text:   text,
+	dto := &models.StoryDTO{
+		Text:   s.GetLatestText(),
 		Author: author,
 		Stats:  s.GetStats(),
 	}
+	if includeAll {
+		dto.Text = s.Serialize()
+		dto.Lines = slices.Clone(s.Texts)
+	}
+	return dto
 }
 
 func calculateWordsPerSecond(words int) float64 {

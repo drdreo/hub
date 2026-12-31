@@ -255,7 +255,7 @@ func (g *Game) SubmitText(userID string, text string, state *GameState, room int
 		state.Stories = append(state.Stories, story)
 	}
 
-	story.AddText(text)
+	story.AddText(text, writer{id: user.ID, name: user.Name})
 	nextUser.EnqueueStory(story)
 
 	room.SetState(state)

@@ -37,7 +37,8 @@ type DBStory struct {
 // StoryDTO represents a story with author information
 type StoryDTO struct {
 	Text   string     `json:"text"`
-	Author string     `json:"author"`
+	Lines  []string   `json:"lines,omitempty"` // only in finished stories
+	Author string     `json:"author"`          // who began the story. Nobody learns who wrote the other lines.
 	Stats  StoryStats `json:"stats"`
 }
 

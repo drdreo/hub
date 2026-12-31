@@ -51,11 +51,11 @@ func TestGame_GetStories(t *testing.T) {
 
 	// Create stories
 	story1 := NewStory("user1")
-	story1.AddText("Once upon a time")
-	story1.AddText("there was a knight")
+	story1.AddText("Once upon a time", writer{})
+	story1.AddText("there was a knight", writer{})
 
 	story2 := NewStory("user2")
-	story2.AddText("In a galaxy far away")
+	story2.AddText("In a galaxy far away", writer{})
 
 	state.Stories = append(state.Stories, story1, story2)
 
@@ -128,8 +128,8 @@ func TestGame_IsUserStoryOwner(t *testing.T) {
 
 	// Create stories
 	story1 := NewStory("user1")
-	story1.AddText("Once upon a time")
-	story1.AddText("there was a knight")
+	story1.AddText("Once upon a time", writer{})
+	story1.AddText("there was a knight", writer{})
 
 	state.Stories = append(state.Stories, story1)
 
@@ -143,7 +143,7 @@ func TestGame_IsUserStoryOwner(t *testing.T) {
 	}
 
 	story2 := NewStory("user2")
-	story2.AddText("In a galaxy far away")
+	story2.AddText("In a galaxy far away", writer{})
 
 	state.Stories = append(state.Stories, story2)
 
@@ -169,7 +169,7 @@ func TestGame_ReconnectUser(t *testing.T) {
 
 	// Set up some game state
 	story := NewStory("oldID1")
-	story.AddText("test story")
+	story.AddText("test story", writer{})
 	state.Stories = append(state.Stories, story)
 	state.Users["oldID1"].Disconnected = true
 	state.FinishVotes["oldID1"] = true
