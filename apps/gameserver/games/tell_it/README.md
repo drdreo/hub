@@ -18,12 +18,13 @@ Tell-It is a real-time multiplayer game where players:
 1. **Room Creation**: Create room with game type "tellit"
 2. **Players Join**: 2-30 connected players can play in a room. Whoever joins a full room only watches
     > **Note:** While up to 30 players are supported, the recommended range for best gameplay is 2-8 players.
-3. **Start Game**: Any player can start once min players reached
-4. **Submit Text**: Players take turns adding to stories. Empty texts are refused
-5. **Story Circulation**: Stories rotate between players
-6. **Vote Finish**: All players vote when stories complete. Votes only count while a game runs. Players who are gone are not needed, and the votes are counted again when somebody leaves, returns or is kicked
-7. **View Stories**: All completed stories displayed. They stay hidden until the game has ended
-8. **Vote Restart** (optional): All players vote to play again
+3. **Choose a Place** (optional): Until the game starts, any player can choose where everybody sits. It stays for the next rounds
+4. **Start Game**: Any player can start once min players reached
+5. **Submit Text**: Players take turns adding to stories. Empty texts are refused
+6. **Story Circulation**: Stories rotate between players
+7. **Vote Finish**: All players vote when stories complete. Votes only count while a game runs. Players who are gone are not needed, and the votes are counted again when somebody leaves, returns or is kicked
+8. **View Stories**: All completed stories displayed. They stay hidden until the game has ended
+9. **Vote Restart** (optional): All players vote to play again
 
 ## Story Circulation Pattern
 
@@ -33,6 +34,37 @@ User B receives Story 1 → submits text → Story 1 goes to User C
 User C receives Story 1 → submits text → Story 1 goes to User A
 User A receives Story 1 → continues...
 ```
+
+## Messages
+
+Every message is `{ "type": ..., "data": ... }`. When the server refuses something, it answers with `success: false` and an `error`.
+
+### From the client
+
+| Type                          | Data             |                                                                                                                      |
+| ----------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `join_room`                   | `options.look`   | Optional number from 0 to 31: which person the clients draw. Anything else counts as -1 and does not prevent joining |
+| `set_place`                   | `{ place }`      | Only for players with a seat, before the game starts. Up to 20 of `a-z` and `0-9`. Empty means that nobody chose     |
+| `start`                       |                  |                                                                                                                      |
+| `submit_text`                 | `{ text }`       |                                                                                                                      |
+| `vote_finish`, `vote_restart` |                  | Votes, or withdraws the vote                                                                                         |
+| `vote_kick`                   | `{ kickUserID }` | Votes, or withdraws the vote                                                                                         |
+| `request_stories`             |                  | Answered with `final_stories` once the game has ended                                                                |
+| `request_update`              |                  | Answered with the current state                                                                                      |
+
+### From the server
+
+| Type                                        | Data                                |                                                                                                                                                                                |
+| ------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `users_update`                              | `{ users }`                         | Each with `id`, `name`, `disconnected`, `afk`, `kickVotes`, `queuedStories`, `look` (-1 if unknown) and `hasStory` (passed on the first line of their own story in this round) |
+| `place_update`                              | `{ place }`                         | To everybody after `set_place`, and to a client that joins, reconnects or sends `request_update`                                                                               |
+| `game_status`                               | `{ status }`                        | `waiting`, `started` or `ended`                                                                                                                                                |
+| `story_update`                              | `{ text, author, stats }` or `null` | The newest line of the story that waits for this player                                                                                                                        |
+| `final_stories`                             | `{ stories }`                       | Each with `text` (all lines joined), `lines` (the same lines one by one), `author` and `stats`                                                                                 |
+| `finish_vote_update`, `restart_vote_update` | `{ votes }`                         | IDs of the players who voted                                                                                                                                                   |
+| `user_kicked`                               | `{ kickedUser }`                    |                                                                                                                                                                                |
+
+`author` is who began the story. The server remembers in memory who wrote each line, but no message and no log line contains it, and it is not stored.
 
 ### Configuration
 
