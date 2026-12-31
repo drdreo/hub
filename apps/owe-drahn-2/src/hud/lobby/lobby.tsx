@@ -6,6 +6,7 @@ import { useCell } from "../../cell.ts";
 import { MAX_PLAYERS } from "../../game/engine.ts";
 import type { TableExtras } from "../../net/extras.ts";
 import type { Director } from "../../stage/director.ts";
+import { roundOf } from "../../places/index.ts";
 import { chipsOn, columns, news, owesAnswer, readyLabel, stakeTag, standing } from "./lines.ts";
 import { Arrow } from "./arrow.tsx";
 import { Fitted } from "./fitted.tsx";
@@ -59,6 +60,9 @@ export function Lobby({ d, x, word, code = slug(word), madeUp, leave }: LobbyPro
         return () => clearTimeout(t);
     }, [changed]);
 
+    // Seats have the same ids at every table, so the news must not come along to the next one.
+    useEffect(() => () => void (told.value = null), []);
+
     const people = v.players,
         I = people.find(p => p.id === me),
         name = (id: string) =>
@@ -71,7 +75,7 @@ export function Lobby({ d, x, word, code = slug(word), madeUp, leave }: LobbyPro
         tiles = people.length + (people.length < MAX_PLAYERS ? 1 : 0),
         [few, many] = columns(tiles),
         restaked = changed?.about === "stake";
-    const place = { choice: query.get("place") ?? picked, table: code, round: v.round };
+    const place = { choice: query.get("place") ?? picked, table: code, round: roundOf(v) };
     const invitation = {
         word,
         link: `${window.location.origin}${window.location.pathname}?room=${slug(word)}`,

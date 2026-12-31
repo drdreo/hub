@@ -1,4 +1,5 @@
 /** All places, and which one a table plays in. */
+import type { State } from "../game/engine.ts";
 import { bar } from "./bar/info.ts";
 import { beisl } from "./beisl/info.ts";
 import { club } from "./club/info.ts";
@@ -20,6 +21,8 @@ function hash(s: string) {
     h = Math.imul(h, 0x2c1b3c6d);
     return (h ^ (h >>> 13)) >>> 0;
 }
+/** Which round the place is for: in the lobby that is the next one. */
+export const roundOf = (s: Pick<State, "phase" | "round">) => s.round + Number(s.phase === "lobby");
 /**
  * Where this table plays. `choice` is what somebody picked in the lobby: a place, the tour, or nothing.
  * Without a choice the name of the table decides, so every table has a place of its own and keeps it.

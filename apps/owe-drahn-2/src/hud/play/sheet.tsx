@@ -109,7 +109,8 @@ export function More({ v, me, x, bets, chips, stake, tab, setTab, ...o }: MorePr
 interface VictimsProps {
     all: Player[];
     /** Show which key picks whom. */ keys: boolean;
-    onPick(id: string): void;
+    /** Tells whether it was sent: too soon after the turn changed, a tap does not count. */
+    onPick(id: string): boolean;
 }
 /** The meanest moment of the game, so it gets the whole table. */
 export function Victims({ all, keys, onPick }: VictimsProps) {
@@ -148,8 +149,7 @@ export function Victims({ all, keys, onPick }: VictimsProps) {
                             } as CSSProperties
                         }
                         onClick={() => {
-                            setSent(p.id);
-                            onPick(p.id);
+                            if (onPick(p.id)) setSent(p.id);
                         }}>
                         <span className="f">
                             <Face

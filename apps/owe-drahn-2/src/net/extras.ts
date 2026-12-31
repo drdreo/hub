@@ -34,6 +34,8 @@ export interface Extras {
     stake: number;
     chips: Record<string, number>;
     bets: Bet[];
+    /** How many put their stake in this round. Some may have left since. An older server does not send it. */
+    antes?: number;
     /** What somebody picked in the lobby, see src/places. An older server does not send it. */ place?: string;
     watching?: Watcher[];
     /** `left`: ms when it was sent. */ wait?: { for: Wait["for"]; left: number } | null;
@@ -46,6 +48,7 @@ export interface TableExtras {
         Record<string, number>
     >;
     bets: Cell<Bet[]>;
+    /** How many put their stake in this round, if the server says so. */ antes?: Cell<number>;
     /** Where the table plays: a place, "tour", or "" when its name decides. */ place: Cell<string>;
     watching: Cell<Watcher[]>;
     wait: Cell<Wait | null>;
@@ -73,6 +76,7 @@ type Join = (
 export class Online implements TableExtras {
     stake = new Cell(5);
     chips = new Cell<Record<string, number>>({});
+    antes = new Cell(0);
     bets = new Cell<Bet[]>([]);
     place = new Cell("");
     watching = new Cell<Watcher[]>([]);
@@ -116,6 +120,7 @@ export class Online implements TableExtras {
         this.stake.value = e.stake;
         this.chips.value = e.chips;
         this.bets.value = e.bets;
+        this.antes.value = e.antes ?? 0;
         this.place.value = e.place ?? "";
         this.watching.value = e.watching ?? [];
         this.wait.value = e.wait ? { for: e.wait.for, until: heard + e.wait.left } : null;

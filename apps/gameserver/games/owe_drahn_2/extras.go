@@ -40,6 +40,7 @@ type Extras struct {
 	Stake int            `json:"stake"` // chips everyone puts in per round, the last one alive takes the lot
 	Chips map[string]int `json:"chips"` // running balance per seat, over all rounds
 	Bets  []Bet          `json:"bets"`
+	Antes int            `json:"antes"` // how many put their stake in this round. Some may have left since.
 	Place string         `json:"place"` // where the screens let this table play, "" = they pick by its name
 	// Who came too late for this round or found the table full. They play as soon as there is a seat.
 	Watching []Watcher `json:"watching"`
@@ -90,7 +91,7 @@ func (t *table) settle(ev []Event, before string) []moment {
 			for _, p := range t.state.Players {
 				t.ante = append(t.ante, p.ID)
 			}
-			t.extras.Wait = nil
+			t.extras.Antes, t.extras.Wait = len(t.ante), nil
 			if before == "over" { // straight into the next round, so nothing cleared the old bets
 				t.extras.Bets = []Bet{}
 			}

@@ -34,6 +34,7 @@ export type ServerMsg =
           t: "welcome";
           /** Empty while only watching. */ you: string;
           state: State;
+          /** As in an update. An older server does not send it. */ deadlineIn?: number | null;
           key?: string;
           extras?: Extras;
       }

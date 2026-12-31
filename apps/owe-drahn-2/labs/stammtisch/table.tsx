@@ -15,7 +15,7 @@ import { mount, runLab, type LabOpts } from "../../src/labs/lab.ts";
 import { Online, type TableExtras } from "../../src/net/extras.ts";
 import { moments } from "../../src/moments/index.ts";
 import { house, type House } from "../../src/places/house.ts";
-import { placeOf } from "../../src/places/index.ts";
+import { placeOf, roundOf } from "../../src/places/index.ts";
 import plain from "../../src/places/plain.ts";
 import type { Act } from "../../src/stage/act.ts";
 import type { Director } from "../../src/stage/director.ts";
@@ -163,7 +163,7 @@ function places(d: Director, x: TableExtras, world: House, name = "") {
         if (!table || (at && v.phase !== "lobby" && v.round === round)) return;
         round = v.round;
         const // For checks and screenshots: ?place=club
-            p = placeOf(query.get("place") ?? x.place.value, table, v.round);
+            p = placeOf(query.get("place") ?? x.place.value, table, roundOf(v));
         if (at === p.id) return;
         at = p.id;
         el.dataset.place = p.id;

@@ -609,7 +609,8 @@ func (g *Game) act(room interfaces.Room, t *table, a Action) error {
 		m["extras"] = paid
 	}
 	send(room, m)
-	if t.state.Phase == "lobby" || !t.holdAt.IsZero() {
+	// Never after "go", which comes from there: if it did not start the round, asking again would never end.
+	if a.Type != "go" && (t.state.Phase == "lobby" || !t.holdAt.IsZero()) {
 		g.goOn(room, t, now)
 	}
 	return nil
@@ -675,7 +676,7 @@ func (t *table) deadlineIn(now time.Time) any {
 type M = interfaces.M
 
 func welcome(t *table, you, key string) *protocol.Response {
-	m := M{"t": "welcome", "you": you, "state": t.state, "extras": t.extras.clone()}
+	m := M{"t": "welcome", "you": you, "state": t.state, "deadlineIn": t.deadlineIn(time.Now()), "extras": t.extras.clone()}
 	if key != "" {
 		m["key"] = key
 	}

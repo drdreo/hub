@@ -4,7 +4,7 @@ import { OWE_MIN, type GameEvent, type State } from "../../game/engine.ts";
 import type { TableExtras } from "../../net/extras.ts";
 import type { Act, View } from "../../stage/act.ts";
 import type { Desk } from "./desk.ts";
-import { betWith, bill, gossip, missed } from "./rules.ts";
+import { betWith, bill, gossip, list, missed } from "./rules.ts";
 
 /** Shorter than this nobody was really gone. */
 const GONE = 4000;
@@ -54,6 +54,27 @@ export function reporter(desk: Desk, x: TableExtras): Act {
         seen = null;
         if (Date.now() - at > GONE) desk.missed.value = missed(s, v, me ?? "");
     };
+    /** Stamps what my bets paid when somebody died or walked out. All of them at once: dead, I may lose several. */
+    const pay = (me: string | null) => {
+        const mine = x.bets.value.filter(
+            b => (b.status === "won" || b.status === "lost") && !paid.has(b.id)
+        );
+        for (const b of mine) paid.add(b.id);
+        const sides = mine
+            .filter(b => b.from === me || b.to === me)
+            .map(b => ({
+                n: (b.status === "won") === (b.from === me) ? b.amount : -b.amount,
+                who: name(b.from === me ? b.to : b.from)
+            }));
+        if (!sides.length) return;
+        const n = sides.reduce((sum, s) => sum + s.n, 0),
+            who = sides.length > 2 ? `${sides.length} of them` : list(sides.map(s => s.who));
+        desk.stamp.value = {
+            n,
+            why: n > 0 ? `You outlived ${who}` : `${who} outlived you`,
+            key: ++stamps
+        };
+    };
     return {
         name: "reporter",
         init(ctx) {
@@ -69,6 +90,8 @@ export function reporter(desk: Desk, x: TableExtras): Act {
         // The show jumped: what was settled on the way is no news any more.
         sync: (v, ctx) => {
             meet(v);
+            // Another round is on, or we left: nobody needs yesterday's paper over the controls.
+            if (v.phase === "playing" || !v.players.length) desk.paper.value = null;
             desk.moved.value = false;
             forget();
             desk.news.value = v.phase === "playing" ? `Round ${v.round}.` : "";
@@ -79,6 +102,11 @@ export function reporter(desk: Desk, x: TableExtras): Act {
                 round = v.round;
                 began = v.players.map(p => p.id);
                 early = v.players.filter(p => !p.lives).map(p => p.id);
+                // Whoever left before we came is not at the table any more, but their stake is.
+                for (let i = (x.antes?.value ?? 0) - began.length; i > 0; i--) {
+                    began.push(`left ${i}`);
+                    early.push(`left ${i}`);
+                }
                 fallen = [];
                 log = [];
                 heckles = {};
@@ -106,9 +134,10 @@ export function reporter(desk: Desk, x: TableExtras): Act {
                 meet(ctx.view());
                 desk.news.value = `${name(e.id)} sat down.`;
             },
-            left: e => {
+            left: (e, ctx) => {
                 if (began.includes(e.id) && !fallen.includes(e.id)) fallen.push(e.id);
                 note(e, `${e.name} left.`);
+                pay(ctx.me());
             },
             started: (e, ctx) => {
                 meet(ctx.view());
@@ -180,27 +209,20 @@ export function reporter(desk: Desk, x: TableExtras): Act {
                     e,
                     `${name(e.id)} is dead${e.livesLost > 1 ? `, with ${e.livesLost} lives left` : ""}.`
                 );
-                const me = ctx.me();
-                for (const b of x.bets.value) {
-                    if ((b.status !== "won" && b.status !== "lost") || paid.has(b.id)) continue;
-                    paid.add(b.id);
-                    if (b.from !== me && b.to !== me) continue;
-                    const won = (b.status === "won") === (b.from === me);
-                    desk.stamp.value = {
-                        n: won ? b.amount : -b.amount,
-                        why: won
-                            ? `You outlived ${name(e.id)}`
-                            : `${name(b.from === me ? b.to : b.from)} outlived you`,
-                        key: ++stamps
-                    };
-                }
+                pay(ctx.me());
             },
             over: (e, ctx) => {
                 note(e, `${name(e.winner)} is the last one standing.`);
                 const me = ctx.me() ?? "",
                     bets = x.bets.value,
                     page = {
-                        ...recap(log, people, heckles, undertakers),
+                        ...recap(
+                            log,
+                            people,
+                            heckles,
+                            undertakers,
+                            ctx.view().players.find(p => p.id === e.winner)?.lives
+                        ),
                         round: ctx.view().round,
                         bill: began.includes(me)
                             ? bill({

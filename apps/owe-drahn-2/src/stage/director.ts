@@ -69,6 +69,8 @@ export class Director {
     receive(m: ServerMsg) {
         if (m.t === "welcome") {
             this.me.value = m.you;
+            // The clock of another table says nothing about this one.
+            this.deadline.value = m.deadlineIn == null ? null : Date.now() + m.deadlineIn;
             this.jump(m.state);
         } else if (m.t === "update") {
             this.deadline.value = m.deadlineIn === null ? null : Date.now() + m.deadlineIn;

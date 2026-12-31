@@ -55,7 +55,7 @@ function Sign({ p }: { p: PlaceInfo }) {
 interface PlaceProps {
     /** What was picked, see placeOf. */ choice: string;
     /** The table's code. */ table: string;
-    round: number;
+    /** The one that is played there, see roundOf. */ round: number;
 }
 /** Where we play, hanging over the table. */
 export function PlaceSign({ choice, table, round, onOpen }: PlaceProps & { onOpen(): void }) {
@@ -70,7 +70,7 @@ export function PlaceSign({ choice, table, round, onOpen }: PlaceProps & { onOpe
                 className="board">
                 <Sign p={p} />
                 <span className="text">
-                    {choice === TOUR && <small>Beisltour, stop {Math.max(0, round) + 1}</small>}
+                    {choice === TOUR && <small>Beisltour, stop {round}</small>}
                     <b>{p.name}</b>
                     <i>{p.line}</i>
                 </span>

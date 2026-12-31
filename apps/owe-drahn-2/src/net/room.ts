@@ -100,7 +100,12 @@ export class RoomCore {
         delete this.timers.gone[id];
         if (player(this.state, id)) this.act({ type: "connection", id, connected: true });
         else if (this.state.phase === "lobby") this.act({ type: "join", id, name }, id);
-        this.host.send(id, { t: "welcome", you: id, state: this.state });
+        this.host.send(id, {
+            t: "welcome",
+            you: id,
+            state: this.state,
+            deadlineIn: this.deadlineIn(this.host.now())
+        });
         this.schedule();
     }
     disconnect(id: string) {
@@ -218,10 +223,14 @@ export class RoomCore {
             t: "update",
             events: r.events,
             state: this.state,
-            deadlineIn: this.timers.turn === null ? null : this.timers.turn - now
+            deadlineIn: this.deadlineIn(now)
         });
         this.schedule();
-        if (this.state.phase === "lobby" || this.timers.hold) this.goOn();
+        // Never after "go", which comes from there: if it did not start the round, asking again would never end.
+        if (a.type !== "go" && (this.state.phase === "lobby" || this.timers.hold)) this.goOn();
+    }
+    private deadlineIn(now: number) {
+        return this.timers.turn === null ? null : this.timers.turn - now;
     }
     /** The clock belongs to the turn: someone else joining, leaving or dropping does not restart it. */
     private setClock(a: Action, events: GameEvent[], now: number, beat: number, slept: boolean) {

@@ -34,7 +34,8 @@ export function recap(
     people: Map<string, Who>,
     heckles: Record<string, number>,
     /** How often the dead were right about the next roll. */
-    calls: Record<string, { right: number; all: number }> = {}
+    calls: Record<string, { right: number; all: number }> = {},
+    /** The lives of the winner. The events alone miss what was paid while nobody looked. */ spared?: number
 ): Recap {
     const who = (id: string): Who => people.get(id) ?? { id, name: "Somebody", look: 0 };
     const award = (id: string, score: number, title: string, line: string) =>
@@ -158,7 +159,7 @@ export function recap(
             )
                 awards.push(a);
     const w = who(winner),
-        kept = left[winner] ?? 6;
+        kept = spared ?? left[winner] ?? 6;
     return {
         round,
         winner: w,

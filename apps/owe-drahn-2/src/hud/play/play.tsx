@@ -127,11 +127,12 @@ export function Play({ d, x, desk, shown, lobby }: Props) {
         setTimeout(() => setAsked(""), 2500);
     };
     const pick = (id: string) => {
-        if (!picking || asked || performance.now() < guard.current) return;
+        if (!picking || asked || performance.now() < guard.current) return false;
         buzz(12);
         setAsked("choose");
         d.send({ t: "choose", target: id });
         setTimeout(() => setAsked(""), 2500);
+        return true;
     };
 
     // Rolling ahead of time, for the rolls that cannot kill.
