@@ -289,7 +289,7 @@ func (g *od2Game) update(p *od2Player, data []byte) {
 		g.Fatal("nobody can see how much time is left")
 	case myMove:
 		s := p.seat(p.State.Turn)
-		least, most := int64(44_000), int64(46_000)
+		least, most := int64(29_000), int64(31_000)
 		if s.Bot {
 			least, most = 0, 1000
 		} else if !s.Connected {

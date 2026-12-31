@@ -1,12 +1,15 @@
 import { RoomCore, type Rules } from "./room.ts";
 import type { ClientMsg, ServerMsg } from "./protocol.ts";
+import { seatAt } from "./seat.ts";
+import { dial, GAME, roomId as idOf, type Envelope } from "./server.ts";
 
 export interface Connection {
     send(m: ClientMsg): void;
     close(): void;
 }
 type OnMsg = (m: ServerMsg) => void;
-export type LinkStatus = "open" | "retrying" | "closed";
+/** `moved`: another tab of this browser has our seat now. */
+export type LinkStatus = "open" | "retrying" | "closed" | "moved";
 
 /** A table that lives in this tab: solo play, labs and the shareable demo. `seed` makes it repeatable. */
 export function localRoom(
@@ -48,21 +51,7 @@ export function localRoom(
     return { room, send: m => room.message("me", m), close: () => clearTimeout(timer) };
 }
 
-/** Rooms are shared by every game on the server, so ours carry a prefix. */
-const PREFIX = "od2-",
-    TYPE = "od2";
-
-const seatKey = (code: string) => `od2:seat:${PREFIX}${code.toLowerCase()}`;
-/** Does this tab still have a seat at that table, say after a reload? */
-export const hasSeat = (code: string) => {
-    try {
-        return !!sessionStorage.getItem(seatKey(code));
-    } catch {
-        return false;
-    }
-};
-/** Without a configured server: the one on the machine that served the page, so phones in the same wifi find it too. */
-const SERVER = import.meta.env.VITE_GAMESERVER_URL ?? `http://${globalThis.location?.hostname}:6969`;
+const TYPE = "od2";
 
 /** A table on the hub game server. See apps/gameserver/README.md for the envelope around our messages. */
 export function onlineRoom(
@@ -71,32 +60,8 @@ export function onlineRoom(
     onMsg: OnMsg,
     onStatus: (s: LinkStatus) => void = () => {}
 ): Connection {
-    const roomId = PREFIX + code.toLowerCase(),
-        key = seatKey(code);
-    // The secret that gives us our seat back. Session storage, so two tabs are two players.
-    const seat = {
-        get: () => {
-            try {
-                return sessionStorage.getItem(key);
-            } catch {
-                return null;
-            }
-        },
-        set: (v: string) => {
-            try {
-                sessionStorage.setItem(key, v);
-            } catch {
-                /* private mode */
-            }
-        },
-        drop: () => {
-            try {
-                sessionStorage.removeItem(key);
-            } catch {
-                /* private mode */
-            }
-        }
-    };
+    const roomId = idOf(code),
+        seat = seatAt(code);
     let ws: WebSocket | undefined,
         closed = false,
         retry: ReturnType<typeof setTimeout> | undefined,
@@ -106,26 +71,22 @@ export function onlineRoom(
     };
     const join = () =>
         raw("join_room", {
-            gameType: "owedrahn2",
+            gameType: GAME,
             roomId,
             playerName: me.name,
-            options: { key: seat.get() ?? "", look: me.look }
+            options: { key: seat.key(), look: me.look }
         });
     const open = () => {
-        ws = new WebSocket(`${SERVER.replace(/^http/, "ws")}/ws?game=owedrahn2`);
+        ws = dial();
         ws.onopen = join;
         ws.onmessage = e => {
             if (closed) return;
-            for (const m of JSON.parse(e.data) as {
-                type: string;
-                success: boolean;
-                error?: string;
-                data?: any;
-            }[]) {
+            seat.seen();
+            for (const m of JSON.parse(e.data) as Envelope[]) {
                 if (m.type === TYPE) {
                     if (m.data.t === "welcome") {
                         // Without a key we only watch.
-                        if (m.data.key) seat.set(m.data.key);
+                        if (m.data.key) seat.take(m.data.key);
                         else seat.drop();
                     }
                     onMsg(m.data);
@@ -145,15 +106,26 @@ export function onlineRoom(
             retry = setTimeout(open, Math.min(8000, 400 * 2 ** tries++) * (0.8 + Math.random() * 0.4));
         };
     };
+    /** Without a goodbye: that would give up the seat, and somebody else sits in it now. */
+    const deaf = seat.onTaken(() => {
+        end();
+        onStatus("moved");
+    });
+    const end = () => {
+        closed = true;
+        clearTimeout(retry);
+        deaf();
+        ws?.close();
+    };
+    seat.take();
     open();
     return {
         send: m => (m.t === "addBot" ? raw("add_bot", {}) : raw(TYPE, m)),
         close: () => {
-            closed = true;
-            clearTimeout(retry);
+            if (closed) return;
             seat.drop();
             raw("leave_room");
-            ws?.close();
+            end();
             onStatus("closed");
         }
     };

@@ -32,7 +32,7 @@ func TestHowLongATurnTakes(t *testing.T) {
 	s.bot("bot")
 	s.must(a, M{"t": "ready", "ready": true})
 	s.must(b, M{"t": "ready", "ready": true})
-	if got := s.thinks(); got != 45*time.Second {
+	if got := s.thinks(); got != 30*time.Second {
 		t.Errorf("a person has %v", got)
 	}
 	s.room.Leave(b)
@@ -42,7 +42,7 @@ func TestHowLongATurnTakes(t *testing.T) {
 		t.Errorf("%s is away and the table waits %v", *s.t.state.Turn, got)
 	}
 	s.g.tick(s.room, s.t, s.t.turnAt.Add(time.Millisecond))
-	if got := s.thinks(); *s.t.state.Turn != "s3" || got < 700*time.Millisecond || got > 1600*time.Millisecond {
+	if got := s.thinks(); *s.t.state.Turn != "s3" || got < 300*time.Millisecond || got > 700*time.Millisecond {
 		t.Errorf("%s is a bot and thinks for %v", *s.t.state.Turn, got)
 	}
 }
@@ -155,7 +155,7 @@ func TestARoundWaitsForEverybodyToComeBack(t *testing.T) {
 			t.Fatalf("want the seat and the round back, got %+v", w)
 		}
 		// The clock goes on with the rest of the turn.
-		time.Sleep(20 * time.Second)
+		time.Sleep(10 * time.Second)
 		if s := o.table(); s.Rolls != 0 {
 			t.Fatalf("no time was left after coming back: %+v", s)
 		}
