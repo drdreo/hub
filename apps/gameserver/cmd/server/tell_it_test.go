@@ -43,11 +43,11 @@ func TestRoomListTellsWhereARoundRuns(t *testing.T) {
 	watcher := srv.dial(t, "tellit")
 	t.Cleanup(func() { watcher.Close() })
 	players := []*testConn{srv.dial(t, "tellit"), srv.dial(t, "tellit"), srv.dial(t, "tellit")}
+	var last seat
 	for _, p := range players {
 		t.Cleanup(func() { p.Close() })
-		if err := p.join("tellit", "room"); err != nil {
-			t.Fatal(err)
-		}
+		p.send("join_room", map[string]any{"gameType": "tellit", "roomId": "room", "playerName": "p", "useToken": true})
+		last = p.seat(t, "join_room_result")
 	}
 	// The list has to arrive by itself
 	want := func(when string, playerCount int, started bool) {
@@ -72,6 +72,13 @@ func TestRoomListTellsWhereARoundRuns(t *testing.T) {
 	want("before the start", 3, false)
 	players[0].send("start", nil)
 	want("while the round runs", 3, true)
+	players[2].Close()
+	want("after a lost connection", 2, true)
+	players[2] = srv.dial(t, "tellit")
+	t.Cleanup(func() { players[2].Close() })
+	players[2].send("reconnect", map[string]any{"clientId": last.ClientID, "roomId": last.RoomID, "token": last.Token})
+	players[2].seat(t, "reconnect_result")
+	want("after the reconnect", 3, true)
 	for _, p := range players[:2] {
 		p.send("vote_finish", nil)
 	}
