@@ -62,9 +62,10 @@ func (s *Story) GetStats() models.StoryStats {
 
 func (s *Story) ToDTO(includeAll bool) *models.StoryDTO {
 	dto := &models.StoryDTO{
-		Text:   s.GetLatestText(),
-		Author: s.Author,
-		Stats:  s.GetStats(),
+		Text:     s.GetLatestText(),
+		Author:   s.Author,
+		AuthorID: s.OwnerID,
+		Stats:    s.GetStats(),
 	}
 	if includeAll {
 		dto.Text = s.Serialize()

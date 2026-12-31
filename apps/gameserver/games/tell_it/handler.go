@@ -13,6 +13,9 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// kickDelay is how long the connection of a kicked player stays open to tell them
+const kickDelay = 250 * time.Millisecond
+
 type GameConfig struct {
 	Stage interfaces.Environment
 }
@@ -312,10 +315,13 @@ func (g *Game) handleVoteKick(client interfaces.Client, state *GameState, room i
 		})
 		room.Broadcast(kickMsg)
 
-		// Disconnect the client
-		clients := room.Clients()
-		if kickClient, ok := clients[data.KickUserID]; ok {
-			kickClient.Close()
+		// Closing drops what is not sent yet, so wait until they were told
+		if kicked, ok := room.Clients()[data.KickUserID]; ok {
+			room.After(kickDelay, func() {
+				if kicked.Room() == room {
+					kicked.Close()
+				}
+			})
 		}
 
 		if moved {

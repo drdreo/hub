@@ -105,9 +105,13 @@ func (r *Router) HandleMessage(client interfaces.Client, messageData []byte) {
 		r.handleGetRoomList(client, message.Data)
 	default:
 		// Forward to game-specific handler
-		if client.Room() != nil {
+		if room := client.Room(); room != nil {
+			wasRunning := isRunning(room)
 			if err := r.gameRegistry.HandleMessage(client, message.Type, message.Data); err != nil {
 				client.Send(protocol.NewErrorResponse("error", err.Error()))
+			}
+			if isRunning(room) != wasRunning {
+				r.BroadcastRoomListChange(room.GameType())
 			}
 		} else {
 			client.Send(protocol.NewErrorResponse("error", "Unknown message type: "+message.Type))
@@ -395,27 +399,22 @@ func (r *Router) getRoomList(gameType string) []RoomListInfo {
 
 	roomList := make([]RoomListInfo, 0)
 	for _, room := range rooms {
-		clients := room.Clients()
-
-		// Safely check the Started property from room state
-		started := false
-		if state := room.State(); state != nil {
-			if stateMap, ok := state.(map[string]any); ok {
-				if startedVal, exists := stateMap["Started"]; exists {
-					started, _ = startedVal.(bool)
-				}
-			}
-		}
-
 		roomInfo := RoomListInfo{
 			RoomId:      room.ID(),
-			PlayerCount: len(clients),
-			GameStarted: started,
+			PlayerCount: len(room.Clients()),
+			GameStarted: isRunning(room),
 		}
 		roomList = append(roomList, roomInfo)
 	}
 
 	return roomList
+}
+
+// isRunning reports if a round runs in a room. Games that want to show it give their state this method. It is called
+// outside of the events of the room, so that a stuck room does not hold up the list.
+func isRunning(room interfaces.Room) bool {
+	state, ok := room.State().(interface{ Running() bool })
+	return ok && state.Running()
 }
 
 // BroadcastRoomListChange informs all clients of a game type about its rooms, at most once per roomListInterval.

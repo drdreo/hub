@@ -597,7 +597,15 @@ func TestKickNeedsMajority(t *testing.T) {
 	}
 	tb.wantLast(0, "user_kicked", `{"kickedUser":"player-2"}`)
 	// The mock stores a session when it is closed
-	if _, closed := session.GetSessionStore().GetSession(victim); !closed {
+	isConnected := func() bool {
+		_, closed := session.GetSessionStore().GetSession(victim)
+		return !closed
+	}
+	if !tb.th.VerifyMessageReceived(victim, "user_kicked") || !isConnected() {
+		t.Error("the kicked player lost the connection before they were told")
+	}
+	time.Sleep(2 * kickDelay)
+	if isConnected() {
 		t.Error("the kicked player is still connected")
 	}
 

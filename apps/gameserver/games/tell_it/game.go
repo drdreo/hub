@@ -10,6 +10,7 @@ import (
 	"gameserver/internal/safe"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/getsentry/sentry-go"
@@ -59,7 +60,12 @@ type GameState struct {
 	RestartVotes map[string]bool   `json:"restartVotes"`
 	Config       models.RoomConfig `json:"config"`
 	Place        string            `json:"place"` // where the players sit, empty if nobody chose. Stays for the next round.
+
+	running atomic.Bool // see Running
 }
+
+// Running reports if players write right now. The room list asks for it, also outside of the events of the room.
+func (s *GameState) Running() bool { return s.running.Load() }
 
 func (g *Game) AddUser(clientId string, name string, state *GameState) {
 	state.Users[clientId] = NewUser(clientId, name)
@@ -203,6 +209,7 @@ func (g *Game) ReconnectUser(oldClientID, newClientID string, state *GameState) 
 func (g *Game) StartGame(state *GameState) {
 	state.Started = true
 	state.GameStatus = GameStatusStarted
+	state.running.Store(true)
 	state.StartTime = time.Now()
 	state.FinishVotes = make(map[string]bool)
 	state.RestartVotes = make(map[string]bool)
@@ -388,6 +395,7 @@ func (g *Game) VoteRestart(userID string, state *GameState, room interfaces.Room
 
 func (g *Game) EndGame(state *GameState, room interfaces.Room) {
 	state.GameStatus = GameStatusEnded
+	state.running.Store(false)
 	room.SetState(state)
 
 	log.Info().Str("room", state.RoomName).Msg("Game ended")

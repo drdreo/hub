@@ -44,7 +44,7 @@ func TestRunningStoriesHaveNoLines(t *testing.T) {
 	tb := newGame(t, 2)
 	tb.submit(0, "a1")
 	tb.submit(1, "b1")
-	tb.wantLast(1, "story_update", `{"text":"a1","author":"player-0","stats":{"avgReadingTime":0.3,"words":1,"turns":1}}`)
+	tb.wantLast(1, "story_update", `{"text":"a1","author":"player-0","authorId":"player-0","stats":{"avgReadingTime":0.3,"words":1,"turns":1}}`)
 }
 
 func TestWritersAreRemembered(t *testing.T) {
@@ -108,7 +108,7 @@ func TestNobodyLearnsWhoWroteALine(t *testing.T) {
 	}
 	for _, story := range final.Stories {
 		for field := range story {
-			if !slices.Contains([]string{"text", "lines", "author", "stats"}, field) {
+			if !slices.Contains([]string{"text", "lines", "author", "authorId", "stats"}, field) {
 				t.Errorf("a finished story has the unknown field %s", field)
 			}
 		}

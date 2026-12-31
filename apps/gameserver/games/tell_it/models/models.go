@@ -36,10 +36,12 @@ type DBStory struct {
 
 // StoryDTO represents a story with author information
 type StoryDTO struct {
-	Text   string     `json:"text"`
-	Lines  []string   `json:"lines,omitempty"` // only in finished stories
-	Author string     `json:"author"`          // who began the story. Nobody learns who wrote the other lines.
-	Stats  StoryStats `json:"stats"`
+	Text   string   `json:"text"`
+	Lines  []string `json:"lines,omitempty"` // only in finished stories
+	Author string   `json:"author"`          // who began the story. Nobody learns who wrote the other lines.
+	// AuthorID tells authors with the same name apart. A reconnect changes it, like the ID of the player.
+	AuthorID string     `json:"authorId"`
+	Stats    StoryStats `json:"stats"`
 }
 
 type StoryStats struct {

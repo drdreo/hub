@@ -64,17 +64,17 @@ Every message is `{ "type": ..., "data": ... }`. When the server refuses somethi
 
 ### From the server
 
-| Type                                        | Data                                |                                                                                                                                                                                |
-| ------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `users_update`                              | `{ users }`                         | Each with `id`, `name`, `disconnected`, `afk`, `kickVotes`, `queuedStories`, `look` (-1 if unknown) and `hasStory` (passed on the first line of their own story in this round) |
-| `place_update`                              | `{ place }`                         | To everybody after `set_place`, and to a client that joins, reconnects or sends `request_update`                                                                               |
-| `game_status`                               | `{ status }`                        | `waiting`, `started` or `ended`                                                                                                                                                |
-| `story_update`                              | `{ text, author, stats }` or `null` | The newest line of the story that waits for this player. Can also come when somebody goes or returns                                                                           |
-| `final_stories`                             | `{ stories }`                       | Each with `text` (all lines joined), `lines` (the same lines one by one), `author` and `stats`                                                                                 |
-| `finish_vote_update`, `restart_vote_update` | `{ votes }`                         | IDs of the players who voted                                                                                                                                                   |
-| `user_kicked`                               | `{ kickedUser }`                    |                                                                                                                                                                                |
+| Type                                        | Data                                          |                                                                                                                                                                                |
+| ------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `users_update`                              | `{ users }`                                   | Each with `id`, `name`, `disconnected`, `afk`, `kickVotes`, `queuedStories`, `look` (-1 if unknown) and `hasStory` (passed on the first line of their own story in this round) |
+| `place_update`                              | `{ place }`                                   | To everybody after `set_place`, and to a client that joins, reconnects or sends `request_update`                                                                               |
+| `game_status`                               | `{ status }`                                  | `waiting`, `started` or `ended`                                                                                                                                                |
+| `story_update`                              | `{ text, author, authorId, stats }` or `null` | The newest line of the story that waits for this player. Can also come when somebody goes or returns                                                                           |
+| `final_stories`                             | `{ stories }`                                 | Each with `text` (all lines joined), `lines` (the same lines one by one), `author`, `authorId` and `stats`                                                                     |
+| `finish_vote_update`, `restart_vote_update` | `{ votes }`                                   | IDs of the players who voted                                                                                                                                                   |
+| `user_kicked`                               | `{ kickedUser }`                              | The name. The server closes the connection of that player a moment later                                                                                                       |
 
-`author` is who began the story, also if they were kicked. The server remembers in memory who wrote each line, but no message and no log line contains it, and it is not stored.
+`author` is who began the story, also if they were kicked. `authorId` is the `id` of that player at the moment of the message. The server remembers in memory who wrote each line, but no message and no log line contains it, and it is not stored.
 
 ### Configuration
 
