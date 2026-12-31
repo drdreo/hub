@@ -114,6 +114,9 @@ describe("bets", () => {
             total: -15,
             place: "third of four"
         });
+        // Reopened the link after two were dead: nobody can say who of them was first.
+        const late = bill({ ...o, fallen: ["Sepp", "Me"], early: ["Sepp", "Me"], bets: [] });
+        expect([late.place, late.total]).toEqual(["", -o.stake]);
         const won = bill({
             ...o,
             fallen: ["Sepp", "Vroni", "Resi"],

@@ -17,7 +17,16 @@ const browser = await chromium.launch({
     executablePath:
         process.env.CHROMIUM ?? (process.platform === "linux" ? "/usr/bin/chromium" : undefined),
     channel: process.platform === "linux" ? undefined : "chrome",
-    args: ["--no-sandbox", "--enable-unsafe-swiftshader", "--use-gl=angle", "--use-angle=swiftshader"]
+    // Software rendering is slow, so use the graphics card where there is one.
+    args:
+        process.platform === "darwin"
+            ? ["--use-angle=metal"]
+            : [
+                  "--no-sandbox",
+                  "--enable-unsafe-swiftshader",
+                  "--use-gl=angle",
+                  "--use-angle=swiftshader"
+              ]
 });
 let bad = 0;
 const ok = (yes, what) => {

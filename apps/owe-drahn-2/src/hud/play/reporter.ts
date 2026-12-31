@@ -15,6 +15,8 @@ export function reporter(desk: Desk, x: TableExtras): Act {
         stamps = 0,
         round = 0,
         /** Who sat there when the round began. */ began: string[] = [],
+        /** Dead already when we came in the middle of a round: nobody told us in which order. */ early: string[] =
+            [],
         fallen: string[] = [],
         /** What this phone last saw before it was gone. */ seen: { at: number; s: State } | null =
             null;
@@ -73,7 +75,15 @@ export function reporter(desk: Desk, x: TableExtras): Act {
             paid.clear();
             for (const b of x.bets.value) if (b.status === "won" || b.status === "lost") paid.add(b.id);
             // The paper about this round has holes now.
-            if (v.phase === "playing" && v.round !== round) began = [];
+            if (v.phase === "playing" && v.round !== round) {
+                round = v.round;
+                began = v.players.map(p => p.id);
+                early = v.players.filter(p => !p.lives).map(p => p.id);
+                fallen = [];
+                log = [];
+                heckles = {};
+                undertakers = {};
+            }
             for (const id of began)
                 if (
                     !fallen.includes(id) &&
@@ -106,6 +116,7 @@ export function reporter(desk: Desk, x: TableExtras): Act {
                 heckles = {};
                 undertakers = {};
                 fallen = [];
+                early = [];
                 began = ctx.view().players.map(p => p.id);
                 round = e.round;
                 desk.calls.value = { now: null, right: 0, all: 0 };
@@ -196,6 +207,7 @@ export function reporter(desk: Desk, x: TableExtras): Act {
                                   me,
                                   players: began.length,
                                   fallen,
+                                  early,
                                   stake: x.stake.value,
                                   bets,
                                   name

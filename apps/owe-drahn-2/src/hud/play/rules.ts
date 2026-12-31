@@ -73,13 +73,14 @@ const nth = (n: number) => ["first", "second", "third", "fourth", "fifth", "sixt
 export interface Bill {
     lines: { what: string; n: number }[];
     total: number;
-    /** "third of four" */ place: string;
+    /** "third of four". Empty if nobody can say. */ place: string;
 }
 /** What the round cost or paid me. `fallen` is who died, first one first. */
 export function bill(o: {
     me: string;
     players: number;
     fallen: string[];
+    /** Those of them whose order is not known. */ early?: string[];
     stake: number;
     bets: Bet[];
     name(id: string): string;
@@ -97,7 +98,12 @@ export function bill(o: {
     return {
         lines,
         total: lines.reduce((n, l) => n + l.n, 0),
-        place: at < 0 ? "last one standing" : `${nth(o.players - at)} of ${count(o.players)}`
+        place:
+            at < 0
+                ? "last one standing"
+                : (o.early?.length ?? 0) > 1 && o.early!.includes(o.me)
+                  ? ""
+                  : `${nth(o.players - at)} of ${count(o.players)}`
     };
 }
 const count = (n: number) =>

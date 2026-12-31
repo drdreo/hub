@@ -214,7 +214,8 @@ export function Front({ d, x, desk }: Props) {
                                         ))}
                                     </ul>
                                     <p>
-                                        Tonight, {paper.bill.place} <b>{signed(paper.bill.total)}</b>
+                                        Tonight{paper.bill.place && `, ${paper.bill.place}`}{" "}
+                                        <b>{signed(paper.bill.total)}</b>
                                     </p>
                                 </div>
                             )}
