@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"gameserver/games/tell_it/models"
+	"slices"
 	"time"
 )
 
@@ -70,19 +71,27 @@ func (u *User) EnqueueStory(story *Story) {
 }
 
 func (u *User) DequeueStory() (*Story, error) {
-	if len(u.StoryQueue) == 0 {
+	i := u.nextStory()
+	if i < 0 {
 		return nil, errors.New("no stories in queue")
 	}
-	story := u.StoryQueue[0]
-	u.StoryQueue = u.StoryQueue[1:]
+	story := u.StoryQueue[i]
+	u.StoryQueue = slices.Delete(u.StoryQueue, i, i+1)
 	return story, nil
 }
 
 func (u *User) GetCurrentStory() *Story {
-	if len(u.StoryQueue) == 0 {
+	i := u.nextStory()
+	if i < 0 {
 		return nil
 	}
-	return u.StoryQueue[0]
+	return u.StoryQueue[i]
+}
+
+// nextStory is the first story in the queue that the player can continue. A story can also wait here for somebody
+// else, when there is no other seat or everybody else is gone. Nobody continues their own line.
+func (u *User) nextStory() int {
+	return slices.IndexFunc(u.StoryQueue, func(story *Story) bool { return story.lastWriter != u })
 }
 
 func (u *User) Reset() {

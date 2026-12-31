@@ -47,6 +47,8 @@ The server can take up to a minute to notice a connection that broke without bei
 
 ## Messages
 
+After joining a room, a client has to ask for the current state with `request_update`. After a reconnect it comes by itself.
+
 Every message is `{ "type": ..., "data": ... }`. When the server refuses something, it answers with `success: false` and an `error`.
 
 ### From the client

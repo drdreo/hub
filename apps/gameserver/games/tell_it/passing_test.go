@@ -342,6 +342,38 @@ func TestNobodyPlaysAlone(t *testing.T) {
 		tb.reconnect(1)
 		tb.wantQueues("nobody continues their own line", "b1", "")
 	})
+	withClock(t, "after coming back to their own line", 3, func(t *testing.T, tb *table) {
+		tb.submit(1, "b1")
+		tb.dropConnection(1)
+		tb.voteKick(2, 2)
+		tb.voteKick(0, 2)
+		tb.dropConnection(0)
+		tb.reconnect(1)
+		tb.wantQueues("alone", "", "b1")
+		tb.wantLast(1, "story_update", "null")
+		tb.submit(1, "mine")
+		tb.wantError(1, "submit_text", "can't wait - no story to continue")
+		tb.reconnect(0)
+		tb.wantQueues("not alone anymore", "b1", "")
+	})
+	withClock(t, "at the only seat", 3, func(t *testing.T, tb *table) {
+		tb.submit(1, "b1")
+		tb.submit(0, "a1")
+		tb.voteKick(2, 1)
+		tb.voteKick(0, 2)
+		tb.voteKick(1, 2)
+		tb.voteKick(0, 1) // the vote of player 2 still counts
+		tb.wantQueues("alone", "b1 a1")
+		tb.wantStory(0, "b1")
+		tb.submit(0, "b2")
+		tb.wantQueues("nothing left to continue", "a1 b2")
+		tb.wantLast(0, "story_update", "null")
+		tb.submit(0, "mine")
+		tb.wantError(0, "submit_text", "can't wait - no story to continue")
+
+		tb.submit(tb.join(), "c1")
+		tb.wantQueues("not alone anymore", "c1", "a1 b2")
+	})
 }
 
 func TestEverybodyGone(t *testing.T) {
