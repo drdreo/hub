@@ -32,6 +32,7 @@ export function house(fallback: () => Place): House {
     let site: Site | undefined,
         now: Place | null = null,
         run = 0,
+        /** What was asked for last. */ latest: Parameters<House["show"]>[0] | undefined,
         built: () => void,
         quiet: (() => void) | null = null,
         seats = "",
@@ -272,6 +273,7 @@ export function house(fallback: () => Place): House {
         shown,
         show(load) {
             const my = ++run;
+            latest = load;
             return (ready = move(load, my));
         },
         dim: k => void (dimmed = k),
@@ -283,6 +285,10 @@ export function house(fallback: () => Place): House {
                 breathe: () => new Promise<void>(r => setTimeout(r))
             });
             ctx.shared["house"] = { ready: () => ready };
+            // A phone may take the graphics card away and give it back. What a place painted there itself is gone then.
+            ctx.stage.renderer.domElement.addEventListener("webglcontextrestored", () => {
+                if (latest) void this.show(latest);
+            });
             built();
         },
         sync(v, ctx) {

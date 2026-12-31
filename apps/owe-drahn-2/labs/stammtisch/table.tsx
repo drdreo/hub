@@ -154,25 +154,36 @@ function Corner({ d, children }: { d: Director; children: ReactNode }) {
 function places(d: Director, x: TableExtras, world: House, name = "") {
     const el = document.querySelector<HTMLElement>(".st")!;
     let at = "",
-        round = -1;
-    const go = () => {
+        round = -1,
+        /** The place did not load, so a plain table stands there. */ failed = false,
+        later: ReturnType<typeof setTimeout> | undefined;
+    const go = (again = false) => {
         const v = d.view.value,
             table = new URLSearchParams(location.search).get("room") ?? name;
         // Nobody sits anywhere yet, or the round is on: then the table stays where it is. A new round right after the
         // last one has no lobby in between, but it can be somewhere else.
-        if (!table || (at && v.phase !== "lobby" && v.round === round)) return;
+        if (!table || (at && !again && v.phase !== "lobby" && v.round === round)) return;
+        again ||= v.round !== round;
         round = v.round;
         const // For checks and screenshots: ?place=club
             p = placeOf(query.get("place") ?? x.place.value, table, roundOf(v));
-        if (at === p.id) return;
+        if (at === p.id && !(failed && again)) return;
         at = p.id;
+        failed = false;
+        const load = () =>
+            p.load().catch((e: unknown) => {
+                if (at === p.id) failed = true;
+                throw e;
+            });
+        clearTimeout(later);
         el.dataset.place = p.id;
         for (const [k, c] of Object.entries(p.colours)) el.style.setProperty(`--p-${k}`, c);
         // Back in the lobby the cloth has to come down first. Straight into the next round the light goes out for it.
-        if (d.stage.covered || !world.place() || v.phase !== "lobby") void world.show(p.load);
-        else setTimeout(() => void world.show(p.load), 700);
+        if (d.stage.covered || !world.place() || v.phase !== "lobby") void world.show(load);
+        else later = setTimeout(() => void world.show(load), 700);
     };
-    x.place.subscribe(go);
-    d.view.subscribe(go);
+    x.place.subscribe(() => go());
+    d.view.subscribe(() => go());
+    addEventListener("online", () => failed && go(true));
     go();
 }

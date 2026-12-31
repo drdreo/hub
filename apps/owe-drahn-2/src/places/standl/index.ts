@@ -31,6 +31,7 @@ import {
     reflections,
     smooth
 } from "../kit.ts";
+import type { Ctx } from "../../stage/act.ts";
 import type { Look, Mood, Place, Site } from "../place.ts";
 import { RING } from "../ring.ts";
 import { floor, GROUND, type Floor } from "./floor.ts";
@@ -84,11 +85,13 @@ export default function standl(): Place {
         sounds: Bed | null = null,
         /** Seconds since the taxi came, or before it does. */ ride = -14,
         crossing = 0,
+        shared: Ctx["shared"] = {},
         wiping = false,
         flung = -1,
         smear = 0,
         last = { x: 0, z: 0 };
     const seats = crates(),
+        /** For whoever cannot wait that long. */ rare = (from = 0) => void (ride = from),
         /** Where the taxi waits. */ park = new Vector3(6, 0, -10.6),
         at = new Vector3(),
         dir = new Vector3();
@@ -299,8 +302,13 @@ export default function standl(): Place {
             );
             root.add(lamp, lamp.target, sky, street, beams, beams.target);
             arrange(site);
-            // For whoever cannot wait that long.
-            site.shared["rare"] = (from = 0) => void (ride = from);
+            shared = site.shared;
+            shared["rare"] = rare;
+        },
+        dispose() {
+            top?.goo.dispose();
+            // The next Standl may be there already.
+            if (shared["rare"] === rare) delete shared["rare"];
         },
         sync() {
             wiping = false;

@@ -77,9 +77,12 @@ export function wake() {
         for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
         level();
     }
-    if (ac.state === "suspended") void ac.resume();
+    // "interrupted" on an iPhone after a call, which TypeScript does not know.
+    if (ac.state !== "running") void ac.resume().catch(() => {});
 }
-globalThis.addEventListener?.("pointerdown", wake, { capture: true });
+// For a finger only the end of a touch counts as one, for a mouse the beginning.
+for (const type of ["pointerdown", "pointerup"])
+    globalThis.addEventListener?.(type, wake, { capture: true });
 globalThis.addEventListener?.("keydown", wake, { capture: true });
 globalThis.document?.addEventListener("visibilitychange", level);
 

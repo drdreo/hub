@@ -162,7 +162,7 @@ void main(){
  lit+=vec3(1.,.36,.02)*uBlink*3.*exp(-dot(d2,d2)/14.);
  vec3 c=alb*lit;
  // --- what lies in it ---
- vec3 I=reflect(-V,N);float F=.13+.8*pow(1.-max(0.,dot(N,V)),3.);
+ vec3 I=reflect(-V,N);float F=.13+.8*pow(clamp(1.-dot(N,V),0.,1.),3.);
  float wet=mix(.8,1.9,under)*(1.-slush*.7)*(1.-zeb*.5);
  vec3 m=mix(vec3(.045,.058,.078),vec3(.07,.115,.19),smoothstep(-.1,.9,I.x+.35*I.y))*uCity;
  if(I.z<-.02){

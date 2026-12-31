@@ -646,10 +646,14 @@ gl_FragColor=vec4(c*g*k+vec3(.04,.034,.025),1.);}`
             const quiet = Math.round(Math.max(m.heat, m.dark) * 10) / 10;
             if (voices.now && quiet !== hushed) voices.now.hush((hushed = quiet));
         },
-        sound: (ac, to) =>
-            beislSound(ac, to, v => {
-                voices.now = v;
+        sound(ac, to) {
+            let mine: Voices | null = null;
+            return beislSound(ac, to, v => {
+                // The old sound fades out for a while. It must not silence the one that came after it.
+                if (v) voices.now = mine = v;
+                else if (voices.now === mine) voices.now = null;
                 hushed = -1;
-            })
+            });
+        }
     };
 }

@@ -981,7 +981,11 @@ p.yz=mat2(o,-s,s,o)*p.yz;gl_Position=projectionMatrix*modelViewMatrix*instanceMa
         },
         // Hidden in a shader, where the house does not find it.
         dispose: () => ink?.dispose(),
-        sound: (ac, to) => sound(ac, to, ear),
+        sound(ac, to) {
+            // Nobody heard those, and now it is too late for them.
+            ear.cue.length = 0;
+            return sound(ac, to, ear);
+        },
         update(dt, t, m, site) {
             const { rig, stage } = site,
                 pull = Math.max(1, 1.18 / Math.max(0.42, stage.camera.aspect)) ** 0.82;

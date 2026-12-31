@@ -216,6 +216,7 @@ function sauce(px: number) {
 }
 
 export interface Steel {
+    /** The sauce. Only the shader knows it, so whoever clears the table has to free it. */ goo: Texture;
     material: MeshStandardMaterial;
     u: {
         n: { value: number };
@@ -292,7 +293,7 @@ varying vec3 vW;uniform sampler2D goo;uniform float uN,uSmear,uReach,uPower,uHea
 float sOn,sBad,sEdge,sGrow,sNum,sScratch,sPlate;vec2 sSlope;
 // Brushed in circles: light only shines back where the scratch lies across it.
 // How much of a small lamp L still gets past an upright thing: o = middle and height, r = its radius.
-float past(vec3 L,vec3 o,float r){vec2 d=L.xz-vW.xz;float n=dot(d,d),t=clamp(dot(o.xy-vW.xz,d)/n,0.,1.);
+float past(vec3 L,vec3 o,float r){vec2 d=L.xz-vW.xz;float n=dot(d,d),t=clamp(dot(o.xy-vW.xz,d)/max(n,1e-6),0.,1.);
 float gap=length(vW.xz+d*t-o.xy);return 1.-(1.-smoothstep(r*.86,r*1.12,gap))*smoothstep(.02,.05,t)*(1.-smoothstep(o.z*.85,o.z*1.1,L.y*t));}
 float hair(vec3 L,vec3 V,vec3 T,float w){float d=dot(T,normalize(L+V));return exp(-d*d/w);}`
             )
@@ -368,5 +369,5 @@ reflectedLight.directDiffuse+=diffuseColor.rgb*sNum*sBad*sGrow*.32*uPower;
 reflectedLight.directDiffuse+=beam*diffuseColor.rgb*(1.-.9*ink)*mix(1.25,.12,max(sOn,sPlate*(1.-sNum)))*(.7+.6*sScratch);}`
             );
     };
-    return { material, u };
+    return { material, u, goo };
 }
