@@ -73,19 +73,34 @@ export class FakeFriends {
 
 /** The lobby is a tablecloth. When the round starts it is pulled off the table, and afterwards it is laid again. */
 export function tablecloth() {
-    const c = { el: null as HTMLElement | null, /** When this player sat down. */ opened: 0 };
+    const c = {
+        el: null as HTMLElement | null,
+        /** When this player sat down. */ opened: 0,
+        syncs: 0
+    };
     const act: Act = {
         name: "cloth",
-        sync(v) {
-            const el = c.el;
+        sync(v, ctx) {
+            const el = c.el,
+                { stage } = ctx;
             if (!el) return;
-            el.style.visibility = v.phase === "lobby" ? "" : "hidden";
-            if (v.phase === "lobby") el.style.transform = el.style.opacity = "";
+            const lobby = v.phase === "lobby",
+                my = ++c.syncs;
+            // Somebody came back in the middle of a round: the cloth stays until the place behind it is built.
+            void Promise.resolve(lobby ? undefined : ctx.shared.house?.ready()).then(() => {
+                if (my !== c.syncs) return;
+                el.style.visibility = lobby ? "" : "hidden";
+                stage.covered = lobby;
+                if (lobby) el.style.transform = el.style.opacity = "";
+            });
         },
         on: {
             async started(_e, ctx) {
                 const el = c.el;
                 if (!el) return;
+                await Promise.race([ctx.shared.house?.ready(), ctx.clock.wait(4000)]);
+                c.syncs++;
+                ctx.stage.covered = false;
                 if (calm()) {
                     await ctx.clock.tween(300, k => (el.style.opacity = String(1 - k)));
                 } else {
@@ -119,13 +134,14 @@ export function tablecloth() {
                 if (!el) return;
                 el.style.visibility = "";
                 el.style.opacity = "";
-                if (calm()) return void (el.style.transform = "");
-                await ctx.clock.tween(
-                    520,
-                    k => (el.style.transform = `translateY(${-105 * (1 - k)}%)`),
-                    ease.out
-                );
+                if (!calm())
+                    await ctx.clock.tween(
+                        520,
+                        k => (el.style.transform = `translateY(${-105 * (1 - k)}%)`),
+                        ease.out
+                    );
                 el.style.transform = "";
+                if (ctx.view().phase === "lobby") ctx.stage.covered = true;
             }
         }
     };

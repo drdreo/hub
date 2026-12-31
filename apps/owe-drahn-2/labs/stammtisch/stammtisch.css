@@ -5,11 +5,11 @@
 /* The lobby's mustard and ink carry on into the game, so the controls look like part of the same inn. */
 .st .zs,
 .st .zs-air {
-    --ink: #1a1210;
-    --page: #f0b323;
-    --pale: #ffe6a6;
-    --blue: #1a1210;
-    --red: #a01f12;
+    --ink: var(--p-ink, #1a1210);
+    --page: var(--p-page, #f0b323);
+    --pale: var(--p-pale, #ffe6a6);
+    --blue: var(--p-ink, #1a1210);
+    --red: var(--p-hot, #a01f12);
     font-family: Grenze, "Iowan Old Style", Georgia, serif;
     font-size: 17px;
 }
@@ -31,8 +31,11 @@
     font-size: calc(60px + var(--count, 0) * 5.2px);
     transition: font-size 0.25s ease-out;
 }
+.st .zs-count {
+    color: var(--p-count, #f0b323);
+}
 .st .zs-count.hot {
-    color: #ff5a36;
+    color: var(--p-danger, #ff5a36);
 }
 .st .zs-news span {
     font-family: "Grenze Gotisch", Georgia, serif;

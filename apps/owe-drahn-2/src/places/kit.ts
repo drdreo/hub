@@ -22,8 +22,8 @@ import {
     type Texture
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import type { Ctx } from "../../src/stage/act.ts";
-import type { Shot } from "../../src/stage/rig.ts";
+import type { Ctx } from "../stage/act.ts";
+import type { Shot } from "../stage/rig.ts";
 
 export const TAU = Math.PI * 2;
 export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -415,6 +415,13 @@ export function picture(w: number, h: number, draw: (g: CanvasRenderingContext2D
     const t = new CanvasTexture(c);
     t.colorSpace = SRGBColorSpace;
     t.anisotropy = 8;
+    return t;
+}
+
+/** A picture of the table seen from above, for a `planar` disc: its bottom edge is the one towards the player. */
+export function fromAbove(px: number, draw: (g: CanvasRenderingContext2D) => void) {
+    const t = picture(px, px, draw);
+    t.flipY = false;
     return t;
 }
 

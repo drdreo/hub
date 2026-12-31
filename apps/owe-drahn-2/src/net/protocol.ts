@@ -11,6 +11,8 @@ export type ClientMsg =
     | { t: "removeBot"; target?: string }
     /** Chips per round and player. Only in the lobby. */
     | { t: "stake"; amount: number }
+    /** Where this table plays: an id from src/places, "tour", or "" to let its name decide. Only in the lobby. */
+    | { t: "place"; place: string }
     | { t: "bet"; target: string; amount: number }
     | { t: "answer"; bet: string; yes: boolean }
     | { t: "cancel"; bet: string }

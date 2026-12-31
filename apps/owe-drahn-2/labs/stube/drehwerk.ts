@@ -53,7 +53,7 @@ import {
     smooth,
     Swing,
     TAU
-} from "./kit.ts";
+} from "../../src/places/kit.ts";
 
 const STEP = (20 * Math.PI) / 180,
     /** Angle of the zero: front left, then clockwise past the back to 15 at the front right. */

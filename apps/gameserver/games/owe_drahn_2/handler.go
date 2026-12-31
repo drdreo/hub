@@ -271,6 +271,7 @@ func (g *Game) HandleMessage(c interfaces.Client, room interfaces.Room, kind str
 		Amount int             `json:"amount"`
 		Bet    string          `json:"bet"`
 		Yes    bool            `json:"yes"`
+		Place  string          `json:"place"`
 	}
 	if err := json.Unmarshal(data, &m); err != nil {
 		return errors.New("invalid message")
@@ -283,7 +284,7 @@ func (g *Game) HandleMessage(c interfaces.Client, room interfaces.Room, kind str
 		return errors.New("You are only watching.")
 	}
 	// Everything a seat can repeat at will goes out to the whole table. Moves are limited by whose turn it is.
-	limited := []string{"ready", "removeBot", "stake", "bet", "answer", "cancel"}
+	limited := []string{"ready", "removeBot", "stake", "place", "bet", "answer", "cancel"}
 	if slices.Contains(limited, m.T) && !t.allow(seat) {
 		return errors.New("Slow down.")
 	}
@@ -301,7 +302,7 @@ func (g *Game) HandleMessage(c interfaces.Client, room interfaces.Room, kind str
 			}
 		}
 		return nil
-	case "stake", "bet", "answer", "cancel":
+	case "stake", "place", "bet", "answer", "cancel":
 		var err error
 		switch m.T {
 		case "stake":
@@ -310,6 +311,8 @@ func (g *Game) HandleMessage(c interfaces.Client, room interfaces.Room, kind str
 				// Nobody starts at a stake they did not agree to.
 				err = g.act(room, t, Action{Type: "stake", ID: seat})
 			}
+		case "place":
+			err = t.setPlace(m.Place)
 		case "bet":
 			err = t.propose(seat, m.Target, m.Amount, time.Now(), g.rng)
 		case "answer":

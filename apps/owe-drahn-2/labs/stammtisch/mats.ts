@@ -15,8 +15,8 @@ import { faceUp } from "../../src/acts/base/index.ts";
 import type { Act, Ctx, View } from "../../src/stage/act.ts";
 import { ease } from "../../src/stage/clock.ts";
 import { lookColour } from "../drumherum/faces.tsx";
-import { STRIKES, strike } from "../dice/audio.ts";
-import { seatSize } from "../stube/spindel.ts";
+import { STRIKES, strike } from "../../src/stage/audio.ts";
+import { seatSize } from "../../src/places/ring.ts";
 import { faceSvg } from "./face-svg.tsx";
 
 const W = 1.75,
@@ -95,11 +95,24 @@ function print(look: number, dead: boolean) {
     return t;
 }
 
+/** A box with the printed side drawn last, so a mat takes two draw calls and not six. With thirty people that counts. */
+function cardboard() {
+    const g = new BoxGeometry(W, W, 0.09),
+        i = [...g.getIndex()!.array],
+        printed = i.splice(24, 6);
+    g.setIndex([...i, ...printed]);
+    g.clearGroups();
+    g.addGroup(0, 30, 0);
+    g.addGroup(30, 6, 1);
+    return g;
+}
+
 export function mats(): Act {
     const all = new Map<string, Mat>(),
         paper = new MeshStandardMaterial({ color: "#cbb893", roughness: 0.95 }),
         warm = new Color("#ffb060"),
         cube = new RoundedBoxGeometry(DIE, DIE, DIE, 3, 0.11),
+        board = cardboard(),
         sides = lifeSides();
     const dress = (m: Mat, look: number, dead: boolean) => {
         m.look = look;
@@ -127,14 +140,7 @@ export function mats(): Act {
                         emissive: warm,
                         emissiveIntensity: 0
                     }),
-                    card = new Mesh(new BoxGeometry(W, W, 0.09), [
-                        paper,
-                        paper,
-                        paper,
-                        paper,
-                        front,
-                        paper
-                    ]);
+                    card = new Mesh(board, [paper, front]);
                 card.castShadow = card.receiveShadow = true;
                 card.position.y = W / 2;
                 const g = new Group();

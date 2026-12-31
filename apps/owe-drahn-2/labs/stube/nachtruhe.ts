@@ -53,7 +53,7 @@ import {
     smooth,
     Swing,
     TAU
-} from "./kit.ts";
+} from "../../src/places/kit.ts";
 
 const STEP = (20 * Math.PI) / 180,
     ZERO = Math.PI / 2 + (30 * Math.PI) / 180,

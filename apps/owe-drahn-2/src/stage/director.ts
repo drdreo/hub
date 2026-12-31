@@ -64,7 +64,7 @@ export class Director {
         const dt = this.clock.tick(realDt);
         if (this.live) for (const a of this.acts) a.update?.(dt, this.clock.t, this.ctx);
         this.rig.update(dt, this.clock.t);
-        this.stage.composer.render(realDt);
+        if (!this.stage.covered) this.stage.composer.render(realDt);
     }
     receive(m: ServerMsg) {
         if (m.t === "welcome") {

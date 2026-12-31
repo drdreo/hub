@@ -21,17 +21,19 @@ import {
 import { bustChance } from "../../src/game/engine.ts";
 import type { Act, Ctx } from "../../src/stage/act.ts";
 import { ease } from "../../src/stage/clock.ts";
-import { STRIKES, strike } from "./audio.ts";
+import { STRIKES, strike } from "../../src/stage/audio.ts";
 import { flat } from "./flat.ts";
 import { calm, framing, Hand, hint, Pawns, Playback, seatTurn, V } from "./kit.ts";
 import {
     bake,
+    BONE_PAINT,
     canvas,
     clamp,
     contactShadow,
     dieGeometry,
     dieMaterial,
     Dust,
+    ENAMEL_PAINT,
     fbm,
     light,
     Marks,
@@ -587,7 +589,17 @@ export function cupDice(o: CupHost = {}): Act {
             body.castShadow = body.receiveShadow = true;
             die.add(body);
             die.quaternion.setFromEuler(new Euler(0, 0.4, 0));
-            cup.add(cupModel(high));
+            const model = cupModel(high),
+                [skin, felt] = model.children as Mesh<LatheGeometry, MeshStandardMaterial>[];
+            cup.add(model);
+            // Every place has its own table, and the die has to stand out on it.
+            const paints = { oak: OAK_PAINT, bone: BONE_PAINT, enamel: ENAMEL_PAINT };
+            ctx.shared.dressDice = (d: { die: keyof typeof paints; skin?: string; felt?: string }) => {
+                body.material.dispose();
+                body.material = dieMaterial(S, paints[d.die], { joy }, 0.15);
+                skin!.material.color.set(d.skin ?? "#ffffff");
+                felt!.material.color.set(d.felt ?? "#1f5a45");
+            };
             base.p.set(0, TALL, 0);
             base.q.copy(upright());
             shade = contactShadow(S, 0.9, "#1a0b04");

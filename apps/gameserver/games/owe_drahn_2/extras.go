@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -39,6 +40,7 @@ type Extras struct {
 	Stake int            `json:"stake"` // chips everyone puts in per round, the last one alive takes the lot
 	Chips map[string]int `json:"chips"` // running balance per seat, over all rounds
 	Bets  []Bet          `json:"bets"`
+	Place string         `json:"place"` // where the screens let this table play, "" = they pick by its name
 }
 
 // moment is what the chips look like once the screens have played the event at index At.
@@ -141,6 +143,18 @@ func (t *table) setStake(n int) error {
 		return errors.New("Not a stake we play for.")
 	}
 	t.extras.Stake = n
+	return nil
+}
+
+// setPlace keeps what somebody picked. Which places exist is up to the screens, so a new one needs no new server.
+func (t *table) setPlace(id string) error {
+	switch {
+	case t.state.Phase != "lobby":
+		return errors.New("The round is already running.")
+	case len(id) > 16 || strings.Trim(id, "abcdefghijklmnopqrstuvwxyz") != "":
+		return errors.New("No such place.")
+	}
+	t.extras.Place = id
 	return nil
 }
 

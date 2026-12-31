@@ -21,6 +21,7 @@ export interface Extras {
     stake: number;
     chips: Record<string, number>;
     bets: Bet[];
+    /** What somebody picked in the lobby, see src/places. An older server does not send it. */ place?: string;
 }
 
 /** What the table's screens need besides the game itself: a seat, chips and bets. */
@@ -30,11 +31,13 @@ export interface TableExtras {
         Record<string, number>
     >;
     bets: Cell<Bet[]>;
+    /** Where the table plays: a place, "tour", or "" when its name decides. */ place: Cell<string>;
     /** Shows payouts at the moment the audience sees them. Has to come before every act that reads them. */ act: Act;
     /** Take a seat with a name and a look, at the table with this code. */
     sit(name: string, look: number, code: string): void;
     leave(): void;
     setStake(n: number): void;
+    setPlace(id: string): void;
     propose(to: string, amount: number): void;
     answer(bet: string, yes: boolean): void;
     cancel(bet: string): void;
@@ -53,6 +56,7 @@ export class Online implements TableExtras {
     stake = new Cell(5);
     chips = new Cell<Record<string, number>>({});
     bets = new Cell<Bet[]>([]);
+    place = new Cell("");
     /**
      * The server settles while the die is still in the air here, so what it says waits for the event that caused it.
      * Later news waits behind it, or a new bet would give the throw away.
@@ -86,6 +90,7 @@ export class Online implements TableExtras {
         this.stake.value = e.stake;
         this.chips.value = e.chips;
         this.bets.value = e.bets;
+        this.place.value = e.place ?? "";
     }
     private reveal(e: GameEvent) {
         const i = this.pending.findIndex(p => p.at === e);
@@ -128,6 +133,9 @@ export class Online implements TableExtras {
     send = (m: ClientMsg) => this.room?.send(m);
     setStake(n: number) {
         this.send({ t: "stake", amount: n });
+    }
+    setPlace(id: string) {
+        this.send({ t: "place", place: id });
     }
     propose(to: string, amount: number) {
         this.send({ t: "bet", target: to, amount });

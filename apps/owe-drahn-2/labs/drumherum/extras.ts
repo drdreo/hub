@@ -12,6 +12,7 @@ export class Local implements TableExtras {
     stake = new Cell(5);
     chips = new Cell<Record<string, number>>({});
     bets = new Cell<Bet[]>([]);
+    place = new Cell("");
     private lab?: Lab;
     private n = 0;
 
@@ -90,6 +91,9 @@ export class Local implements TableExtras {
         if (!this.lobby || n === this.stake.value) return;
         this.stake.value = n;
         this.lab?.d.send({ t: "stake", amount: n });
+    }
+    setPlace(id: string) {
+        if (this.lobby) this.place.value = id;
     }
     propose(to: string, amount: number) {
         this.offer("me", to, amount);

@@ -36,6 +36,7 @@ export class Stage {
     });
     readonly vignette = new VignetteEffect({ darkness: 0.55, offset: 0.28 });
     readonly tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
+    /** Something hides the whole picture, so nobody needs to paint it. */ covered = false;
     private extra: Effect[] = [];
     private passes: EffectPass[] = [];
     constructor(

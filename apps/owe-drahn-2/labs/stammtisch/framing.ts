@@ -1,4 +1,4 @@
-import { Fog, Vector3 } from "three";
+import { Vector3 } from "three";
 import type { Act } from "../../src/stage/act.ts";
 import type { Shot } from "../../src/stage/rig.ts";
 import { TABLE } from "../../src/stage/stage.ts";
@@ -63,11 +63,22 @@ export function framing(
                 top = phone ? Math.min(84, f.floor * 0.13) : 0,
                 h = Math.min(ch, Math.max(180, f.floor)) - top,
                 n = ctx.view().players.length,
-                key = [cw, ch, w, h, n > 2, phone && n <= ARC].join();
+                // How far the camera looks down is up to the place, within limits.
+                view = (ctx.shared.view ?? {}) as { phone?: number; desk?: number },
+                key = [cw, ch, w, h, n > 2, phone && n <= ARC, view.phone, view.desk].join();
             if (key === was) return;
             const tall = w / h < 1.05,
                 arc = phone && n <= ARC,
-                elev = ((arc ? 54 : tall ? (h / w > 1.15 ? 62 : 54) : 41) * Math.PI) / 180,
+                within = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x)),
+                down = within(view.phone ?? 54, 44, 56),
+                elev =
+                    ((arc
+                        ? down
+                        : tall
+                          ? down + (h / w > 1.15 ? 8 : 0)
+                          : within(view.desk ?? 41, 34, 44)) *
+                        Math.PI) /
+                    180,
                 fov = 34,
                 t = Math.tan((fov * Math.PI) / 360),
                 a = cw / ch,
@@ -84,18 +95,16 @@ export function framing(
                         .add(look),
                     fov
                 };
-            camera.setViewOffset(cw, ch, (cw - w) / 2, (ch - h) / 2 - top, cw, ch);
+            // A tall phone has room to spare. Most of it goes above the table, where the place can be seen.
+            const spare = phone ? Math.max(0, h - (halfH * ch) / (dist * t)) : 0;
+            camera.setViewOffset(cw, ch, (cw - w) / 2, (ch - h) / 2 - top - spare * 0.3, cw, ch);
             if (was) void ctx.rig.setHome(s, 350);
             else {
                 ctx.rig.home = s;
                 ctx.rig.snap(s);
             }
-            // The room's fog starts behind the table, wherever the camera had to go.
-            const fog = ctx.stage.scene.fog;
-            if (fog instanceof Fog) {
-                fog.near = dist + 3;
-                fog.far = dist + 27;
-            }
+            // The place's fog starts behind the table, wherever the camera had to go.
+            ctx.shared.distance = dist;
             was = key;
         }
     };

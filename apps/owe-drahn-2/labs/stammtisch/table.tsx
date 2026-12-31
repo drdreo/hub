@@ -7,6 +7,9 @@ import { createRoot } from "react-dom/client";
 import { OWE_MIN } from "../../src/game/engine.ts";
 import { mount, runLab, type LabOpts } from "../../src/labs/lab.ts";
 import { Online, type TableExtras } from "../../src/net/extras.ts";
+import { house, type House } from "../../src/places/house.ts";
+import { placeOf } from "../../src/places/index.ts";
+import plain from "../../src/places/plain.ts";
 import type { Act } from "../../src/stage/act.ts";
 import type { Director } from "../../src/stage/director.ts";
 import { cupDice } from "../dice/cup.ts";
@@ -16,7 +19,6 @@ import { flings } from "../drumherum/flings.ts";
 import { fonts, memory, query } from "../drumherum/shared.tsx";
 import { Front, nameTags, newDesk, reporter, Table } from "../drumherum/zuaschaun.tsx";
 import { App, FakeFriends, tablecloth } from "../drumherum/zuwabitten.tsx";
-import { spindel } from "../stube/spindel.ts";
 import { ARC, framing } from "./framing.ts";
 import { Leave } from "./leave.tsx";
 import { mats } from "./mats.ts";
@@ -40,10 +42,12 @@ function onServer() {
             if (d) d.error.value = s === "retrying" ? "Lost the line. Trying again." : null;
         }
     );
-    d = mount(show(x));
+    const { opts, world } = show(x);
+    d = mount(opts);
+    places(d, x, world);
     d.send = x.send;
     crowd(d);
-    Object.assign(window, { game: d, extras: x });
+    Object.assign(window, { game: d, extras: x, world });
 }
 
 function withBots() {
@@ -53,26 +57,31 @@ function withBots() {
         history.replaceState(null, "", `?${query}`);
     }
     const x = new Local(),
-        lab = runLab(show(x, { extra: [barflies(x, () => lab)], friends: () => friends }));
+        { opts, world } = show(x, { extra: [barflies(x, () => lab)], friends: () => friends }),
+        lab = runLab(opts);
     x.bind(lab);
+    places(lab.d, x, world, query.get("seed") ?? String(Math.random()));
     // "You is dead" reads badly in the news.
     const me = lab.room.room.state.players[0];
     if (me) me.name = memory.get("name") ?? "Gustl";
     const friends = new FakeFriends(lab);
-    Object.assign(lab, { x, friends });
+    Object.assign(lab, { x, friends, world });
     crowd(lab.d);
 }
 
 /** Everything on the screen, for either kind of table. */
-function show(x: TableExtras, more: { extra?: Act[]; friends?: () => FakeFriends } = {}): LabOpts {
+function show(
+    x: TableExtras,
+    more: { extra?: Act[]; friends?: () => FakeFriends } = {}
+): { opts: LabOpts; world: House } {
     const desk = newDesk(),
         cloth = tablecloth(),
         door = { leave() {} },
         air = document.createElement("div");
     air.className = "zs-air";
     const flying = flings(air, () => desk.floor - 24),
-        world = spindel({ still: true, framed: true });
-    return {
+        world = house(plain);
+    const opts: LabOpts = {
         world,
         dice: cupDice({ dim: world.dim, reach: 2.25, push: 1, framed: true }),
         seats: mats(),
@@ -114,6 +123,31 @@ function show(x: TableExtras, more: { extra?: Act[]; friends?: () => FakeFriends
             createRoot(top).render(<Front {...{ d, x, desk }} />);
         }
     };
+    return { opts, world };
+}
+
+/** Brings the table to where it plays, and moves on when somebody picks another place. */
+function places(d: Director, x: TableExtras, world: House, name = "") {
+    const el = document.querySelector<HTMLElement>(".st")!;
+    let at = "";
+    const go = () => {
+        const v = d.view.value,
+            table = new URLSearchParams(location.search).get("room") ?? name;
+        // Nobody sits anywhere yet, or the round is on: then the table stays where it is.
+        if (!table || (at && v.phase !== "lobby")) return;
+        const // For checks and screenshots: ?place=club
+            p = placeOf(query.get("place") ?? x.place.value, table, v.round);
+        if (at === p.id) return;
+        at = p.id;
+        el.dataset.place = p.id;
+        for (const [k, c] of Object.entries(p.colours)) el.style.setProperty(`--p-${k}`, c);
+        // After a round the cloth has to come down first.
+        if (d.stage.covered || !world.place()) void world.show(p.load);
+        else setTimeout(() => void world.show(p.load), 700);
+    };
+    x.place.subscribe(go);
+    d.view.subscribe(go);
+    go();
 }
 
 /** The count grows with what is at stake, and a big table has less room for names. */
