@@ -29,8 +29,18 @@ A later successful `join_room_result` cannot override refusal. Drop disconnected
 Only the host can admit, decline or start. Reserve disconnected lobby seats for 30 seconds,
 then revoke the token and free the seat. A `room.After` callback must still match that
 specific absence. Ignore it after a return, another disconnect or the start of play.
-Explicit leave frees a lobby seat immediately. When the host leaves or their reservation
-expires, promote the earliest seated guest still connected or the first to return.
+Explicit leave frees a lobby seat immediately. Whenever a seat is freed, check the roster
+inside the same room event.
+
+- If no seated or reserved players remain, close admission. Refuse every pending request
+  with “Lobby closed” and apply the refusal cleanup above to each guest. Revoke their
+  tokens and detach their sockets so Hub can close the empty room. Ignore late approvals.
+- If the host's seat was freed and other seats remain, promote the earliest connected
+  seated guest. If all remaining seats are reserved, the first to return becomes host.
+
+Test with Ada as the only seated player and Ben awaiting approval. Cover explicit leave, reservation
+expiry and a return just before expiry. Only the return keeps Ben's request open.
+
 Reset readiness on roster changes. Start with 2–5 seats, all connected and ready.
 Dismiss pending requests, lock seats, retire host privileges and shuffle on the server.
 
@@ -66,14 +76,30 @@ Reject stale or duplicate commands without consuming dice. Send the seated playe
    Ada can attack again or break off. Clearing an HQ leaves it empty. Occupation requires
    a separate move if the match is still running.
 
-## Interruptions and replay
+## Disconnecting and leaving
 
-Use `DisconnectHandler` to reserve a dropped seat throughout play. Pause when that player
-must act. Keep the decision open until they return. Never roll, pass or move for them.
-Warn before explicit leave since it permanently gives up the seat. If the required player
-is absent, offer **End without a winner** to the remaining connected players. Require their
-unanimous confirmation. Recheck absence and the pending decision before ending. Clear
-confirmations when the decision or connected players change.
+**Disconnect.** Use `DisconnectHandler` to reserve a dropped seat throughout play.
+Pause when that player must act. Keep the decision open until they return. Never roll,
+pass or move for them. If the required player is offline, offer **End without a winner**
+to the remaining connected players. Require unanimous confirmation. Recheck absence and
+the pending decision before ending. Clear confirmations when the decision or roster changes.
+
+**Explicit leave during play (proposed resignation rule).** Warn that leaving forfeits
+the match and require confirmation. In `OnClientLeave`, process a current player's
+resignation once, in a single room event.
+
+1. Revoke control permanently and remove the player from turn order. Remove their units,
+   neutralize only territories they currently control and keep all placed HQ markers.
+   Recalculate stars and income. An HQ held by a rival stays with that rival.
+2. Cancel an unresolved battle involving the leaver without rolling or moving units.
+   Keep any already committed results. Leave unrelated battles and decisions intact.
+3. If one player remains, award them the win immediately, including in a duel. Otherwise,
+   if the turn owner left, discard their unspent recruits and advance to the next surviving
+   seat. If the defender left, return control to the attacker to expand or continue.
+4. Publish one new revision and reject commands from the previous revision. Test an
+   attacker leaving, a defender leaving, an uninvolved player leaving and a late defense.
+
+## Room lifetime and replay
 
 At start request five minutes through optional [KeepWhenEmpty](../../apps/gameserver/internal/room/room.go).
 Hub normally closes empty rooms after 30 seconds and may reclaim extended rooms then
@@ -83,7 +109,7 @@ silently recreate the old room with `join_room`. Durable resume would require pe
 game state, pending decisions, seat recovery and exclusive ownership by one server.
 
 For replay tests, record rules and map versions, shuffled seat order, accepted commands
-including both dice choices, actual rolls and any abandonment. Use synthetic seat labels.
+including both dice choices, actual rolls, resignations and any abandonment. Use synthetic seat labels.
 Replay through the pending defense and compare each revision, events and winner. Exercise
 duplicate defense, simultaneous claims, late lobby callbacks and reconnect before and after
 a roll over real WebSockets.

@@ -20,18 +20,20 @@ Start from these rules. Shuffle ready players. Each places an HQ and seven units
 land with no adjacent HQ. Recruit `max(3, floor(territories / 3))` plus complete region
 bonuses. Spend all recruits, splitting as desired. Expand across a border into empty land or
 attack a neighbor, always leaving a garrison. Repeat or stop. Optionally maneuver once through
-friendly land, then pass.
+friendly land, leaving at least one unit in the starting territory, then pass.
 
 The attacker commits 1–3 dice. The defender chooses 1–2 up to their unit count. Compare
 descending pairs, with ties favoring defense. Only occupied HQs score one star each, including
-your own. Four stars or last player standing wins. Duels and three-seat games require elimination.
+your own. The defender loses the star immediately when the HQ empties. Derive stars from
+occupied HQs. Four stars or last player standing wins. Duels and three-seat games require elimination.
 
 Ask the owner to confirm the proposed fixes before coding. Apply the same three-die cap
-to opening and repeat attacks. Remove the star when an HQ empties. End immediately on final
-elimination. Preserve combat elimination and clarify the historical reentry path for noncombat losses before enabling decay.
+to opening and repeat attacks. End immediately on final elimination. Preserve combat
+elimination and clarify the historical reentry path for noncombat losses before enabling decay.
 
-Reserve disconnected seats and pause whenever the absent player must decide.
-Keep moves untimed.
+Reserve disconnected seats and pause whenever the absent player must decide. Keep moves
+untimed. Review the [proposed resignation rule](SECURITY.md#disconnecting-and-leaving)
+separately. A confirmed departure eliminates the player and can end a duel.
 
 ## 2. Share examples and assign owners
 
@@ -92,19 +94,54 @@ guest client using sample messages first. The coordinator then connects both sid
 
 ## 3. Prove the decision over real sockets
 
-Connect Ada and Ben in separate browsers with two other seats occupied. Refresh Ben during
-defense. Ada must see whom she is waiting for. Restore Ben’s exact choice. Resolve once and
-test both branches from revision 14.
+### Prepare a repeatable match
+
+The **room adapter owner** supplies a test-only game constructor behind a
+`risikonline_test` build tag. After admission and readiness, bind the guest sessions
+to seats in join order and load the following position instead of shuffling and playing
+setup. Expose no client command or ordinary server option to load a position.
+
+| Seat order | Original HQ | Current holdings and units             |
+| ---------- | ----------- | -------------------------------------- |
+| Ada        | Ontario     | Ontario 1, Brazil 1, India 1, Alaska 4 |
+| Ben        | Kamchatka   | Kamchatka 1, Mongolia 1                |
+| Cy         | Brazil      | Egypt 1                                |
+| Dee        | India       | Iceland 1                              |
+
+All other territories are neutral and empty. Start at revision 12 in Ada's attack and
+expand phase, after setup and recruitment. No recruits, items or pending battle remain.
+
+The **combat owner** injects [Hub's dice.Roll](../../apps/gameserver/internal/dice/dice.go).
+After a valid defense, roll the attacker's dice first. The **coordinator** adds a tagged
+`cmd/server/risikonline_test.go` using [startTestServer](../../apps/gameserver/cmd/server/isolation_test.go#L57)
+and the test constructor. Run both endings automatically over WebSockets with
+`go test -tags risikonline_test ./cmd/server -run TestRisikOnlineBattle -count=1`.
+For manual runs, have the harness print the local WebSocket URL and wait for the browser
+players to finish. Keep that mode opt-in so automated tests never wait for a human.
+
+Before each run set `dice.Script("6,4,1,5")` and clear it with `dice.Script("")` on cleanup.
+Run serially in an isolated process because all rooms share the script. The development
+[server](../../apps/gameserver/cmd/server/main.go#L69-L80) accepts the same rolls through
+`STAGE=development DICE=6,4,1,5`. That setting controls dice only.
+
+### Run each ending from a fresh room
+
+For **each** ending, start a new seeded match and reset the dice. Connect Ada and Ben
+in separate browsers and seat Cy and Dee with test clients. Replay the exchange above.
+Refresh Ben at revision 13. Ada sees whom she is waiting for. Restore Ben's choice without
+advancing the match revision or rolling. Resolve once and verify revision 14 before continuing.
 
 1. Ada ends her campaign. Kamchatka stays empty, the HQ remains visible and nobody wins.
 2. Ada sends `expand` from Alaska to Kamchatka with three units. One stays in Alaska. All four screens show
    Ada’s fourth star and immediate win.
 
-Repeat with two defending units to exercise both dice choices.
+Repeat with two units in Kamchatka. Test one defense die, then two in a fresh run with
+`6,4,1,5,4`. The tied fours cost Ada one unit and Ben loses one to the six.
 
-Repeat in a duel where Kamchatka is Ben’s last territory. Under the proposed ruling, clearing Kamchatka ends
-the match before occupation. Reject stale, duplicate, wrong-actor and post-win commands
-without changing state or consuming dice.
+For a duel, keep Ada with Ontario and Alaska and Ben with Kamchatka. Remove the other
+seats, their HQ markers and all other units. Under the proposed ruling, clearing Kamchatka
+ends the match before occupation. Reject stale, duplicate, wrong-actor and post-win
+commands without changing state or consuming dice.
 
 ## 4. Verify the world map independently
 
@@ -121,7 +158,9 @@ units, HQs and battle markers on desktop and touch. Repeat after reconnecting.
 ## 5. Finish and verify
 
 - Table-test setup for 2–5, income, split recruitment, repeated expansion, dice ties,
-  friendly routes and blocked paths. Check every territory on a narrow phone. Keep crossings,
+  friendly routes and blocked paths. Reject a maneuver that empties its source, including
+  an HQ. Test resignation during defense and last-seat lobby cleanup over WebSockets.
+  Check every territory on a narrow phone. Keep crossings,
   counts and HQs legible without color. Test keyboard selection, cancel and recovery.
 - From `apps/gameserver` run `go test ./...` and `go test ./cmd/server -run TestPlaythrough -v`.
   Complete WebSocket matches at each player count, including both wins and a reconnect. From
