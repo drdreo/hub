@@ -1,0 +1,18 @@
+{
+    "$schema": "../../node_modules/wrangler/config-schema.json",
+    "name": "owe-drahn-2",
+    "compatibility_date": "2026-12-01",
+    "assets": {
+        "directory": "dist",
+        // a shared room link opens the game, whatever its path
+        "not_found_handling": "single-page-application"
+    },
+    // The address for trying the game on real phones. Pull requests upload no preview, only a dry run (package.json):
+    // Cloudflare rejects a preview while the Worker does not exist, and the first deploy from master creates it.
+    "routes": [
+        {
+            "pattern": "owe-drahn-2.drdreo.com",
+            "custom_domain": true
+        }
+    ]
+}
