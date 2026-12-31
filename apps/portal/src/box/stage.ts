@@ -349,7 +349,8 @@ export class Stage {
     private readonly shadowP: Program;
     private readonly noise: WebGLTexture;
     private readonly white: WebGLTexture;
-    private wood: { texture: WebGLTexture; width: number; height: number } | undefined;
+    private readonly woodP: Program;
+    private wood: { texture: WebGLTexture; width: number; height: number; scale: number } | undefined;
     private lensNow = new Float32Array(4);
     private using: WebGLProgram | undefined;
 
@@ -361,7 +362,14 @@ export class Stage {
             depth: true,
             powerPreference: "high-performance"
         });
-        return gl ? new Stage(canvas, gl) : undefined;
+        if (!gl) return undefined;
+        try {
+            return new Stage(canvas, gl);
+        } catch (error) {
+            // This graphics chip cannot draw the boxes. The plain list stays.
+            console.error(error);
+            return undefined;
+        }
     }
 
     private constructor(
@@ -380,6 +388,7 @@ export class Stage {
         this.solidP = this.program(SOLID_V, SOLID_F);
         this.flatP = this.program(FLAT_V, FLAT_F);
         this.shadowP = this.program(SHADOW_V, SHADOW_F);
+        this.woodP = this.program(WOOD_V, WOOD_F);
         this.noise = this.makeNoise();
         this.white = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, this.white);
@@ -416,6 +425,8 @@ export class Stage {
             const logs = gl.getAttachedShaders(program)!.map(shader => gl.getShaderInfoLog(shader));
             throw new Error(logs.join("\n"));
         }
+        // The program keeps what it needs.
+        for (const shader of gl.getAttachedShaders(program)!) gl.deleteShader(shader);
         const u: Uniforms = {};
         const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) as number;
         for (let i = 0; i < count; i++) {
@@ -478,10 +489,13 @@ export class Stage {
 
     private makeWood(width: number, height: number) {
         const { gl } = this;
-        const { program, u } = this.program(WOOD_V, WOOD_F);
+        const { program, u } = this.woodP;
         const scale = Math.min(this.dpr, 4000 / Math.max(width, height));
+        // A window that gets smaller, or a bar of the browser that comes and goes, needs no new sheet.
+        const { wood } = this;
+        if (wood && wood.width >= width && wood.height >= height && wood.scale >= scale) return;
         const [w, h] = [Math.round(width * scale), Math.round(height * scale)];
-        const texture = this.wood?.texture ?? gl.createTexture();
+        const texture = wood?.texture ?? gl.createTexture();
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, texture);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -500,11 +514,10 @@ export class Stage {
         gl.drawArrays(gl.TRIANGLES, 0, 6);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.deleteFramebuffer(target);
-        gl.deleteProgram(program);
         gl.bindTexture(gl.TEXTURE_2D, texture);
         gl.generateMipmap(gl.TEXTURE_2D);
         this.using = undefined;
-        this.wood = { texture, width, height };
+        this.wood = { texture, width, height, scale };
     }
 
     /** Puts a drawing on the graphics chip. */

@@ -97,3 +97,26 @@ export const matches = (game: Game, wish: Wish) =>
     (wish.mood === undefined || game.moods.includes(wish.mood)) &&
     (!wish.text ||
         `${game.name} ${game.line} ${game.kind}`.toLowerCase().includes(wish.text.toLowerCase()));
+
+/**
+ * One wish more or less. The wishes stand in the order in which they were made: when no game fits, the oldest of the
+ * others is given up, so there is always a game. undefined = no game fits this wish at all.
+ */
+export function change<K extends keyof Wish>(
+    games: Game[],
+    wish: Wish,
+    key: K,
+    value: Wish[K] | undefined
+): Wish | undefined {
+    const next = { ...wish };
+    delete next[key];
+    if (value === undefined || value === "") return next;
+    if (!games.some(game => matches(game, { [key]: value }))) return undefined;
+    const others = Object.keys(next) as (keyof Wish)[];
+    next[key] = value;
+    for (const oldest of others) {
+        if (games.some(game => matches(game, next))) break;
+        delete next[oldest];
+    }
+    return next;
+}

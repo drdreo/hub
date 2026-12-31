@@ -35,6 +35,9 @@ export interface Approach {
 }
 
 let current: { slug: string; approach: Approach } | undefined;
+/** The game the browser went to, also where the storage is forbidden and the browser keeps the page. */
+let left: string | undefined;
+let comeBack: ((slug: string, how: { instant: boolean }) => void) | undefined;
 
 export function warm(game: Game) {
     if (!game.url || document.head.querySelector(`link[data-warm="${game.slug}"]`)) return;
@@ -98,7 +101,8 @@ export function retreat() {
 export function land(game: Game) {
     if (!game.url) return;
     if (landing === "address") {
-        memory.set(LEFT, game.slug);
+        left = game.slug;
+        memory.set(LEFT, left);
         // Browsers hold the last colour until the next page paints.
         document.documentElement.style.background = game.landing;
         location.assign(game.url);
@@ -111,23 +115,38 @@ export function land(game: Game) {
     frame.focus();
 }
 
-/** For the exit button of "stay". The return itself runs in onReturn, also for the back gesture. */
-export const leave = () => history.back();
+/**
+ * Out of a game that is on screen here. "stay" goes back in the history, the return itself runs in onReturn, also for
+ * the back gesture. "address" is only here until the real address answers: the browser stays, and the box closes.
+ */
+export function leave() {
+    if (landing === "stay") return history.back();
+    const slug = left;
+    if (!slug) return;
+    window.stop();
+    forget();
+    comeBack?.(slug, { instant: false });
+}
+function forget() {
+    left = undefined;
+    memory.forget(LEFT);
+}
 
 /**
  * `instant` = the page was built anew, so the picture must start inside the game's world, at the first paint.
  * Call it once, as early as possible.
  */
 export function onReturn(run: (slug: string, how: { instant: boolean }) => void) {
-    const left = memory.get(LEFT);
-    memory.forget(LEFT);
-    if (left && performance.getEntriesByType("navigation")[0]?.toJSON().type !== "navigate") {
-        run(left, { instant: true });
+    comeBack = run;
+    const from = memory.get(LEFT);
+    forget();
+    if (from && performance.getEntriesByType("navigation")[0]?.toJSON().type !== "navigate") {
+        run(from, { instant: true });
     }
     addEventListener("pageshow", event => {
-        const slug = memory.get(LEFT);
+        const slug = memory.get(LEFT) ?? left;
         if (!event.persisted || !slug) return;
-        memory.forget(LEFT);
+        forget();
         run(slug, { instant: false });
     });
     addEventListener("popstate", () => {

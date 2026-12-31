@@ -205,6 +205,11 @@ export class Inside {
         this.stage.onPile(pile, i, pad);
     }
 
+    /** A sharper pile is not finished yet. */
+    get waits() {
+        return !!this.later;
+    }
+
     /** Draws the next sheet: one of the sharper pile, or the next one that lives. */
     refresh() {
         const { lively, later, sharp } = this;

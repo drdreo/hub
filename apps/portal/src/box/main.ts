@@ -1,5 +1,5 @@
 import { approach, land, leave, onReturn, reducedMotion, retreat, warm } from "../dive";
-import { matches, minutesText, playersText, type Mood, type Wish } from "../games";
+import { change, matches, minutesText, playersText, type Mood, type Wish } from "../games";
 import { memory } from "../memory";
 import { games } from "../shown";
 import { clamp } from "../print/space";
@@ -20,11 +20,7 @@ list.replaceChildren(
         const item = document.createElement("li");
         const link = document.createElement("a");
         if (game.url) link.href = game.url;
-        else {
-            // Not a way into a game yet, but you can pick it up and look at it.
-            link.role = "button";
-            link.className = "coming";
-        }
+        else link.className = "coming";
         link.draggable = false;
         const name = document.createElement("b");
         name.textContent = game.name;
@@ -58,6 +54,8 @@ function start(stage: Stage) {
     root.classList.add("drawn");
     const table = new Table(stage, games);
     const { boxes } = table;
+    // Not a way into a game yet, but you can pick it up and look at it.
+    for (const box of boxes) if (!box.game.url) links[box.index]!.role = "button";
     canvas.addEventListener("webglcontextlost", () => {
         if (lostAgo(LOST) < 60_000) memory.set(`${LOST}:twice`, String(Date.now()));
         memory.set(LOST, String(Date.now()));
@@ -103,31 +101,18 @@ function start(stage: Stage) {
     close.innerHTML = `<svg viewBox="0 0 26 60" aria-hidden="true"><path fill="#0005" d="M0 4 26 7V57L0 60Z"/><path fill="#f4e8cf" d="M0 1 23 4V54L0 57Z"/><path fill="#1d181a" d="M15 18 6 29 15 40V33.500L11.500 29 15 24.500Z"/></svg>`;
     document.body.append(book, close, says);
 
-    const wish: Wish = {};
-    /** The wishes in the order in which they were made. */
-    let made: (keyof Wish)[] = [];
+    let wish: Wish = {};
     const fits = (box: Box) => matches(box.game, wish);
 
-    /** One wish more or less. When no box fits, the oldest of the others is given up, so there is always a box. */
     function wishFor<K extends keyof Wish>(key: K, value: Wish[K] | undefined) {
-        const before = wish[key];
-        made = made.filter(k => k !== key);
-        if (value === undefined || value === "") delete wish[key];
-        else {
-            wish[key] = value;
-            if (!games.some(game => matches(game, { [key]: value }))) {
-                if (before === undefined) delete wish[key];
-                else {
-                    wish[key] = before;
-                    made.push(key);
-                }
-                for (const box of boxes) box.jolt.speed += 30;
-                nameField.value = wish.text ?? "";
-                return;
-            }
-            made.push(key);
+        const next = change(games, wish, key, value);
+        if (!next) {
+            for (const box of boxes) box.jolt.speed += 30;
+            nameField.value = wish.text ?? "";
+            wake();
+            return;
         }
-        while (!boxes.some(fits)) delete wish[made.shift()!];
+        wish = next;
         hand = undefined;
         showWish();
         arrange();
@@ -334,7 +319,7 @@ function start(stage: Stage) {
     }
 
     function turnBack() {
-        if (!dive || dive.way.landed) return;
+        if (!dive || dive.way.landed || dive.way.dir < 0) return;
         dive.way.turnBack();
         root.classList.add("leaving", "shown");
         if (calm) void leaveCalmly();
@@ -543,7 +528,7 @@ function start(stage: Stage) {
         };
         if (box && box !== hand) lift(box, event.pointerType !== "mouse");
         // It will be large in a moment.
-        if (box) setTimeout(() => (table.label(box, table.openSize), table.fill(box)), 30);
+        if (box) setTimeout(() => (table.label(box, table.openSize), table.fill(box), wake()), 30);
         if (box) {
             // It gives way where the finger presses.
             const { left, top, width, height } = links[boxes.indexOf(box)]!.getBoundingClientRect();
@@ -590,7 +575,7 @@ function start(stage: Stage) {
                 hand = box;
                 near = undefined;
                 table.backside(box);
-                box.playUntil = performance.now() / 1000 + 120;
+                if (!calm) box.playUntil = performance.now() / 1000 + 120;
                 aim();
             }
         }
@@ -667,11 +652,10 @@ function start(stage: Stage) {
     list.addEventListener("click", event => {
         const box = boxOf(event.target);
         if (!box) return;
-        if (dropClick) {
-            dropClick = false;
-            event.preventDefault();
-            return;
-        }
+        // Only the click that belongs to the swipe: one from the keyboard has no `detail`.
+        const swiped = dropClick && event.detail > 0;
+        dropClick = false;
+        if (swiped) return event.preventDefault();
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button) return;
         event.preventDefault();
         enter(box);
@@ -705,15 +689,16 @@ function start(stage: Stage) {
     nameField.addEventListener("focus", () => {
         if (wish.text) wishFor("text", undefined);
     });
+    /** When the last letter was typed outside of the field. A space right after it belongs to the name. */
+    let typedAt = -Infinity;
     addEventListener("keydown", event => {
         root.classList.add("keys");
         if (event.key === "Escape") {
             if (dive?.way.landed) leave();
             else if (dive) turnBack();
             else if (hand) putDown();
-            else if (made.length) {
-                for (const key of made) delete wish[key];
-                made = [];
+            else if (Object.keys(wish).length) {
+                wish = {};
                 showWish();
                 arrange();
             }
@@ -748,7 +733,15 @@ function start(stage: Stage) {
             if (next && far(next) < Infinity) links[next.index]!.focus({ preventScroll: true });
             return;
         }
-        if (box && event.key === " ") {
+        // The matchbook has its own buttons.
+        if (event.key === " " && event.target instanceof HTMLButtonElement) return;
+        const typing = !!wish.text && performance.now() - typedAt < 900;
+        if (box && event.key === "Enter" && !box.game.url) {
+            event.preventDefault();
+            refuse(box);
+            return;
+        }
+        if (box && event.key === " " && !typing) {
             // Turn it over.
             event.preventDefault();
             if (hand !== box) {
@@ -767,6 +760,7 @@ function start(stage: Stage) {
         else if (/^[\p{L}\p{N}]$/u.test(event.key) || (event.key === " " && text))
             wishFor("text", text + event.key);
         else return;
+        typedAt = performance.now();
         event.preventDefault();
         const first = boxes.find(fits);
         if (first && wish.text) links[first.index]!.focus({ preventScroll: true });
@@ -813,7 +807,14 @@ function start(stage: Stage) {
      * into a picture. So thirty boxes cost not more than five.
      */
     function liven(now: number, dt: number) {
-        if (calm || dive) return false;
+        if (dive) return false;
+        if (calm) {
+            // Nothing moves, but a box that came closer still gets its sharper sheets.
+            const box = boxes.find(box => box.inside.waits);
+            box?.inside.refresh();
+            if (box) dirty = true;
+            return false;
+        }
         if (now > nextShift) {
             nextShift = now + 3;
             const shown = boxes.filter(box => !box.spot.away && box.inside.peek.layers);
@@ -876,7 +877,7 @@ function start(stage: Stage) {
             running = false;
             return;
         }
-        requestAnimationFrame(tick);
+        const again = requestAnimationFrame(tick);
         const dt = Math.min(0.1, (ms - last) / 1000);
         last = ms;
         const now = ms / 1000;
@@ -894,6 +895,10 @@ function start(stage: Stage) {
         if (moved || dive || flicker || dirty || (alive && odd)) {
             dirty = false;
             render(ms);
+        } else if (calm && !dive) {
+            // Everything lies still until somebody does something.
+            running = false;
+            cancelAnimationFrame(again);
         }
     }
     let dirty = true;
@@ -938,7 +943,7 @@ function start(stage: Stage) {
             box.inside.cut(unit(box, box.spot.size));
         }
         if (printed < boxes.length) requestAnimationFrame(print);
-        dirty = true;
+        wake();
     };
     print();
     /** While nothing happens everything for the way in is made ready, so that the first way is as smooth as the next. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GAMES, matches, minutesText, playersText, type Game } from "./games";
+import { change, GAMES, matches, minutesText, playersText, type Game } from "./games";
 import { plainList } from "./list";
 
 const game = (over: Partial<Game> = {}): Game => ({
@@ -63,6 +63,38 @@ describe("matches", () => {
 
     it("takes any number of players when a game has no limit", () => {
         expect(matches(game({ players: [2, null] }), { players: 99 })).toBe(true);
+    });
+});
+
+describe("change", () => {
+    const games = [
+        game({ slug: "dice", players: [2, 4], minutes: [5, 15] }),
+        game({ slug: "story", players: [6, 9], minutes: [30, 60], kind: "Story", moods: ["cosy"] })
+    ];
+
+    it("adds and removes a wish", () => {
+        const wish = change(games, { players: 2 }, "mood", "loud");
+        expect(wish).toEqual({ players: 2, mood: "loud" });
+        expect(change(games, wish!, "players", undefined)).toEqual({ mood: "loud" });
+        expect(change(games, { text: "roll" }, "text", "")).toEqual({});
+    });
+
+    it("gives up the oldest wishes until a game fits", () => {
+        let wish = change(games, {}, "mood", "loud")!;
+        wish = change(games, wish, "minutes", 30)!;
+        wish = change(games, wish, "players", 6)!;
+        expect(wish).toEqual({ minutes: 30, players: 6 });
+    });
+
+    it("counts a wish that was changed as the newest", () => {
+        let wish = change(games, {}, "players", 2)!;
+        wish = change(games, wish, "mood", "loud")!;
+        wish = change(games, wish, "players", 6)!;
+        expect(wish).toEqual({ players: 6 });
+    });
+
+    it("refuses a wish that no game fits", () => {
+        expect(change(games, { players: 2 }, "text", "chess")).toBeUndefined();
     });
 });
 
