@@ -3,6 +3,7 @@
  * ten at night. Every count wakes one more flat: the lit windows are the count. At ten somebody hangs a bedsheet
  * out that says what to do. Owe drahn turns the music down and the house goes back to sleep, window by window.
  */
+import { fonts } from "./google.ts";
 import { ToneMappingMode } from "postprocessing";
 import {
     AdditiveBlending,
@@ -36,7 +37,6 @@ import {
     clamp,
     cyl,
     fbm,
-    fonts,
     Framer,
     lathe,
     M4,
@@ -53,7 +53,7 @@ import {
     smooth,
     Swing,
     TAU
-} from "./kit.ts";
+} from "../../src/places/kit.ts";
 
 const STEP = (20 * Math.PI) / 180,
     ZERO = Math.PI / 2 + (30 * Math.PI) / 180,

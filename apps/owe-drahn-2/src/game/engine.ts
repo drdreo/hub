@@ -34,25 +34,38 @@ export interface State {
     round: number;
     rolls: number;
 }
+/** `hold`: something else has to happen before the next round, even if everybody is ready. Only the table knows what. */
+type Hold = { hold?: boolean };
 export type Action =
-    | { type: "join"; id: string; name: string; bot?: boolean; /** The one they want. */ look?: number }
-    | { type: "leave"; id: string }
-    | { type: "connection"; id: string; connected: boolean }
-    | { type: "ready"; id: string; ready: boolean }
+    | ({
+          type: "join";
+          id: string;
+          name: string;
+          bot?: boolean;
+          /** The one they want. */ look?: number;
+      } & Hold)
+    | ({ type: "leave"; id: string } & Hold)
+    | ({ type: "connection"; id: string; connected: boolean } & Hold)
+    /** In the lobby, or for the next round right after the last one. */
+    | ({ type: "ready"; id: string; ready: boolean } & Hold)
     /** Somebody changed the chips per round, which are kept outside: everybody else has to agree again. */
     | { type: "stake"; id: string }
     | { type: "roll"; id: string; throw?: Throw }
     | { type: "owe"; id: string }
     | { type: "choose"; id: string; target: string }
-    | { type: "reset" };
+    | ({ type: "reset" } & Hold)
+    /** Whatever held the start is out of the way. */
+    | { type: "go" };
 
+/** The turn clock played for somebody who is there. The table adds this, the rules know no clocks. */
+type Slept = { slept?: true };
 export type GameEvent =
     | { type: "joined"; id: string }
     | { type: "left"; id: string; name: string }
     | { type: "readied"; id: string; ready: boolean }
     | { type: "started"; first: string; round: number }
     /** `counted` is false for a 3: it is free. `seed` drives the replayed throw. */
-    | {
+    | ({
           type: "rolled";
           id: string;
           die: number;
@@ -62,10 +75,10 @@ export type GameEvent =
           bust: boolean;
           throw: Throw;
           seed: number;
-      }
+      } & Slept)
     | { type: "died"; id: string; total: number; livesLost: number; alive: number }
-    | { type: "owed"; id: string; from: number; lives: number }
-    | { type: "chose"; id: string; target: string }
+    | ({ type: "owed"; id: string; from: number; lives: number } & Slept)
+    | ({ type: "chose"; id: string; target: string } & Slept)
     | { type: "turn"; id: string; from: string | null; why: "start" | "next" | "chosen" }
     | { type: "over"; winner: string }
     | { type: "reset" };
@@ -85,6 +98,22 @@ export const newState = (): State => ({
 });
 export const player = (s: State, id: string | null) => s.players.find(p => p.id === id);
 export const alive = (s: State) => s.players.filter(p => p.lives > 0);
+/** Whom the next round waits for. Whoever is away plays along without being asked. */
+export const present = (s: State) => s.players.filter(p => p.bot || p.connected);
+/** Between rounds: nobody is missing any more. After a round nobody waits for whoever is away. */
+const allReady = (s: State) => {
+    const here = present(s);
+    return (
+        s.phase !== "playing" &&
+        here.length > 1 &&
+        (s.phase === "over" ? here : s.players).every(p => p.ready)
+    );
+};
+/** The same at a table with a person. Bots are always ready, and left alone they wait for one. */
+export const allIn = (s: State) => allReady(s) && present(s).some(p => !p.bot);
+/** The round goes on without the people at the table: all of them are dead. */
+export const onlyBots = (s: State) =>
+    s.phase === "playing" && s.players.some(p => !p.bot) && alive(s).every(p => p.bot);
 export const canOwe = (s: State, id: string) =>
     s.phase === "playing" &&
     s.turn === id &&
@@ -135,17 +164,22 @@ export function step(prev: State, a: Action, rng: Rng): { state: State; events: 
         }
         return true;
     };
-    /** The last missing "ready" can also come from a bot sitting down or from the only one not ready leaving. */
+    /**
+     * The last missing "ready" can also come from a bot sitting down, or from the only one not ready leaving or
+     * dropping.
+     */
     const startIfReady = () => {
-        if (s.phase !== "lobby" || s.players.length < 2 || !s.players.every(x => x.ready)) return;
-        // Bots are always ready. Left alone they wait for a person.
-        if (a.type !== "ready" && s.players.every(x => x.bot)) return;
+        if ("hold" in a && a.hold) return;
+        if (!allIn(s) && !(a.type === "ready" && allReady(s))) return;
         s.phase = "playing";
         s.round++;
         s.total = 0;
         s.rolls = 0;
         s.winner = null;
-        for (const x of s.players) x.lives = START_LIVES;
+        for (const x of s.players) {
+            x.lives = START_LIVES;
+            x.ready = x.bot; // used up: the round after this one needs a new yes
+        }
         const first = s.players[int(rng, s.players.length)]!.id;
         ev.push({ type: "started", first, round: s.round });
         pass(null, first, "start");
@@ -186,10 +220,11 @@ export function step(prev: State, a: Action, rng: Rng): { state: State; events: 
         }
         case "connection":
             must(a.id).connected = a.connected;
+            startIfReady();
             break;
         case "ready": {
             const p = must(a.id);
-            if (s.phase !== "lobby") fail("The round is already running.");
+            if (s.phase === "playing") fail("The round is already running.");
             p.ready = a.ready;
             ev.push({ type: "readied", id: p.id, ready: p.ready });
             startIfReady();
@@ -271,11 +306,17 @@ export function step(prev: State, a: Action, rng: Rng): { state: State; events: 
             s.winner = null;
             for (const p of s.players) {
                 p.lives = START_LIVES;
-                p.ready = p.bot;
+                // Who wanted another round still does. Who is away at the end plays along, so nobody has to wait for
+                // them.
+                p.ready ||= p.bot || !p.connected;
             }
             ev.push({ type: "reset" });
+            startIfReady();
             break;
         }
+        case "go":
+            startIfReady();
+            break;
     }
     return { state: s, events: ev };
 }

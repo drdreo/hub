@@ -124,10 +124,15 @@ func TestTwoWaysOutOfAnOffer(t *testing.T) {
 }
 
 func TestBetsCloseWhenTheRoundStarts(t *testing.T) {
-	s, a, b, c := playing(t, func(s *seated, a, b, c interfaces.Client) {
-		s.bet(a, b, 5)
-		s.must(b, M{"t": "bet", "target": "s3", "amount": 5})
-	})
+	s := open(t)
+	a, _, _ := s.join("a", "")
+	b, _, _ := s.join("b", "")
+	c, _, _ := s.join("c", "")
+	s.bet(a, b, 5)
+	s.must(b, M{"t": "bet", "target": "s3", "amount": 5})
+	s.ready(a, b, c)
+	s.g.tick(s.room, s.t, time.Now().Add(answerTime+time.Second))
+	s.phase("playing", 1)
 	if on, open := s.t.extras.Bets[0].Status, s.t.extras.Bets[1].Status; on != "on" || open != "void" {
 		t.Fatalf("want the taken bet on and the open one off, got %s and %s", on, open)
 	}
@@ -260,5 +265,37 @@ func TestFacesTravelWithTheJoin(t *testing.T) {
 	s.g.OnClientJoin(c, s.room, interfaces.CreateRoomOptions{PlayerName: "Resi", Options: options})
 	if p := s.t.state.Players[0]; p.Look != 5 || p.Name != "Resi" {
 		t.Fatalf("got %+v", p)
+	}
+}
+
+func TestThePlaceIsPickedInTheLobby(t *testing.T) {
+	s := open(t)
+	a, _, _ := s.join("a", "")
+	b, _, _ := s.join("b", "")
+	s.must(a, M{"t": "ready", "ready": true})
+	s.must(b, M{"t": "place", "place": "club"})
+	if x := last(t, a, "extras")["extras"].(Extras); x.Place != "club" {
+		t.Fatalf("a sees %q", x.Place)
+	}
+	if !s.t.state.player("s1").Ready {
+		t.Error("another place costs nothing, so nobody has to agree again")
+	}
+	late, _, _ := s.join("late", "")
+	if x := last(t, late, "welcome")["extras"].(Extras); x.Place != "club" {
+		t.Errorf("whoever comes later sees %q", x.Place)
+	}
+	for _, id := range []string{"Club", "a b", "<b>", "../bar", "abcdefghijklmnopq"} {
+		if s.say(a, M{"t": "place", "place": id}) == nil {
+			t.Errorf("a place called %q", id)
+		}
+	}
+	s.must(a, M{"t": "place", "place": ""})
+	if s.t.extras.Place != "" {
+		t.Error("the choice cannot be taken back")
+	}
+	s.must(b, M{"t": "ready", "ready": true})
+	s.must(late, M{"t": "ready", "ready": true})
+	if s.say(a, M{"t": "place", "place": "bar"}) == nil {
+		t.Error("the table moved in the middle of a round")
 	}
 }

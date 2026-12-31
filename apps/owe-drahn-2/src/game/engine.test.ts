@@ -47,6 +47,20 @@ describe("owe drahn rules", () => {
         s = run(s, { type: "leave", id: "p1" }).state;
         expect([s.phase, s.winner]).toEqual(["over", "p2"]);
     });
+    it("starts the next round straight away once everybody who is there is ready", () => {
+        const say = (s: State, id: string) => run(s, { type: "ready", id, ready: true });
+        let s = run({ ...table(), total: 15 }, { type: "roll", id: "p0" }).state;
+        expect(() => say(s, "p0")).toThrow("already running");
+        s = run({ ...s, total: 15 }, { type: "roll", id: "p1" }).state;
+        expect([s.phase, s.players.map(p => p.ready)]).toEqual(["over", [false, false, false]]);
+        s = run(s, { type: "connection", id: "p1", connected: false }).state;
+        s = say(s, "p0").state;
+        expect(s.phase).toBe("over");
+        const r = say(s, "p2");
+        expect(r.events.map(e => e.type)).toEqual(["readied", "started", "turn"]);
+        expect(r.state).toMatchObject({ phase: "playing", round: 2, winner: null });
+        expect(r.state.players.map(p => p.lives)).toEqual([6, 6, 6]);
+    });
     it("seats a full house, turns the next one away, and still finds one survivor", () => {
         let s = newState();
         for (let i = 0; i < MAX_PLAYERS; i++)

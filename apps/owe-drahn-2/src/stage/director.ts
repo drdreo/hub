@@ -64,11 +64,13 @@ export class Director {
         const dt = this.clock.tick(realDt);
         if (this.live) for (const a of this.acts) a.update?.(dt, this.clock.t, this.ctx);
         this.rig.update(dt, this.clock.t);
-        this.stage.composer.render(realDt);
+        if (!this.stage.covered) this.stage.composer.render(realDt);
     }
     receive(m: ServerMsg) {
         if (m.t === "welcome") {
             this.me.value = m.you;
+            // The clock of another table says nothing about this one.
+            this.deadline.value = m.deadlineIn == null ? null : Date.now() + m.deadlineIn;
             this.jump(m.state);
         } else if (m.t === "update") {
             this.deadline.value = m.deadlineIn === null ? null : Date.now() + m.deadlineIn;
@@ -80,7 +82,10 @@ export class Director {
             for (const a of this.acts) a.signal?.(m.from, m.kind, m.data, this.ctx);
         else if (m.t === "error") {
             this.error.value = m.message;
-            setTimeout(() => (this.error.value = null), 2600);
+            setTimeout(() => {
+                // Something else may be wrong by now.
+                if (this.error.value === m.message) this.error.value = null;
+            }, 2600);
         }
     }
     private jump(s: State) {

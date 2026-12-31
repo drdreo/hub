@@ -8,15 +8,19 @@ import {
     MeshStandardMaterial,
     Quaternion,
     SRGBColorSpace,
+    Vector3,
     type Texture
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { faceUp } from "../../src/acts/base/index.ts";
+import { BEATS } from "../../src/moments/beats.ts";
+import { buzz } from "../../src/moments/call.ts";
+import { calm, mix } from "../../src/places/kit.ts";
 import type { Act, Ctx, View } from "../../src/stage/act.ts";
 import { ease } from "../../src/stage/clock.ts";
 import { lookColour } from "../drumherum/faces.tsx";
-import { STRIKES, strike } from "../dice/audio.ts";
-import { seatSize } from "../stube/spindel.ts";
+import { STRIKES, strike } from "../../src/stage/audio.ts";
+import { seatSize } from "../../src/places/ring.ts";
 import { faceSvg } from "./face-svg.tsx";
 
 const W = 1.75,
@@ -32,6 +36,16 @@ interface Mat {
     /** The die that shows how many lives are left. It really gets turned. */ die: Mesh;
     lives: number;
     /** 0..1 while it is being turned. */ turn: number;
+    /** How high it is in the air, 0..1. */ lift: number;
+    /** 0 = at its owner's, 1 = in the middle of the table, where nobody can miss it. */ show: number;
+    /** 0..1: another player's die only comes to the table while it is turned. */ out: number;
+    /** Jumping on the seat: height and speed. */ hop: number;
+    v: number;
+}
+/** What other acts may ask of the mats. In `shared.mats`, treat as optional. */
+export interface MatsHandle {
+    /** The middle of somebody's picture. */ at(id: string): Vector3 | null;
+    /** Somebody knocked at this seat. */ hop(id: string, power?: number): void;
 }
 const DIE = 0.72,
     PIPS = ["", "4", "08", "048", "0268", "02468", "035268"];
@@ -53,7 +67,8 @@ const lifeSides = () =>
         map.colorSpace = SRGBColorSpace;
         return new MeshStandardMaterial({ map, roughness: 0.55 });
     });
-const Q = new Quaternion();
+const Q = new Quaternion(),
+    AXIS = new Vector3();
 const loaded = new Map<string, Promise<Texture>>();
 /** A printed mat, slightly worn, with the face in the middle. */
 function print(look: number, dead: boolean) {
@@ -95,11 +110,24 @@ function print(look: number, dead: boolean) {
     return t;
 }
 
+/** A box with the printed side drawn last, so a mat takes two draw calls and not six. With thirty people that counts. */
+function cardboard() {
+    const g = new BoxGeometry(W, W, 0.09),
+        i = [...g.getIndex()!.array],
+        printed = i.splice(24, 6);
+    g.setIndex([...i, ...printed]);
+    g.clearGroups();
+    g.addGroup(0, 30, 0);
+    g.addGroup(30, 6, 1);
+    return g;
+}
+
 export function mats(): Act {
     const all = new Map<string, Mat>(),
         paper = new MeshStandardMaterial({ color: "#cbb893", roughness: 0.95 }),
         warm = new Color("#ffb060"),
         cube = new RoundedBoxGeometry(DIE, DIE, DIE, 3, 0.11),
+        board = cardboard(),
         sides = lifeSides();
     const dress = (m: Mat, look: number, dead: boolean) => {
         m.look = look;
@@ -110,7 +138,10 @@ export function mats(): Act {
             m.front.needsUpdate = true;
         });
     };
+    /** Counts the jumps to another state, so that a die in the air does not land in the wrong round. */
+    let run = 0;
     const place = (v: View, ctx: Ctx, snap: boolean) => {
+        if (snap) run++;
         for (const [id, m] of all)
             if (!v.players.some(p => p.id === id)) {
                 m.g.removeFromParent();
@@ -127,14 +158,7 @@ export function mats(): Act {
                         emissive: warm,
                         emissiveIntensity: 0
                     }),
-                    card = new Mesh(new BoxGeometry(W, W, 0.09), [
-                        paper,
-                        paper,
-                        paper,
-                        paper,
-                        front,
-                        paper
-                    ]);
+                    card = new Mesh(board, [paper, front]);
                 card.castShadow = card.receiveShadow = true;
                 card.position.y = W / 2;
                 const g = new Group();
@@ -151,7 +175,12 @@ export function mats(): Act {
                     fall: p.lives ? 0 : 1,
                     die,
                     lives: p.lives,
-                    turn: 0
+                    turn: 0,
+                    lift: 0,
+                    show: 0,
+                    out: 0,
+                    hop: 0,
+                    v: 0
                 };
                 all.set(p.id, m);
                 ctx.stage.scene.add(g, die);
@@ -161,13 +190,27 @@ export function mats(): Act {
             if (snap) {
                 m.fall = dead ? 1 : 0;
                 m.lives = p.lives;
-                m.turn = 0;
+                m.turn = m.lift = m.show = m.out = m.hop = m.v = 0;
             }
         }
     };
     const redo = (_: unknown, ctx: Ctx) => place(ctx.view(), ctx, false);
+    const hop = (m: Mat, power: number) => {
+        if (!calm && !m.dead) m.v = Math.max(m.v, power);
+    };
+    const handle: MatsHandle = {
+        at: id => {
+            const m = all.get(id);
+            return m ? m.card.getWorldPosition(new Vector3()) : null;
+        },
+        hop: (id, power = 4.6) => {
+            const m = all.get(id);
+            if (m) hop(m, power);
+        }
+    };
     return {
         name: "mats",
+        init: ctx => void (ctx.shared["mats"] = handle),
         sync: (v, ctx) => place(v, ctx, true),
         on: {
             joined: redo,
@@ -180,20 +223,50 @@ export function mats(): Act {
             async owed(e, ctx) {
                 const m = all.get(e.id);
                 if (!m) return;
-                // Up, over by one face, and down on the wood. This is what the game is called after.
-                await ctx.clock.wait(120);
-                await ctx.clock.tween(620, k => (m.turn = k), ease.inOut);
+                const mine = e.id === ctx.me(),
+                    { clock } = ctx,
+                    pan = ctx.seat(e.id).pos.x / 6;
+                // Up for everybody to see, over by one face, and down with the whole hand. The game is called after this.
+                const my = run;
+                strike(STRIKES.rattle, 0.3, pan);
+                m.out = 1;
+                if (calm) {
+                    // No tricks in the air: it lies there, and then it shows one less.
+                    m.show = 1;
+                    await clock.wait(BEATS.slam);
+                } else {
+                    await clock.tween(260, k => my === run && (m.lift = m.show = k), ease.out);
+                    await clock.tween(230, k => my === run && (m.turn = k), ease.inOut);
+                    if (my !== run) return;
+                    m.lives = e.lives;
+                    m.turn = 0;
+                    await clock.wait(BEATS.slam - 260 - 230 - 90);
+                    await clock.tween(90, k => my === run && (m.lift = 1 - k), ease.in);
+                }
+                if (my !== run) return;
                 m.lives = e.lives;
-                m.turn = 0;
-                strike(STRIKES.wood, 0.7, ctx.seat(e.id).pos.x / 6);
-                if (e.id === ctx.me()) navigator.vibrate?.(18);
+                strike(STRIKES.slam, 1, pan * 0.5);
+                // The table jumps, and everything that stands around it.
+                for (const o of all.values()) hop(o, o === m ? 3.4 : 1.9);
+                if (!calm) buzz(mine ? 70 : 30);
+                // It lies there until everybody has read it, then its owner takes it back.
+                void clock.wait(520).then(async () => {
+                    await clock.tween(calm ? 1 : 280, k => {
+                        if (my !== run) return;
+                        m.show = 1 - k;
+                        m.lift = Math.sin(k * Math.PI) * 0.4;
+                    });
+                    if (my === run) m.show = m.lift = m.out = 0;
+                });
             },
             async died(e, ctx) {
                 const m = all.get(e.id);
                 if (!m) return;
-                await ctx.clock.wait(520);
+                const my = run;
+                await ctx.clock.wait(300);
                 // Over it goes, with one bounce.
-                await ctx.clock.tween(620, k => (m.fall = k), ease.bounce);
+                await ctx.clock.tween(560, k => my === run && (m.fall = k), ease.bounce);
+                if (my !== run) return;
                 dress(m, m.look, true);
             }
         },
@@ -206,12 +279,15 @@ export function mats(): Act {
                 const s = ctx.seat(id),
                     mine = v.turn === id && v.phase === "playing",
                     won = v.phase === "over" && v.winner === id;
+                m.v -= 30 * dt;
+                m.hop += m.v * dt;
+                if (m.hop <= 0) [m.hop, m.v] = [0, m.v < -2.4 ? -m.v * 0.34 : 0];
                 m.up += ((mine || won ? 1 : 0) - m.up) * Math.min(1, dt * 7);
                 m.g.scale.setScalar(size);
                 m.g.position
                     .copy(s.pos)
                     .addScaledVector(s.inward, m.up * 0.35)
-                    .setY(-0.8 + m.up * 0.42);
+                    .setY(-0.8 + m.up * 0.42 + m.hop);
                 // Turned towards the table, but mostly towards whoever is looking.
                 const home = Math.atan2(s.inward.x, s.inward.z),
                     look = Math.atan2(cam.x - s.pos.x, cam.z - s.pos.z);
@@ -228,15 +304,23 @@ export function mats(): Act {
                 );
                 m.card.position.y = (W / 2) * Math.cos(m.fall * 1.45) + 0.05 - m.fall * 0.12;
                 m.front.emissiveIntensity = m.dead ? 0 : 0.05 + m.up * 0.3;
-                // Only my own die lies on the table. The others have theirs on the name tag.
-                const d3 = m.die;
-                d3.visible = id === ctx.me() && m.lives > 0 && !m.dead;
-                d3.position.set(1.62, DIE / 2, 4.12);
+                // Only my own die lies on the table. The others bring theirs when they turn it.
+                const d3 = m.die,
+                    own = id === ctx.me();
+                d3.visible = own ? m.lives > 0 && !m.dead : m.out > 0;
+                if (!d3.visible) continue;
+                const big = mix(own ? 1 : 0.75, 2.1, m.show);
+                d3.scale.setScalar(big);
+                if (own) d3.position.set(1.62, 0, 4.12);
+                else d3.position.copy(s.pos).setY(0);
+                // The cup stands in front of its owner, so the far side of the middle is free.
+                d3.position.lerp(AXIS.copy(s.inward).multiplyScalar(own ? 1.5 : 0.9), m.show);
+                d3.position.y = (DIE / 2) * big + m.lift * 1.7;
                 d3.quaternion.copy(faceUp(Math.max(1, m.lives)));
-                if (m.turn) {
-                    d3.quaternion.slerp(Q.copy(faceUp(Math.max(1, m.lives - 1))), m.turn);
-                    d3.position.y += Math.sin(m.turn * Math.PI) * 1.1;
-                }
+                if (m.turn) d3.quaternion.slerp(Q.copy(faceUp(Math.max(1, m.lives - 1))), m.turn);
+                // In the air it leans towards whoever watches, so they can read it.
+                if (m.lift)
+                    d3.quaternion.premultiply(Q.setFromAxisAngle(AXIS.set(1, 0, 0), m.lift * 0.5));
             }
         }
     };

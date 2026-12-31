@@ -53,6 +53,9 @@ export interface HandOpts {
     /** Someone throws for fun in the lobby. */ toy(id: string, r: Roll): void;
     /** Read a throw from the last moments of the drag. Return null to put it back down. */
     read?(trail: Trail, h: Hold): Throw | null;
+    /** Touched and let go at once. True throws it, false puts it back down. */
+    tap?(h: Hold): boolean;
+    /** Touched by somebody who may not throw right now. */ poke?(): void;
     /** Take over a drag that starts while nothing can be thrown. */
     other?(phase: "down" | "move" | "up", e: PointerEvent, p: Vector3): boolean;
 }
@@ -115,6 +118,7 @@ export class Hand {
     private sent = 0;
     private mouse: PointerEvent | null = null;
     private fidget = 0;
+    private began = { x: 0, y: 0, t: 0 };
     /** A throw is being shown: nobody else may fidget with the die. */ locked = false;
     /** True once the player has thrown by hand. */ learned = false;
     constructor(
@@ -157,7 +161,9 @@ export class Hand {
             this.ctx.stage.renderer.domElement.setPointerCapture(e.pointerId);
             return;
         }
-        if (!me || !mayThrow(this.ctx, me) || !this.near(e)) return;
+        if (!me || !this.near(e)) return;
+        if (!mayThrow(this.ctx, me)) return void this.o.poke?.();
+        this.began = { x: e.clientX, y: e.clientY, t: e.timeStamp };
         this.pointer = e.pointerId;
         this.ctx.stage.renderer.domElement.setPointerCapture(e.pointerId);
         const now = this.ctx.clock.t;
@@ -223,10 +229,27 @@ export class Hand {
         this.hold = null;
         if (!h) return;
         this.log(e);
-        const t = cancelled || !how ? null : (this.o.read ?? readFlick)(this.trail, h);
+        const b = this.began,
+            tapped =
+                !!this.o.tap &&
+                !cancelled &&
+                e.timeStamp - b.t < 350 &&
+                Math.hypot(e.clientX - b.x, e.clientY - b.y) < 14,
+            t =
+                cancelled || !how
+                    ? null
+                    : !tapped
+                      ? (this.o.read ?? readFlick)(this.trail, h)
+                      : this.o.tap!(h)
+                        ? {
+                              angle: (Math.random() - 0.5) * 0.8,
+                              power: 0.35 + Math.random() * 0.4,
+                              spin: Math.random() * 2 - 1
+                          }
+                        : null;
         if (!t) {
-            this.ctx.send({ t: "signal", kind: "dice:drop" });
-            this.o.drop?.(h);
+            this.ctx.send({ t: "signal", kind: tapped ? "dice:tap" : "dice:drop" });
+            if (!tapped) this.o.drop?.(h);
             return;
         }
         this.learned = true;
@@ -267,10 +290,11 @@ export class Hand {
             this.hold.at.copy(p);
             this.hold.seen = now;
             this.hold.shake = num(data?.s, 0, 1);
-        } else if (kind === "dice:drop" && this.hold?.id === from) {
+        } else if ((kind === "dice:drop" || kind === "dice:tap") && this.hold?.id === from) {
             const h = this.hold;
             this.hold = null;
-            this.o.drop?.(h);
+            if (kind === "dice:tap" && this.o.tap) this.o.tap(h);
+            else this.o.drop?.(h);
         } else if (kind === "dice:toy" && mayThrow(this.ctx, from) === "toy") {
             this.hold = null;
             const t = data?.throw ?? {};

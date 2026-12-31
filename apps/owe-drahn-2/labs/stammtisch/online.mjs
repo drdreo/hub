@@ -105,12 +105,16 @@ async function friends() {
     ok(!(await b.getByText("your friends are made up").count()), "nobody is made up");
     await act(a, "ready").click();
     await until(b, "one is ready", () => game.view.value.players[0].ready);
-    await button(b, "Raise the stake").click();
+    await button(b, /Change the stake/).tap();
+    await button(b, "Raise the stake").tap();
     await until(
         a,
         "a new stake shows up for everybody, and has to be agreed to",
         () => extras.stake.value === 10 && !game.view.value.players[0].ready
     );
+    ok(await a.getByText("Resi made it 10 chips. Still in?").isVisible(), "together with who it was");
+    ok((await act(a, "ready").textContent()) === "Passt, 10 chips", "and what a yes means now");
+    await button(b, "Done").tap();
     // Bets are made here, before the round.
     await button(b, "Bet against Gustl").tap();
     await button(b, "5 chips").tap();
@@ -134,20 +138,26 @@ async function friends() {
         () => game.view.value.phase === "playing" && !game.view.value.busy
     );
 
-    await b.locator(".zs-tabs button", { hasText: "Bets" }).tap();
-    ok(await b.locator(".zs-slip li", { hasText: "running" }).isVisible(), "the bet can be watched");
+    await b.waitForTimeout(400);
+    ok(await b.locator(".pl-tag .pl-bet").isVisible(), "the bet sticks to who it is against");
+    await b.evaluate(() => document.querySelector(".pl-row .more").click());
+    await b.getByRole("tab", { name: "Bets" }).tap();
+    ok(await b.locator(".zs-slip li.on").isVisible(), "the bet can be watched");
     ok(!(await b.locator(".zs-slip .go").count()), "but nobody can make a new one");
     await shot(b, "watching-bets");
 
     const c = await person("Zenzi", PHONE, `/${link}`);
     await c.getByLabel("They call you").fill("Zenzi");
-    await button(c, "Sit down").click();
+    await c.getByText("They're mid-round.").waitFor({ timeout: 12000 });
+    ok(true, "the invitation says that they are playing already");
+    await button(c, "Come in and watch").click();
     await c.getByText("You're watching.").waitFor({ timeout: 8000 });
     ok(true, "whoever comes too late watches");
     await c.waitForTimeout(400);
     await shot(c, "watching");
 
-    await a.locator(".zs-tabs button", { hasText: "Heckle" }).click();
+    await a.getByRole("button", { name: "more", exact: true }).click();
+    await a.getByRole("tab", { name: "Heckle" }).click();
     await button(a, "Oida!").click();
     await b.locator(".zs-fling.say", { hasText: "Oida!" }).waitFor({ timeout: 4000 });
     ok(true, "a heckle arrives");
@@ -165,7 +175,14 @@ async function friends() {
         s => game.me.value === s,
         seat
     );
-    ok(await a.locator(".zu").isHidden(), "without the lobby in the way");
+    ok(
+        await a
+            .locator(".zu")
+            .waitFor({ state: "hidden", timeout: 3000 })
+            .then(() => true)
+            .catch(() => false),
+        "without the lobby in the way"
+    );
 
     // Nobody turns it down, so somebody falls soon. That is the end of a round for two.
     let end = Date.now() + 60_000;
@@ -208,7 +225,7 @@ async function bots() {
     await button(a, "Make a table").click();
     await until(a, "one more sits down alone", () => game.view.value.players.length === 1);
     for (const n of [2, 3]) {
-        await button(a, `Seat ${n} is free`).tap();
+        await button(a, /Put a bot/).tap();
         await until(a, `bot ${n - 1} sits down`, n => game.view.value.players.length === n, n);
     }
     const [, first, second] = (await see(a)).players;
@@ -282,9 +299,49 @@ async function goodbye() {
     ok(await button(b, "Make a table").isVisible(), "leaving a round leads back to the front door");
 }
 
+/** Links that are old, wrong or opened twice. */
+async function links() {
+    const a = await person("Mizzi", PHONE, "/?room=knodl-wotschen");
+    ok(await a.getByText("That link has a typo.").isVisible(), "a link with a typo says so");
+    await button(a, "Knödl-Watschn?").tap();
+    ok((await a.getByLabel("or sit down at one").inputValue()) === "Knödl-Watschn", "and is corrected");
+    const word = `/?room=${["alm", "kren", "radi", "speck"][Date.now() % 4]}-zniachtl`;
+    await a.goto(base + word);
+    await a.getByText("any more. Open it again?").waitFor({ timeout: 6000 });
+    ok(true, "a table without anybody says so");
+    await button(a, "Open it again").tap();
+    await until(a, "and can be opened again", () => game.view.value.players.length === 1);
+    const suggested = (await see(a)).players[0].name;
+    ok(suggested, `one tap is enough, the name is made up: ${suggested}`);
+
+    // The same link once more, in another tab of the same browser.
+    const seat = (await see(a)).me,
+        tab = await a.context().newPage();
+    await tab.goto(base + word);
+    await tab.waitForFunction(() => window.game);
+    await until(tab, "the link opened twice leads back to the seat", s => game.me.value === s, seat);
+    await a.getByText("You're sitting over there now.").waitFor({ timeout: 4000 });
+    ok(true, "and the first tab knows");
+    ok((await see(tab)).players.length === 1, "without a ghost at the table");
+    await button(a, "Sit here again").tap();
+    await until(a, "the seat comes back", s => game.me.value === s, seat);
+    await tab.getByText("You're sitting over there now.").waitFor({ timeout: 4000 });
+    const other = await a.context().newPage();
+    await other.goto(`${base}${word}&guest`);
+    await other.getByText(`${suggested} is there already`).waitFor({ timeout: 6000 });
+    await button(other, "Sit down").click();
+    await until(a, "two people can share a device", () => game.view.value.players.length === 2);
+
+    // Where to play is up to everybody.
+    await other.locator(".zu-place").click();
+    await button(other, /^Riesenrad/).click();
+    await until(a, "somebody picks a place", () => extras.place.value === "riesenrad");
+    ok(await a.getByText("says: off to the Riesenrad").isVisible(), "and everybody hears who");
+}
+
 const t0 = Date.now();
 await Promise.all(
-    [friends, bots, goodbye].map(f =>
+    [friends, bots, goodbye, links].map(f =>
         f().catch(e => ok(false, `${f.name} stopped: ${e.message.split("\n").slice(0, 3).join(" ")}`))
     )
 );

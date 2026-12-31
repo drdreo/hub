@@ -34,8 +34,9 @@ schadenfreude among friends. It should be funny, tense and a bit mean. It is pla
 - Make several **takes**: really different ideas, not colour variants. `takeId()` reads `?v=a|b|c`.
 - Any HUD button you make carries `data-act="ready|roll|owe|choose"`, so the robot can play it. If your input is a gesture, keep
   a button as well.
-- Beats have a budget, because the server waits for them: `rolled`+`settled` 3.4 s, `died` 2.6 s, `owed` 2.4 s, `chose` 0.9 s,
-  `turn` 0.7 s, `started` 1.8 s. Plain rolls at a low count should be much quicker than the budget. This game is played fast.
+- Beats have a budget, because the server waits for them: `rolled`+`settled` 1.3 s below 10, 2.7 s from 10 up, 3.2 s when it
+  kills or the count stands on 15, `died` 1.5 s, `owed` 1.3 s, `chose` 0.6 s, `turn` 0.5 s, `started` 1.8 s. Whoever takes
+  longer makes the screens fall behind. The numbers live in `src/net/room.ts` and the server's `handler.go`.
 
 `lab.json` describes your takes to the gallery: `{ "title", "by", "takes": [{ "id", "title", "pitch", "try" }] }`. `pitch` is one
 plain sentence on the idea, `try` is one sentence telling the player what to do to see it at its best.
