@@ -1,0 +1,22 @@
+{
+    "name": "portal",
+    "$schema": "../../node_modules/nx/schemas/project-schema.json",
+    "projectType": "application",
+    "sourceRoot": "apps/portal/src",
+    "targets": {
+        "build": {
+            "configurations": {
+                "production": { "args": ["--mode=production"] },
+                "test": { "args": ["--mode=test"] }
+            },
+            "defaultConfiguration": "production"
+        },
+        "deploy": {
+            "executor": "@hub/plugin:cloudflare",
+            "options": {
+                "buildTarget": "portal:build:production",
+                "config": "apps/portal/wrangler.jsonc"
+            }
+        }
+    }
+}

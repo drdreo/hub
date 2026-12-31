@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual" />
+        <meta
+            name="theme-color"
+            content="#ffc21a" />
+        <title>drdreo games</title>
+        <meta
+            name="description"
+            content="All games of drdreo. Pick a box, look inside, play." />
+        <meta
+            property="og:title"
+            content="drdreo games" />
+        <meta
+            property="og:description"
+            content="Pick a box, look inside, play." />
+        <meta
+            property="og:url"
+            content="https://hub.drdreo.com/" />
+        <meta
+            property="og:image"
+            content="https://hub.drdreo.com/preview.jpg" />
+        <meta
+            name="twitter:card"
+            content="summary_large_image" />
+        <link
+            rel="icon"
+            href="/icon.svg"
+            type="image/svg+xml" />
+        <link
+            rel="stylesheet"
+            href="/src/box/style.css" />
+        <script>
+            if (/[?&]table=teal\b/.test(location.search))
+                document.documentElement.dataset.table = "teal";
+            // Somebody comes back from a game: the first paint is still inside of its box, not the table.
+            try {
+                const from = sessionStorage.getItem("portal:left");
+                const how = performance.getEntriesByType("navigation")[0];
+                if (from && how && how.type !== "navigate") {
+                    document.documentElement.classList.add("inside");
+                    document.documentElement.style.background =
+                        sessionStorage.getItem("portal:colour") || "";
+                }
+            } catch {
+                // Without storage the page starts on the table.
+            }
+        </script>
+    </head>
+    <body>
+        <h1>Games</h1>
+        <ul id="games">
+            <!-- games -->
+        </ul>
+        <script
+            type="module"
+            src="/src/box/main.ts"></script>
+    </body>
+</html>
