@@ -19,6 +19,7 @@ type Move struct {
 type strategy struct {
 	minPlayers, maxPlayers int  // maxPlayers 0 is no limit
 	useToken               bool // reconnects with a token, like the client of the game
+	joinOptions            any  // sent by everybody who joins, may be nil
 	next                   func(p *Player, t *Table) Move
 	outcome                func(p *Player) string // empty while the game runs
 }
@@ -28,7 +29,7 @@ var strategies = map[string]strategy{
 	"owedrahn":  {minPlayers: 2, useToken: true, next: oweDrahnMove, outcome: oweDrahnOutcome},
 	"dicegame":  {minPlayers: 2, maxPlayers: 2, next: diceGameMove, outcome: diceGameOutcome},
 	"tictactoe": {minPlayers: 2, maxPlayers: 2, next: ticTacToeMove, outcome: ticTacToeOutcome},
-	"tellit":    {minPlayers: 2, next: tellItMove, outcome: tellItOutcome},
+	"tellit":    {minPlayers: 2, joinOptions: map[string]any{"look": 3}, next: tellItMove, outcome: tellItOutcome},
 }
 
 // read decodes the newest message of a type and reports if there was one
@@ -198,17 +199,15 @@ func ticTacToeOutcome(p *Player) string {
 	return s.Players[s.Winner].Symbol + " won"
 }
 
-// tellItTurns is how many texts each user writes before voting to finish
-const tellItTurns = 3
+const (
+	tellItTurns = 3 // how many texts each user writes before voting to finish
+	tellItPlace = "forest"
+)
 
 func tellItMove(p *Player, t *Table) Move {
 	var game struct{ Status string }
 	if !read(p, "game_status", &game) || game.Status != "started" {
-		var list struct{ Users []struct{ ID string } }
-		if p == t.Players[0] && read(p, "users_update", &list) && len(list.Users) == len(t.Players) {
-			return Move{Type: "start", on: "start"}
-		}
-		return Move{}
+		return tellItLobbyMove(p, t)
 	}
 	if p.sent["submit_text"] >= tellItTurns {
 		return Move{Type: "vote_finish", on: "vote"}
@@ -224,6 +223,22 @@ func tellItMove(p *Player, t *Table) Move {
 	}
 	text := fmt.Sprintf("%s writes part %d", p.Name, p.sent["submit_text"]+1)
 	return Move{Type: "submit_text", Data: map[string]any{"text": text}, on: on}
+}
+
+// tellItLobbyMove lets the first player choose the place and start once everybody is there
+func tellItLobbyMove(p *Player, t *Table) Move {
+	var list struct{ Users []struct{ ID string } }
+	if p != t.Players[0] || !read(p, "users_update", &list) || len(list.Users) != len(t.Players) {
+		return Move{}
+	}
+	if p.sent["set_place"] == 0 {
+		return Move{Type: "set_place", Data: map[string]any{"place": tellItPlace}, on: "place"}
+	}
+	var chosen struct{ Place string }
+	if !read(p, "place_update", &chosen) || chosen.Place != tellItPlace {
+		return Move{}
+	}
+	return Move{Type: "start", on: "start"}
 }
 
 func tellItOutcome(p *Player) string {

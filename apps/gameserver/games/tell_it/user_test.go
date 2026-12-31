@@ -28,8 +28,8 @@ func TestNewUser(t *testing.T) {
 
 func TestUser_EnqueueDequeue(t *testing.T) {
 	user := NewUser("user1", "Alice")
-	story1 := NewStory("user2")
-	story2 := NewStory("user3")
+	story1 := NewStory("user2", "Bob")
+	story2 := NewStory("user3", "Charlie")
 
 	user.EnqueueStory(story1)
 	user.EnqueueStory(story2)
@@ -77,7 +77,7 @@ func TestUser_GetCurrentStory(t *testing.T) {
 		t.Error("Expected nil for empty queue")
 	}
 
-	story := NewStory("user2")
+	story := NewStory("user2", "Bob")
 	user.EnqueueStory(story)
 
 	current := user.GetCurrentStory()
@@ -92,7 +92,7 @@ func TestUser_Reset(t *testing.T) {
 	user := NewUser("user1", "Alice")
 	user.AFK = true
 	user.KickVotes = []string{"user2", "user3"}
-	user.EnqueueStory(NewStory("user2"))
+	user.EnqueueStory(NewStory("user2", "Bob"))
 
 	user.Reset()
 

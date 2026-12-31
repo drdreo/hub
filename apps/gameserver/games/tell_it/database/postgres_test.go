@@ -4,6 +4,7 @@ import (
 	"context"
 	"gameserver/games/tell_it/models"
 	"os"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -53,7 +54,7 @@ func TestPostgresStoresStories(t *testing.T) {
 		}
 		got = append(got, models.StoryDTO{Author: story.Author, Text: story.Text})
 	}
-	if want := slices.Repeat(stories, 2); !slices.Equal(got, want) {
+	if want := slices.Repeat(stories, 2); !reflect.DeepEqual(got, want) {
 		t.Errorf("stored %+v, want %+v", got, want)
 	}
 }

@@ -61,6 +61,18 @@ func (tb *table) join() int {
 	return len(tb.ids) - 1
 }
 
+// joinWith joins with the options of a client
+func (tb *table) joinWith(options string) int {
+	tb.Helper()
+	id := fmt.Sprintf("player-%d", len(tb.ids))
+	tb.th.CreateClient(id)
+	tb.ids = append(tb.ids, id)
+	tb.send(len(tb.ids)-1, "join_room", map[string]any{
+		"gameType": "tellit", "roomId": tb.th.RoomID, "playerName": id, "options": json.RawMessage(options),
+	})
+	return len(tb.ids) - 1
+}
+
 func (tb *table) send(player int, msgType string, data any) {
 	tb.Helper()
 	tb.th.SendMessage(tb.ids[player], msgType, data)
@@ -88,7 +100,15 @@ func (tb *table) dropConnection(player int) {
 	c := tb.th.Clients[tb.ids[player]]
 	c.Close() // stores the session
 	tb.room.Leave(c)
-	tb.game.OnClientDisconnect(c, tb.room)
+	if err := tb.th.Registry.HandleClientDisconnect(c, tb.room); err != nil {
+		tb.Error(err)
+	}
+}
+
+// isConnected uses that the mock stores a session when it is closed
+func (tb *table) isConnected(player int) bool {
+	_, closed := session.GetSessionStore().GetSession(tb.ids[player])
+	return !closed
 }
 
 func (tb *table) reconnect(player int) {
@@ -265,13 +285,91 @@ func TestSubmitTextRefusesEmptyText(t *testing.T) {
 	}
 }
 
+// wantNoStart lets player 0 try to start
+func (tb *table) wantNoStart() {
+	tb.Helper()
+	tb.send(0, "start", nil)
+	tb.wantError(0, "start", "not enough players")
+	if state := tb.room.State().(*GameState); state.GameStatus != GameStatusWaiting || state.Started {
+		tb.Errorf("status is %s, started %t", state.GameStatus, state.Started)
+	}
+}
+
+func TestTextsNeedARunningGame(t *testing.T) {
+	tb := newTable(t, 2)
+	wantRefused := func(when string) {
+		t.Helper()
+		state := tb.room.State().(*GameState)
+		before := len(state.Stories)
+		for player := range tb.ids {
+			tb.th.ClearAllMessages()
+			tb.submit(player, "too early or too late")
+			tb.wantError(player, "submit_text", "no game is running")
+			if got := len(tb.th.Clients[tb.ids[player]].GetSentMessages()); got != 1 {
+				t.Errorf("player %d got %d messages %s, want only the error", player, got, when)
+			}
+		}
+		if got := len(state.Stories); got != before {
+			t.Errorf("there are %d stories %s, want %d", got, when, before)
+		}
+	}
+
+	wantRefused("before the start")
+	tb.send(0, "start", nil)
+	tb.submit(0, "a1")
+	tb.submit(1, "b1") // both could go on
+	tb.vote("vote_finish", 0, 1)
+	wantRefused("after the end")
+	tb.send(0, "request_stories", nil)
+	tb.wantFinalStories(0, "player-0: a1", "player-1: b1")
+
+	tb.vote("vote_restart", 0, 1)
+	wantRefused("before the next round")
+	tb.send(0, "start", nil)
+	tb.submit(0, "a2")
+	tb.vote("vote_finish", 0, 1)
+	tb.wantFinalStories(0, "player-0: a2")
+}
+
 func TestStart(t *testing.T) {
 	t.Run("needs a second player", func(t *testing.T) {
 		tb := newTable(t, 1)
+		tb.wantNoStart()
+		tb.join()
 		tb.send(0, "start", nil)
-		if got := tb.room.State().(*GameState).GameStatus; got != GameStatusWaiting {
-			t.Errorf("status is %s", got)
+		tb.wantStatus(GameStatusStarted)
+	})
+	t.Run("does not count players who are gone", func(t *testing.T) {
+		tb := newTable(t, 3)
+		tb.send(1, "leave_room", nil)
+		tb.dropConnection(2)
+		tb.wantNoStart()
+		tb.reconnect(2)
+		tb.send(0, "start", nil)
+		tb.wantStatus(GameStatusStarted)
+	})
+	// createdWith is a table where the first player created the room with these options
+	createdWith := func(t *testing.T, options string) *table {
+		t.Helper()
+		tb := newTable(t, 1)
+		tb.th.RoomID, tb.ids = "created with options", nil
+		tb.joinWith(options)
+		room, err := tb.th.GetRoom()
+		if err != nil {
+			t.Fatal(err)
 		}
+		tb.room = room
+		return tb
+	}
+	for _, options := range []string{`{"minUsers":1}`, `{"minUsers":0}`, `{"minUsers":-5}`, `{"minUsers":1,"maxUsers":"many"}`} {
+		t.Run("needs a second player with "+options, func(t *testing.T) {
+			createdWith(t, options).wantNoStart()
+		})
+	}
+	t.Run("needs more players if the client wants that", func(t *testing.T) {
+		tb := createdWith(t, `{"minUsers":3}`)
+		tb.join()
+		tb.wantNoStart()
 		tb.join()
 		tb.send(0, "start", nil)
 		tb.wantStatus(GameStatusStarted)
@@ -304,6 +402,17 @@ func TestVotesNeedEveryoneAndCanBeWithdrawn(t *testing.T) {
 		tb.vote(round.vote, 0)
 		tb.wantStatus(round.after)
 	}
+}
+
+func TestRestartNeedsAnEndedGame(t *testing.T) {
+	tb := newTable(t, 2)
+	tb.vote("vote_restart", 0, 1)
+	tb.wantError(1, "vote_restart", "the game has not ended")
+	tb.send(0, "start", nil)
+	tb.submit(0, "a1")
+	tb.vote("vote_restart", 0, 1)
+	tb.wantError(0, "vote_restart", "the game has not ended")
+	tb.wantStatus(GameStatusStarted)
 }
 
 func TestRestartLeavesNothingBehind(t *testing.T) {
@@ -488,37 +597,54 @@ func TestReconnectShowsTheGame(t *testing.T) {
 }
 
 func TestKickNeedsMajority(t *testing.T) {
-	tb := newGame(t, 3)
-	victim := tb.ids[2]
-	names := func() (names []string) {
-		for _, user := range tb.users() {
-			names = append(names, user.Name)
+	withClock(t, "", 3, func(t *testing.T, tb *table) {
+		names := func() (names []string) {
+			for _, user := range tb.users() {
+				names = append(names, user.Name)
+			}
+			return names
 		}
-		return names
-	}
 
-	tb.voteKick(0, 2)
-	tb.voteKick(0, 2) // withdrawn
-	tb.voteKick(1, 2)
-	if got, want := names(), []string{"player-0", "player-1", "player-2"}; !slices.Equal(got, want) {
-		t.Fatalf("one of three votes changed the players to %v", got)
-	}
+		tb.voteKick(0, 2)
+		tb.voteKick(0, 2) // withdrawn
+		tb.voteKick(1, 2)
+		if got, want := names(), []string{"player-0", "player-1", "player-2"}; !slices.Equal(got, want) {
+			t.Fatalf("one of three votes changed the players to %v", got)
+		}
 
-	tb.voteKick(0, 2)
-	if got, want := names(), []string{"player-0", "player-1"}; !slices.Equal(got, want) {
-		t.Errorf("players are %v, want %v", got, want)
-	}
-	tb.wantLast(0, "user_kicked", `{"kickedUser":"player-2"}`)
-	// The mock stores a session when it is closed
-	if _, closed := session.GetSessionStore().GetSession(victim); !closed {
-		t.Error("the kicked player is still connected")
-	}
+		tb.voteKick(0, 2)
+		if got, want := names(), []string{"player-0", "player-1"}; !slices.Equal(got, want) {
+			t.Errorf("players are %v, want %v", got, want)
+		}
+		tb.wantLast(0, "user_kicked", `{"kickedUser":"player-2"}`)
+		tb.wait(kickDelay - time.Millisecond)
+		if !tb.th.VerifyMessageReceived(tb.ids[2], "user_kicked") || !tb.isConnected(2) {
+			t.Error("the kicked player lost the connection before they were told")
+		}
+		tb.wait(time.Millisecond)
+		if tb.isConnected(2) {
+			t.Error("the kicked player is still connected")
+		}
 
-	// Stories go around without them
-	tb.submit(0, "a1")
-	tb.submit(1, "b1")
-	tb.wantStory(0, "b1")
-	tb.wantStory(1, "a1")
+		// Stories go around without them
+		tb.submit(0, "a1")
+		tb.submit(1, "b1")
+		tb.wantStory(0, "b1")
+		tb.wantStory(1, "a1")
+	})
+}
+
+func TestKickedPlayerCanGoToAnotherRoom(t *testing.T) {
+	withClock(t, "", 3, func(t *testing.T, tb *table) {
+		tb.voteKick(0, 2)
+		tb.voteKick(1, 2)
+		tb.leave(2)
+		tb.send(2, "join_room", map[string]any{"gameType": "tellit", "roomId": "another", "playerName": "p"})
+		tb.wait(longAfter)
+		if !tb.isConnected(2) {
+			t.Error("the player lost the connection in the other room")
+		}
+	})
 }
 
 func TestRoomSeatsThirtyPlayers(t *testing.T) {
@@ -528,6 +654,7 @@ func TestRoomSeatsThirtyPlayers(t *testing.T) {
 	if got := len(tb.users()); got != 30 {
 		t.Errorf("%d players have a seat, want 30", got)
 	}
+	tb.send(0, "start", nil)
 	tb.submit(late, "hello")
 	tb.wantError(late, "submit_text", "user not found")
 
