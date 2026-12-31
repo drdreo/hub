@@ -9,10 +9,12 @@ import (
 type Story struct {
 	ID      string   `json:"id"`
 	OwnerID string   `json:"ownerId"`
+	Author  string   `json:"author"` // name of the owner, also when they were kicked
 	Texts   []string `json:"texts"`
 	// writers has the writer of each text. Lines are anonymous: keep it unexported, so that no message or log line
 	// can contain it.
-	writers []writer
+	writers    []writer
+	lastWriter *User // decides who gets the story next. As secret as writers.
 }
 
 // writer is who wrote a text, with the ID and name of that moment
@@ -20,16 +22,18 @@ type writer struct {
 	id, name string
 }
 
-func NewStory(ownerID string) *Story {
+func NewStory(ownerID, author string) *Story {
 	return &Story{
 		OwnerID: ownerID,
+		Author:  author,
 		Texts:   make([]string, 0),
 	}
 }
 
-func (s *Story) AddText(text string, by writer) {
+func (s *Story) AddText(text string, by *User) {
 	s.Texts = append(s.Texts, text)
-	s.writers = append(s.writers, by)
+	s.writers = append(s.writers, writer{id: by.ID, name: by.Name})
+	s.lastWriter = by
 }
 
 func (s *Story) GetLatestText() string {
@@ -56,10 +60,10 @@ func (s *Story) GetStats() models.StoryStats {
 	}
 }
 
-func (s *Story) ToDTO(author string, includeAll bool) *models.StoryDTO {
+func (s *Story) ToDTO(includeAll bool) *models.StoryDTO {
 	dto := &models.StoryDTO{
 		Text:   s.GetLatestText(),
-		Author: author,
+		Author: s.Author,
 		Stats:  s.GetStats(),
 	}
 	if includeAll {

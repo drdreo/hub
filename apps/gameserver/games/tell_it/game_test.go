@@ -50,12 +50,12 @@ func TestGame_GetStories(t *testing.T) {
 	game.AddUser("user2", "Bob", state)
 
 	// Create stories
-	story1 := NewStory("user1")
-	story1.AddText("Once upon a time", writer{})
-	story1.AddText("there was a knight", writer{})
+	story1 := NewStory("user1", "Alice")
+	story1.AddText("Once upon a time", &User{})
+	story1.AddText("there was a knight", &User{})
 
-	story2 := NewStory("user2")
-	story2.AddText("In a galaxy far away", writer{})
+	story2 := NewStory("user2", "Bob")
+	story2.AddText("In a galaxy far away", &User{})
 
 	state.Stories = append(state.Stories, story1, story2)
 
@@ -127,9 +127,9 @@ func TestGame_IsUserStoryOwner(t *testing.T) {
 	}
 
 	// Create stories
-	story1 := NewStory("user1")
-	story1.AddText("Once upon a time", writer{})
-	story1.AddText("there was a knight", writer{})
+	story1 := NewStory("user1", "Alice")
+	story1.AddText("Once upon a time", &User{})
+	story1.AddText("there was a knight", &User{})
 
 	state.Stories = append(state.Stories, story1)
 
@@ -142,8 +142,8 @@ func TestGame_IsUserStoryOwner(t *testing.T) {
 		t.Error("Expected user2 to not be a story owner yet")
 	}
 
-	story2 := NewStory("user2")
-	story2.AddText("In a galaxy far away", writer{})
+	story2 := NewStory("user2", "Bob")
+	story2.AddText("In a galaxy far away", &User{})
 
 	state.Stories = append(state.Stories, story2)
 
@@ -168,8 +168,8 @@ func TestGame_ReconnectUser(t *testing.T) {
 	game.AddUser("user3", "Charlie", state)
 
 	// Set up some game state
-	story := NewStory("oldID1")
-	story.AddText("test story", writer{})
+	story := NewStory("oldID1", "Alice")
+	story.AddText("test story", &User{})
 	state.Stories = append(state.Stories, story)
 	state.Users["oldID1"].Disconnected = true
 	state.FinishVotes["oldID1"] = true

@@ -40,6 +40,7 @@ func (gs GameStatus) String() string {
 
 type Game struct {
 	dbService database.Database
+	AwayTime  time.Duration // see awayTime
 }
 
 type GameState struct {
@@ -208,28 +209,14 @@ func (g *Game) StartGame(state *GameState) {
 func (g *Game) GetStories(state *GameState) []models.StoryDTO {
 	stories := make([]models.StoryDTO, 0, len(state.Stories))
 	for _, story := range state.Stories {
-		// Find the author name
-		author := "Unknown"
-		if user, ok := state.Users[story.OwnerID]; ok {
-			author = user.Name
-		}
-
-		stories = append(stories, *story.ToDTO(author, true))
+		stories = append(stories, *story.ToDTO(true))
 	}
 	return stories
 }
 
 func (g *Game) SubmitText(userID string, text string, state *GameState, room interfaces.Room) error {
-	// Find new user to continue
-	currentIndex := -1
-	for i, uid := range state.UserOrder {
-		if uid == userID {
-			currentIndex = i
-			break
-		}
-	}
-
-	if currentIndex == -1 {
+	user := state.Users[userID]
+	if user == nil {
 		return errors.New("user not found")
 	}
 
@@ -237,15 +224,9 @@ func (g *Game) SubmitText(userID string, text string, state *GameState, room int
 		return errors.New("text is empty")
 	}
 
-	nextIndex := (currentIndex + 1) % len(state.UserOrder)
-	nextUserID := state.UserOrder[nextIndex]
-	nextUser := state.Users[nextUserID]
-
 	var story *Story
 
 	// Check if this user already owns a story
-	user := state.Users[userID]
-
 	if g.isUserStoryOwner(userID, state) {
 		// Try to dequeue the user's current story
 		var err error
@@ -255,12 +236,12 @@ func (g *Game) SubmitText(userID string, text string, state *GameState, room int
 		}
 	} else {
 		// Create a new story
-		story = NewStory(userID)
+		story = NewStory(userID, user.Name)
 		state.Stories = append(state.Stories, story)
 	}
 
-	story.AddText(text, writer{id: user.ID, name: user.Name})
-	nextUser.EnqueueStory(story)
+	story.AddText(text, user)
+	g.nextReader(story, state).EnqueueStory(story)
 
 	room.SetState(state)
 
@@ -313,13 +294,7 @@ func (g *Game) SendStoryUpdate(userID string, state *GameState, room interfaces.
 	log.Debug().Any("story", story).Msg("sending story update")
 
 	if story != nil {
-		// Find the author name
-		author := "Unknown"
-		if authorUser, ok := state.Users[story.OwnerID]; ok {
-			author = authorUser.Name
-		}
-
-		storyData = story.ToDTO(author, false)
+		storyData = story.ToDTO(false)
 	}
 
 	msg := protocol.NewSuccessResponse("story_update", storyData)

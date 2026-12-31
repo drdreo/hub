@@ -100,7 +100,9 @@ func (tb *table) dropConnection(player int) {
 	c := tb.th.Clients[tb.ids[player]]
 	c.Close() // stores the session
 	tb.room.Leave(c)
-	tb.game.OnClientDisconnect(c, tb.room)
+	if err := tb.th.Registry.HandleClientDisconnect(c, tb.room); err != nil {
+		tb.Error(err)
+	}
 }
 
 func (tb *table) reconnect(player int) {

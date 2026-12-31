@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"gameserver/games/tell_it/models"
+	"time"
 )
 
 const (
@@ -33,6 +34,10 @@ type User struct {
 	KickVotes    []string `json:"kickVotes"`
 	StoryQueue   []*Story `json:"storyQueue"`
 	Look         int      `json:"look"`
+
+	// Only while Disconnected:
+	awaySince time.Time
+	left      bool // on purpose
 }
 
 func NewUser(id, name string) *User {

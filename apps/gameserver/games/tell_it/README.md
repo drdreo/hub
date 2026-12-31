@@ -21,7 +21,7 @@ Tell-It is a real-time multiplayer game where players:
 3. **Choose a Place** (optional): Until the game starts, any player can choose where everybody sits. It stays for the next rounds
 4. **Start Game**: Any player can start once min players reached
 5. **Submit Text**: Players take turns adding to stories. Empty texts are refused
-6. **Story Circulation**: Stories rotate between players
+6. **Story Circulation**: Stories rotate between the players who are here, see below
 7. **Vote Finish**: All players vote when stories complete. Votes only count while a game runs. Players who are gone are not needed, and the votes are counted again when somebody leaves, returns or is kicked
 8. **View Stories**: All completed stories displayed. They stay hidden until the game has ended
 9. **Vote Restart** (optional): All players vote to play again
@@ -34,6 +34,16 @@ User B receives Story 1 → submits text → Story 1 goes to User C
 User C receives Story 1 → submits text → Story 1 goes to User A
 User A receives Story 1 → continues...
 ```
+
+A story always goes to the first player who is here after the one who wrote its last line. This keeps the stories moving when somebody drops out:
+
+- New stories skip players who are gone from the first moment on.
+- Stories that already wait for a player who **lost the connection** stay for 30 seconds (`AwayTime`), because phones often lose it for a moment. After that they go on in the order in which they waited.
+- Stories of a player who **leaves or is kicked** go on at once.
+- Whoever comes back takes part again from the next story that reaches their seat.
+- If only one player is here, stories wait at the seats of the others and nobody continues their own line. They go on as soon as somebody returns or joins. The one player can still finish the game and read.
+
+The server can take up to a minute to notice a connection that broke without being closed. The 30 seconds start after that.
 
 ## Messages
 
@@ -59,12 +69,12 @@ Every message is `{ "type": ..., "data": ... }`. When the server refuses somethi
 | `users_update`                              | `{ users }`                         | Each with `id`, `name`, `disconnected`, `afk`, `kickVotes`, `queuedStories`, `look` (-1 if unknown) and `hasStory` (passed on the first line of their own story in this round) |
 | `place_update`                              | `{ place }`                         | To everybody after `set_place`, and to a client that joins, reconnects or sends `request_update`                                                                               |
 | `game_status`                               | `{ status }`                        | `waiting`, `started` or `ended`                                                                                                                                                |
-| `story_update`                              | `{ text, author, stats }` or `null` | The newest line of the story that waits for this player                                                                                                                        |
+| `story_update`                              | `{ text, author, stats }` or `null` | The newest line of the story that waits for this player. Can also come when somebody goes or returns                                                                           |
 | `final_stories`                             | `{ stories }`                       | Each with `text` (all lines joined), `lines` (the same lines one by one), `author` and `stats`                                                                                 |
 | `finish_vote_update`, `restart_vote_update` | `{ votes }`                         | IDs of the players who voted                                                                                                                                                   |
 | `user_kicked`                               | `{ kickedUser }`                    |                                                                                                                                                                                |
 
-`author` is who began the story. The server remembers in memory who wrote each line, but no message and no log line contains it, and it is not stored.
+`author` is who began the story, also if they were kicked. The server remembers in memory who wrote each line, but no message and no log line contains it, and it is not stored.
 
 ### Configuration
 

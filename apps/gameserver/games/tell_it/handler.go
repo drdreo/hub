@@ -8,6 +8,8 @@ import (
 	"gameserver/games/tell_it/models"
 	"gameserver/internal/interfaces"
 	"gameserver/internal/protocol"
+	"time"
+
 	"github.com/rs/zerolog/log"
 )
 
@@ -18,6 +20,7 @@ type GameConfig struct {
 func NewGame(dbService database.Database) *Game {
 	return &Game{
 		dbService: dbService,
+		AwayTime:  awayTime,
 	}
 }
 
@@ -90,21 +93,24 @@ func (g *Game) OnClientJoin(client interfaces.Client, room interfaces.Room, opti
 	log.Info().Str("user", userName).Str("room", room.ID()).Msg("User joined tell-it room")
 
 	room.SetState(state)
+	if g.passOn(state) {
+		g.SendStoryUpdatesToOwners(state, room)
+	}
 	// Broadcast updated user list to all clients
 	g.SendUsersUpdate(state, room)
 }
 
 func (g *Game) OnClientLeave(client interfaces.Client, room interfaces.Room) {
-	g.markGone(client, room)
+	g.markGone(client, room, true)
 }
 
 // OnClientDisconnect handles a dropped connection. The player can come back with OnClientReconnect.
 func (g *Game) OnClientDisconnect(client interfaces.Client, room interfaces.Room) {
-	g.markGone(client, room)
+	g.markGone(client, room, false)
 }
 
 // markGone keeps the seat of a player who left, but nobody waits for their vote
-func (g *Game) markGone(client interfaces.Client, room interfaces.Room) {
+func (g *Game) markGone(client interfaces.Client, room interfaces.Room, left bool) {
 	state := room.State().(*GameState)
 
 	user := g.GetUser(client.ID(), state)
@@ -114,8 +120,17 @@ func (g *Game) markGone(client interfaces.Client, room interfaces.Room) {
 	log.Info().Str("user", user.Name).Str("room", room.ID()).Msg("User is gone from tell-it room")
 
 	user.Disconnected = true
+	user.awaySince = time.Now()
+	user.left = left
+	moved := g.passOn(state)
+	if !left {
+		g.passOnAfterAwayTime(state, room)
+	}
 	room.SetState(state)
 
+	if moved {
+		g.SendStoryUpdatesToOwners(state, room)
+	}
 	g.SendUsersUpdate(state, room)
 	g.recountVotes(state, room)
 }
@@ -129,9 +144,13 @@ func (g *Game) OnClientReconnect(client interfaces.Client, room interfaces.Room,
 		return err
 	}
 
+	moved := g.passOn(state)
 	room.SetState(state)
 
 	g.handleRequestUpdate(client, state, room)
+	if moved {
+		g.SendStoryUpdatesToOwners(state, room)
+	}
 	g.SendUsersUpdate(state, room)
 	g.recountVotes(state, room)
 
@@ -278,6 +297,7 @@ func (g *Game) handleVoteKick(client interfaces.Client, state *GameState, room i
 		log.Info().Str("user", targetUser.Name).Msg("User kicked by vote")
 
 		g.RemoveUser(data.KickUserID, state)
+		moved := state.GameStatus != GameStatusEnded && g.handOut(targetUser.StoryQueue, state)
 
 		kickMsg := protocol.NewSuccessResponse("user_kicked", interfaces.M{
 			"kickedUser": targetUser.Name,
@@ -290,6 +310,9 @@ func (g *Game) handleVoteKick(client interfaces.Client, state *GameState, room i
 			kickClient.Close()
 		}
 
+		if moved {
+			g.SendStoryUpdatesToOwners(state, room)
+		}
 		g.SendUsersUpdate(state, room)
 		g.recountVotes(state, room)
 		return
