@@ -888,7 +888,7 @@ p.yz=mat2(o,-s,s,o)*p.yz;gl_Position=projectionMatrix*modelViewMatrix*instanceMa
                 site = Object.assign(Object.create(whole) as Site, { breathe }),
                 { low } = site;
             // Fetched while the wood gets painted.
-            const letters = fonts("family=Alfa+Slab+One", ["400 40px 'Alfa Slab One'"]);
+            const letters = fonts("400 40px 'Alfa Slab One'");
             look.environment = reflections(site, s => {
                 const pane = (
                     c: string,

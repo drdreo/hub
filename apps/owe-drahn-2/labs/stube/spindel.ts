@@ -465,10 +465,7 @@ export function spindel(
         const { stage } = ctx,
             { scene } = stage,
             low = stage.quality === "low";
-        await fonts("family=Grenze+Gotisch:wght@700;900", [
-            "900 40px 'Grenze Gotisch'",
-            "700 40px 'Grenze Gotisch'"
-        ]);
+        await fonts("900 40px 'Grenze Gotisch'", "700 40px 'Grenze Gotisch'");
         stage.bloom.intensity = 0.55;
         stage.bloom.luminanceMaterial.threshold = 1.05;
         stage.vignette.darkness = 0.5;

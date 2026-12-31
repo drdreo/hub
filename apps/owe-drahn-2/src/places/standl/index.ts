@@ -191,7 +191,7 @@ export default function standl(): Place {
         async build(site: Site) {
             const { low } = site;
             // The letters come while the rest is being built.
-            const letters = fonts("family=Lilita+One", ["400 40px 'Lilita One'"]);
+            const letters = fonts("400 40px 'Lilita One'");
             look.environment = reflections(site, s => {
                 const box = (
                     c: string,

@@ -103,7 +103,7 @@ export default function club(): Place {
         seats: [new InstancedMesh(single(), vinyl, MAX_PLAYERS)],
         async build(site) {
             // Bricks need no typeface, so they are laid while it is on its way.
-            const letters = fonts("family=Saira+Stencil+One", [TYPE]);
+            const letters = fonts(TYPE);
             look.environment = reflections(site, s => {
                 const wall = (
                     w: number,

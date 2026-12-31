@@ -1,4 +1,5 @@
 /** Shared workshop for the three worlds: noise, procedural materials, screw geometry, framing, count easing. */
+import "../fonts/fonts.css";
 import {
     BufferAttribute,
     BufferGeometry,
@@ -435,27 +436,15 @@ export function reflections(ctx: Ctx, build: (s: Scene) => void): Texture {
     return t;
 }
 
-/** Google Fonts with a deadline: a slow network must not hold the table. */
-const sheets = new Map<string, Promise<void>>();
-export async function fonts(css: string, faces: string[]) {
-    // Coming back to a place must not ask for its font again.
-    let loaded = sheets.get(css);
-    if (!loaded) {
-        const link = Object.assign(document.createElement("link"), {
-            rel: "stylesheet",
-            href: `https://fonts.googleapis.com/css2?${css}&display=swap`
-        });
-        loaded = new Promise<void>(r => (link.onload = link.onerror = () => r()));
-        sheets.set(css, loaded);
-        document.head.append(link);
-    }
-    await Promise.race([
-        loaded
-            .then(() => Promise.all(faces.map(f => document.fonts.load(f, "0123456789Aß"))))
-            .catch(() => {}),
-        new Promise(r => setTimeout(r, 2500))
+/** Waits for typefaces from fonts.css, with a deadline: a slow network must not hold the table. */
+export const fonts = (...faces: string[]) =>
+    Promise.race([
+        Promise.all(faces.map(f => document.fonts.load(f, "0123456789Aß"))).then(
+            () => {},
+            () => {}
+        ),
+        new Promise<void>(r => setTimeout(r, 2500))
     ]);
-}
 
 export interface Frame {
     /** Degrees above the table. */ elev: number;

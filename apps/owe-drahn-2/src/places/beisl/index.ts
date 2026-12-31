@@ -32,7 +32,6 @@ import {
     calm,
     clamp,
     cyl,
-    fonts,
     lathe,
     merge,
     mix,
@@ -59,21 +58,11 @@ const LAMP = "#ffc27a",
     /** Strokes that fit on the slate. */ TAB = 75;
 
 /** The controls use the same typeface, so most of the time it is already there. Resolves when it really is. */
-const letters = async () => {
-    const faces = [FACE()(40), FACE(700)(40)],
-        here = async () =>
-            (await Promise.all(faces.map(f => document.fonts.load(f, "0123456789Aß")))).every(
-                f => f.length
-            );
-    for (let i = 0; i < 60; i++) {
-        if (await here().catch(() => false)) return true;
-        // The page asks for it too: then it is on its way, and asking twice only makes it slower.
-        if (i || document.querySelector('link[href*="Grenze+Gotisch"]'))
-            await new Promise(r => setTimeout(r, 200));
-        else await fonts("family=Grenze+Gotisch:wght@700;900", faces);
-    }
-    return false;
-};
+const letters = () =>
+    Promise.all([FACE()(40), FACE(700)(40)].map(f => document.fonts.load(f, "0123456789Aß"))).then(
+        () => true,
+        () => false
+    );
 
 const HEAD: [number, number, number][] = [
     [0, 1.36, 0.1],

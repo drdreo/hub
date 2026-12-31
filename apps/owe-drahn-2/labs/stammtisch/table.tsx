@@ -24,7 +24,7 @@ import { barflies } from "../drumherum/barflies.ts";
 import { Local } from "../drumherum/extras.ts";
 import { lookColour } from "../drumherum/faces.tsx";
 import { flings } from "../drumherum/flings.ts";
-import { fonts, memory, query } from "../drumherum/shared.tsx";
+import { memory, query } from "../drumherum/shared.tsx";
 import "../drumherum/zuaschaun.css";
 import { App, FakeFriends, tablecloth } from "../drumherum/zuwabitten.tsx";
 import { faceSvg } from "./face-svg.tsx";
@@ -37,7 +37,6 @@ import "./stammtisch.css";
 const quick = query.has("quick") || query.has("idle");
 
 export function table({ online = false } = {}) {
-    fonts("Grenze+Gotisch:wght@500;700;900", "Grenze:ital,wght@0,500;0,700;1,500");
     if (online) onServer();
     else withBots();
 }

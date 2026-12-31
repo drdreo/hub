@@ -3,6 +3,7 @@
  * crank that winds it up. Each count clicks the ratchet round and pushes up one more pin, so the count stands
  * around the table as a fence. Owe drahn lifts the pawl and the whole thing whirrs back down.
  */
+import { fonts } from "./google.ts";
 import { ToneMappingMode } from "postprocessing";
 import {
     BoxGeometry,
@@ -37,7 +38,6 @@ import {
     clamp,
     cyl,
     fbm,
-    fonts,
     Framer,
     lathe,
     M4,

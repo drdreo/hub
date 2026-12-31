@@ -1,6 +1,7 @@
+import "../../src/fonts/fonts.css";
 import { useEffect, useState } from "react";
 
-/** Load Google Fonts by css2 family strings. Every font-family in the css has a local fallback. */
+/** Load Google Fonts by css2 family strings, for takes that are not in the game. Every font-family in the css has a local fallback. */
 export function fonts(...families: string[]) {
     const l = document.createElement("link");
     l.rel = "stylesheet";

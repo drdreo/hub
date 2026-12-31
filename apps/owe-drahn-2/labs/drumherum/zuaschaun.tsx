@@ -11,7 +11,7 @@ import { barflies } from "./barflies.ts";
 import { Local } from "./extras.ts";
 import { flings } from "./flings.ts";
 import { frame } from "./frame.ts";
-import { fonts, memory } from "./shared.tsx";
+import { memory } from "./shared.tsx";
 import "./zuaschaun.css";
 
 export { Slip } from "../../src/hud/play/slip.tsx";
@@ -28,7 +28,6 @@ function counter(shown: Cell<number>): Act {
 }
 
 export function start() {
-    fonts("Grenze+Gotisch:wght@500;700;900", "Grenze:ital,wght@0,500;0,700;1,500");
     const x = new Local(),
         air = document.createElement("div"),
         desk = newDesk(),

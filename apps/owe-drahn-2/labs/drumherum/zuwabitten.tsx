@@ -15,7 +15,7 @@ import type { Act, Ctx } from "../../src/stage/act.ts";
 import { ease } from "../../src/stage/clock.ts";
 import type { Director } from "../../src/stage/director.ts";
 import { Local, type TableExtras } from "./extras.ts";
-import { calm, fonts, memory, pick, query } from "./shared.tsx";
+import { calm, memory, pick, query } from "./shared.tsx";
 import { readWord, slug } from "./words.ts";
 import "./zuwabitten.css";
 
@@ -162,7 +162,6 @@ export function tablecloth() {
 }
 
 export function start() {
-    fonts("Grenze+Gotisch:wght@500;700;900", "Grenze:ital,wght@0,500;0,700;1,500");
     if (!query.has("bots")) {
         query.set("bots", "0");
         history.replaceState(null, "", `?${query}`);
