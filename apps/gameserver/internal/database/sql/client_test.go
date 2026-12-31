@@ -3,8 +3,16 @@ package sql
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 )
+
+func TestUnsupportedConnectionStringDoesNotExposeCredentials(t *testing.T) {
+	_, err := New(t.Context(), "unknown://user:private-password@localhost/game")
+	if err == nil || strings.Contains(err.Error(), "private-password") {
+		t.Fatal("expected an error without the database password")
+	}
+}
 
 type TestUser struct {
 	ID    string `db:"id"`

@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
+	"google.golang.org/grpc/status"
 
 	"gameserver/games/owe_drahn/database"
 	"gameserver/games/owe_drahn/models"
@@ -277,7 +278,7 @@ func (g *Game) handleChooseNextPlayer(state *GameState, payload []byte) error {
 	}
 
 	if currentPlayer.IsChoosing && nextPlayer.Life > 0 {
-		log.Info().Str("currentTurn", state.CurrentTurn).Str("nextPlayerId", nextPlayerData.NextPlayerId).Msg("choosing next player")
+		log.Debug().Str("currentTurn", state.CurrentTurn).Str("nextPlayerId", nextPlayerData.NextPlayerId).Msg("choosing next player")
 		currentPlayer.IsChoosing = false
 		state.CurrentTurn = nextPlayerData.NextPlayerId
 	}
@@ -334,7 +335,7 @@ func (g *Game) setNextPlayer(room interfaces.Room, state *GameState) error {
 
 			// Check if the player is alive
 			if state.Players[nextPlayerID].Life > 0 {
-				log.Info().Str("currentTurn", state.CurrentTurn).Str("nextPlayerID", nextPlayerID).Msg("setting next player")
+				log.Debug().Str("currentTurn", state.CurrentTurn).Str("nextPlayerID", nextPlayerID).Msg("setting next player")
 				state.CurrentTurn = nextPlayerID
 				break
 			}
@@ -375,7 +376,7 @@ func (g *Game) getSortedPlayerIDs(state *GameState) []string {
 }
 
 func (g *Game) gameOver(room interfaces.Room, winner string, state *GameState) {
-	log.Info().Str("winner", winner).Msg("game over")
+	log.Info().Str("room", room.ID()).Msg("game over")
 	state.Over = true
 	state.FinishedAt = time.Now()
 
@@ -402,8 +403,6 @@ func (g *Game) gameOver(room interfaces.Room, winner string, state *GameState) {
 
 // SetStatsOnPlayer connects the player and sets the stats.
 func (g *Game) SetStatsOnPlayer(clientId string, userId string, stats *models.PlayerStats, state *GameState) {
-	log.Info().Str("clientId", clientId).Str("userId", userId).Msg("setting registered user data")
-
 	player := g.GetPlayer(clientId, state)
 	player.UserID = userId
 	player.SetStats(stats)
@@ -429,7 +428,6 @@ func (g *Game) handleSetMainBet(client interfaces.Client, state *GameState, payl
 		return errBetTooHigh
 	}
 
-	log.Debug().Float64("amount", mainBetData.Amount).Msg("setting main bet")
 	if mainBetData.Amount != state.MainBet {
 		// The others were ready for a different bet
 		for id, player := range state.Players {
@@ -515,14 +513,13 @@ func (g *Game) handleHandshake(client interfaces.Client, state *GameState, paylo
 	if err := json.Unmarshal(payload, &handshake); err != nil {
 		return errors.New("invalid handshake format")
 	}
-	log.Debug().Str("clientId", client.ID()).Str("userId", handshake.UserID).Msg("handshake")
 	if handshake.UserID != "" {
 		ctx, cancel := context.WithTimeout(state.Ctx, dbTimeout)
 		defer cancel()
 		if userStats, err := g.dbService.GetUserStats(ctx, handshake.UserID); err == nil {
 			g.SetStatsOnPlayer(client.ID(), handshake.UserID, userStats, state)
 		} else {
-			log.Error().Err(err).Msg("error getting user stats")
+			log.Error().Str("code", status.Code(err).String()).Msg("error getting user stats")
 		}
 	}
 	p.IsConnected = true
@@ -540,7 +537,7 @@ func (g *Game) handleProposeSideBet(client interfaces.Client, state *GameState, 
 	challengerId := client.ID()
 	opponentID := betPayload.OpponentId
 	amount := betPayload.Amount
-	log.Debug().Str("challengerId", challengerId).Str("opponentId", opponentID).Float64("amount", amount).Msg("player proposes side bet")
+	log.Debug().Str("challengerId", challengerId).Str("opponentId", opponentID).Msg("player proposes side bet")
 
 	if state.Started == true {
 
@@ -648,7 +645,7 @@ func (g *Game) setSideBeStatus(clientId string, state *GameState, status models.
 		return nil, errors.New("can not accept bet. both players must be alive")
 	}
 
-	log.Debug().Str("challenger", sideBet.ChallengerID).Str("opponentId", sideBet.OpponentID).Str("betId", sideBet.ID).Any("status", status).Float64("amount", sideBet.Amount).Msg("setting side bet status")
+	log.Debug().Str("challenger", sideBet.ChallengerID).Str("opponentId", sideBet.OpponentID).Str("betId", sideBet.ID).Any("status", status).Msg("setting side bet status")
 	sideBet.Status = status
 
 	return &sideBet.ID, nil
@@ -705,11 +702,7 @@ func (g *Game) resolveSideBets(state *GameState) {
 			challenger.Balance -= bet.Amount
 			opponent.Balance += bet.Amount
 			bet.Status = models.BetStatusResolved
-			log.Debug().
-				Str("winner", opponent.Name).
-				Str("loser", challenger.Name).
-				Float64("amount", bet.Amount).
-				Msg("side bet resolved - challenger lost")
+			log.Debug().Msg("side bet resolved - challenger lost")
 			continue
 		}
 
@@ -719,11 +712,7 @@ func (g *Game) resolveSideBets(state *GameState) {
 			opponent.Balance -= bet.Amount
 			challenger.Balance += bet.Amount
 			bet.Status = models.BetStatusResolved
-			log.Debug().
-				Str("winner", challenger.Name).
-				Str("loser", opponent.Name).
-				Float64("amount", bet.Amount).
-				Msg("side bet resolved - opponent lost")
+			log.Debug().Msg("side bet resolved - opponent lost")
 			continue
 		}
 

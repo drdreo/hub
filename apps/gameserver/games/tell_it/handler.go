@@ -81,11 +81,7 @@ func (g *Game) OnClientJoin(client interfaces.Client, room interfaces.Room, opti
 	}
 
 	// Add user to the game
-	userName := options.PlayerName
-
-	g.AddUser(client.ID(), userName, state)
-
-	log.Info().Str("user", userName).Str("room", room.ID()).Msg("User joined tell-it room")
+	g.AddUser(client.ID(), options.PlayerName, state)
 
 	room.SetState(state)
 	// Broadcast updated user list to all clients
@@ -109,7 +105,6 @@ func (g *Game) markGone(client interfaces.Client, room interfaces.Room) {
 	if user == nil {
 		return
 	}
-	log.Info().Str("user", user.Name).Str("room", room.ID()).Msg("User is gone from tell-it room")
 
 	user.Disconnected = true
 	room.SetState(state)
@@ -251,11 +246,9 @@ func (g *Game) handleVoteKick(client interfaces.Client, state *GameState, room i
 		targetUser.KickVotes = append(targetUser.KickVotes, client.ID())
 	}
 
-	log.Info().Str("voter", user.Name).Str("target", targetUser.Name).Int("votes", len(targetUser.KickVotes)).Msg("Kick vote")
-
 	// Check if majority voted to kick (>50%)
 	if len(targetUser.KickVotes) > len(state.Users)/2 {
-		log.Info().Str("user", targetUser.Name).Msg("User kicked by vote")
+		log.Info().Str("room", room.ID()).Msg("User kicked by vote")
 
 		g.RemoveUser(data.KickUserID, state)
 

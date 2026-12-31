@@ -78,12 +78,9 @@ func (g *Game) GetUser(clientId string, state *GameState) *User {
 }
 
 func (g *Game) RemoveUser(clientID string, state *GameState) {
-	user, exists := state.Users[clientID]
-	if !exists {
+	if _, exists := state.Users[clientID]; !exists {
 		return
 	}
-
-	userName := user.Name
 	delete(state.Users, clientID)
 
 	for i, id := range state.UserOrder {
@@ -93,7 +90,7 @@ func (g *Game) RemoveUser(clientID string, state *GameState) {
 		}
 	}
 
-	log.Info().Str("user", userName).Str("room", state.RoomName).Msg("User removed from room")
+	log.Debug().Str("room", state.RoomName).Msg("User removed from room")
 }
 
 // countActiveUsers returns the number of users who are not disconnected
@@ -197,12 +194,6 @@ func (g *Game) ReconnectUser(oldClientID, newClientID string, state *GameState) 
 			break
 		}
 	}
-
-	log.Info().
-		Str("user", oldUser.Name).
-		Str("oldID", oldClientID).
-		Str("newID", newClientID).
-		Msg("User reconnected with new ID")
 
 	return nil
 }
@@ -308,11 +299,8 @@ func (g *Game) SendStoryUpdate(userID string, state *GameState, room interfaces.
 		return
 	}
 
-	log.Debug().Msg("send story update user exists")
-
 	// Don't send story updates to users who haven't submitted yet
 	if !g.isUserStoryOwner(userID, state) {
-		log.Debug().Str("userId ", userID).Any("stories", state.Stories).Msg("send story update user is no owner")
 		return
 	}
 
@@ -321,7 +309,6 @@ func (g *Game) SendStoryUpdate(userID string, state *GameState, room interfaces.
 	var storyData *models.StoryDTO
 
 	story := user.GetCurrentStory()
-	log.Debug().Any("story", story).Msg("sending story update")
 
 	if story != nil {
 		// Find the author name
@@ -363,8 +350,6 @@ func (g *Game) VoteFinish(userID string, state *GameState, room interfaces.Room)
 		return
 	}
 
-	log.Info().Str("user", user.Name).Msg("User voted to finish the game")
-
 	// Toggle vote
 	if state.FinishVotes[user.ID] {
 		delete(state.FinishVotes, user.ID)
@@ -386,8 +371,6 @@ func (g *Game) VoteRestart(userID string, state *GameState, room interfaces.Room
 		log.Error().Str("userID", userID).Msg("User not found for restart vote")
 		return
 	}
-
-	log.Info().Str("user", user.Name).Msg("User voted to restart the game")
 
 	// Toggle vote
 	if state.RestartVotes[user.ID] {

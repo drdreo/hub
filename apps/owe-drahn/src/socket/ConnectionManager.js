@@ -122,7 +122,6 @@ class ConnectionManager {
      */
     start() {
         if (this.hasStarted) {
-            console.log("ConnectionManager already started");
             return;
         }
         this.hasStarted = true;
@@ -145,7 +144,6 @@ class ConnectionManager {
             (this.socket.readyState === WebSocket.CONNECTING ||
                 this.socket.readyState === WebSocket.OPEN)
         ) {
-            console.log("Already connecting or connected");
             return;
         }
 
@@ -153,14 +151,12 @@ class ConnectionManager {
         this.isReplaced = false;
 
         const wsUrl = this.config.url.replace("http", "ws") + "/ws?game=owedrahn";
-        console.log("Connecting to WebSocket server at:", wsUrl);
 
         const socket = new WebSocket(wsUrl);
         this.socket = socket;
         this._emit("statusChange", WebSocket.CONNECTING);
 
         this.socket.onopen = () => {
-            console.log("WebSocket connected!");
             this.reconnectAttempts = 0;
             this.lastMessageTime = Date.now();
 
@@ -172,8 +168,6 @@ class ConnectionManager {
         };
 
         this.socket.onclose = event => {
-            console.log("WebSocket disconnected!", event.code, event.reason);
-
             this._emit("close", event);
             this._emit("statusChange", WebSocket.CLOSED);
 
@@ -181,13 +175,11 @@ class ConnectionManager {
 
             // Don't reconnect if intentionally closed
             if (this.isIntentionallyClosed) {
-                console.log("Connection closed intentionally, not reconnecting");
                 return;
             }
 
             // Two open tabs would take the seat from each other forever. Looking at this tab again reconnects it.
             if (event.code === CLOSE_REPLACED && this.socket === socket) {
-                console.log("The game continues in another tab, not reconnecting");
                 this.isReplaced = true;
                 this.clearQueue(); // an old move must not be played when this tab takes the seat back
                 return;
@@ -221,8 +213,6 @@ class ConnectionManager {
         // Add jitter: random value between (1 - jitterFactor) and (1 + jitterFactor)
         const jitter = 1 + (Math.random() * 2 - 1) * this.config.jitterFactor;
         const delay = Math.floor(baseDelay * jitter);
-
-        console.log(`Reconnecting in ${delay}ms (attempt ${this.reconnectAttempts + 1})`);
 
         this.reconnectTimeout = setTimeout(() => {
             this.reconnectAttempts++;
@@ -293,7 +283,6 @@ class ConnectionManager {
         }
 
         this.isProcessingQueue = true;
-        console.log(`Processing ${this.messageQueue.length} queued messages`);
 
         const messages = [...this.messageQueue];
 
@@ -301,8 +290,6 @@ class ConnectionManager {
             const success = this.send(message.type, message.data);
             if (!success) {
                 console.error("Failed to send queued message:", message.type);
-            } else {
-                console.log("Sent queued message:", message.type);
             }
         });
 
@@ -322,7 +309,6 @@ class ConnectionManager {
      */
     clearQueue() {
         if (this.messageQueue.length > 0) {
-            console.log(`Clearing ${this.messageQueue.length} queued messages`);
             this.messageQueue = [];
         }
     }
@@ -379,13 +365,8 @@ class ConnectionManager {
     _setupBrowserEventHandlers() {
         // Page Visibility API - handle backgrounding
         document.addEventListener("visibilitychange", () => {
-            if (document.hidden) {
-                console.log("Page hidden - connection may be suspended by browser");
-            } else {
-                console.log("Page visible - checking connection health");
-
+            if (!document.hidden) {
                 if (!this.isConnected()) {
-                    console.log("Connection dead after returning from background, reconnecting...");
                     this.reconnectAttempts = 0; // Reset attempts on visibility change
                     this.connect();
                 } else {
@@ -397,18 +378,11 @@ class ConnectionManager {
 
         // Network change detection
         window.addEventListener("online", () => {
-            console.log("Network back online");
-
             // A hidden tab must not take the seat from the one that the player looks at
             if (!this.isConnected() && !this.isReplaced) {
-                console.log("Reconnecting after network came online...");
                 this.reconnectAttempts = 0; // Reset attempts for network recovery
                 this.connect();
             }
-        });
-
-        window.addEventListener("offline", () => {
-            console.log("Network offline - connection will be lost");
         });
     }
 

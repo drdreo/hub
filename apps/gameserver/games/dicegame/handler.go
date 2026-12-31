@@ -154,7 +154,7 @@ func (g *DiceGame) HandleMessage(client interfaces.Client, room interfaces.Room,
 		return ErrBusted
 	}
 
-	log.Debug().Str("type", msgType).Bytes("payload", payload).Msg("handling message")
+	log.Debug().Str("type", msgType).Msg("handling message")
 
 	// dice are 0 until they are rolled, and again once some of them were set aside
 	rolled := slices.ContainsFunc(state.Dice, func(die int) bool { return die != 0 })
@@ -164,7 +164,6 @@ func (g *DiceGame) HandleMessage(client interfaces.Client, room interfaces.Room,
 			return ErrNothingSetAside
 		}
 		if busted := g.handleRoll(room); busted {
-			log.Info().Msgf("%s busted on roll", state.Players[state.CurrentTurn].Name)
 
 			bustedPlayer := state.Players[state.CurrentTurn]
 			// Schedule the turn end after a delay to allow for animations
@@ -206,7 +205,7 @@ func (g *DiceGame) HandleMessage(client interfaces.Client, room interfaces.Room,
 			}
 		}
 
-		log.Info().Bool("endTurn", action.EndTurn).Ints("selectedDice", state.SelectedDice).Ints("dice", state.Dice).Msg("setting dice aside")
+		log.Debug().Bool("endTurn", action.EndTurn).Ints("selectedDice", state.SelectedDice).Ints("dice", state.Dice).Msg("setting dice aside")
 
 		if err := g.handleSetAside(room, action.EndTurn); err != nil {
 			log.Error().Err(err).Msg(ErrSetAsideInvalid.Error())

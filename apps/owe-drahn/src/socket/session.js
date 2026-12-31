@@ -26,7 +26,6 @@ export const getSessionData = key => {
             if (value) {
                 // Restore to sessionStorage
                 sessionStorage.setItem(key, value);
-                console.log(`Restored ${key} from localStorage backup`);
             }
         } else if (timestamp) {
             // Clear old localStorage data

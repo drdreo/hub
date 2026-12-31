@@ -56,15 +56,16 @@ var upgrader = websocket.Upgrader{
 func main() {
 	rootCtx, rootCancel := context.WithCancel(context.Background())
 	defer rootCancel() // Safety net - cancels if main exits unexpectedly
-	initLogger()
+	stage := interfaces.Production
+	if os.Getenv("STAGE") == "development" {
+		stage = interfaces.Development
+	}
+	initLogger(stage)
 
 	observeFlush := initObservability()
 	defer observeFlush()
 
-	stage := interfaces.Production
-	if os.Getenv("STAGE") == "development" {
-		stage = interfaces.Development
-
+	if stage == interfaces.Development {
 		// Allow all origins in development
 		upgrader.CheckOrigin = func(r *http.Request) bool {
 			return true
@@ -151,7 +152,7 @@ func initObservability() func() {
 		Dsn:              dsn,
 		Debug:            false,
 		Environment:      "production",
-		SendDefaultPII:   true,
+		SendDefaultPII:   false,
 		EnableTracing:    true,
 		TracesSampleRate: 0.1,
 	})
@@ -166,14 +167,17 @@ func initObservability() func() {
 	}
 }
 
-func initLogger() {
+func initLogger(stage interfaces.Environment) {
 	zerolog.CallerMarshalFunc = func(pc uintptr, file string, line int) string {
 		return filepath.Base(file) + ":" + strconv.Itoa(line)
 	}
 
-	zerolog.SetGlobalLevel(zerolog.DebugLevel)
+	level := zerolog.InfoLevel
+	if stage == interfaces.Development {
+		level = zerolog.DebugLevel
+	}
+	zerolog.SetGlobalLevel(level)
 	log.Logger = log.With().Caller().Logger().Output(zerolog.ConsoleWriter{Out: os.Stdout})
-
 }
 
 func homeHandler(w http.ResponseWriter, r *http.Request) {

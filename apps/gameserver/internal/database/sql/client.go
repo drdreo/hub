@@ -172,7 +172,7 @@ func newClient(ctx context.Context, connectionString string, opts ...ClientOptio
 			connectionString = "file:" + connectionString
 		}
 	} else {
-		return nil, fmt.Errorf("unsupported connection string format: %s", connectionString)
+		return nil, errors.New("unsupported connection string format")
 	}
 
 	db, err := sqlx.ConnectContext(ctx, driver, connectionString)

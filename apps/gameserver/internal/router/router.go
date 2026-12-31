@@ -121,8 +121,6 @@ func (r *Router) handleCreateRoom(ctx context.Context, createOptions interfaces.
 		return nil, ErrGameTypeRequired
 	}
 
-	log.Debug().Fields(createOptions).Msg("client creating room")
-
 	room, err := r.roomManager.CreateRoom(ctx, createOptions)
 	if err != nil {
 		return nil, err
@@ -160,11 +158,9 @@ func (r *Router) handleJoinRoom(ctx context.Context, client interfaces.Client, d
 		return
 	}
 
-	log.Debug().Fields(joinOptions).Msg("client joining room")
-
 	var room interfaces.Room
 	if joinOptions.RoomID == nil {
-		log.Info().Msg("Room id not provided, creating new room")
+		log.Debug().Msg("Room id not provided, creating new room")
 		cr, err := r.handleCreateRoom(ctx, joinOptions)
 		room = cr
 		if err != nil {
@@ -175,11 +171,11 @@ func (r *Router) handleJoinRoom(ctx context.Context, client interfaces.Client, d
 	}
 
 	if room == nil {
-		log.Info().Str("id", *joinOptions.RoomID).Msg("Room id provided, getting room")
+		log.Debug().Str("id", *joinOptions.RoomID).Msg("Room id provided, getting room")
 		tr, err := r.roomManager.GetRoom(*joinOptions.RoomID)
 		room = tr
 		if err != nil {
-			log.Info().Str("id", *joinOptions.RoomID).Msg("Room not found, creating new room with provided id")
+			log.Debug().Str("id", *joinOptions.RoomID).Msg("Room not found, creating new room with provided id")
 			tr, err = r.handleCreateRoom(r.ctx, joinOptions)
 			room = tr
 			if err != nil {

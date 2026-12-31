@@ -1,4 +1,3 @@
-import { getAnalytics } from "firebase/analytics";
 import { initializeApp } from "firebase/app";
 import { getAdditionalUserInfo, getAuth, GoogleAuthProvider, signInWithPopup } from "firebase/auth";
 import {
@@ -19,8 +18,7 @@ const config = {
     projectId: env.VITE_FIREBASE_PROJECT_ID,
     storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
     messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-    appId: env.VITE_FIREBASE_APP_ID,
-    measurementId: env.VITE_FIREBASE_MEASUREMENT_ID
+    appId: env.VITE_FIREBASE_APP_ID
 };
 
 class Firebase {
@@ -28,7 +26,6 @@ class Firebase {
         const app = initializeApp(config);
 
         /* Firebase APIs */
-        getAnalytics(app);
         this.auth = getAuth(app);
         this.firestore = getFirestore(app);
 
@@ -61,8 +58,6 @@ class Firebase {
                     if (!dbUser.roles) {
                         dbUser.roles = [];
                     }
-                } else {
-                    console.log(`No such user[${authUser.uid}] found!`);
                 }
 
                 // Merge auth and db user
