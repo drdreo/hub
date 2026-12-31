@@ -91,11 +91,11 @@ export class Online implements TableExtras {
 
     constructor(
         private receive: (m: ServerMsg) => void,
-        onStatus: (s: LinkStatus) => void = () => {},
+        onStatus: (s: LinkStatus, why?: string) => void = () => {},
         private join: Join = (code, me, on) =>
-            onlineRoom(code, me, on, s => {
+            onlineRoom(code, me, on, (s, why) => {
                 this.link.value = s;
-                onStatus(s);
+                onStatus(s, why);
             })
     ) {}
 

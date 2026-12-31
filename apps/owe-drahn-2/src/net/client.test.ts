@@ -85,7 +85,7 @@ it("comes back with the key to its seat after the line drops", () => {
     sockets[0]!.say(welcome("secret"));
     sockets[0]!.drop();
     expect(status).toEqual(["retrying"]);
-    vi.runAllTimers();
+    vi.advanceTimersByTime(1000);
     sockets[1]!.up();
     expect(sockets[1]!.sent[0]).toMatchObject({
         type: "join_room",
@@ -147,13 +147,61 @@ it("says why something was refused", () => {
     const got: ServerMsg[] = [];
     onlineRoom("a-b", { name: "Resi" }, m => got.push(m));
     sockets[0]!.up();
-    for (const type of ["error", "add_bot_result", "join_room_result"])
+    for (const type of ["error", "add_bot_result"])
         sockets[0]!.hear({ type, success: false, error: `no ${type}` });
     expect(got).toEqual([
         { t: "error", message: "no error" },
-        { t: "error", message: "no add_bot_result" },
-        { t: "error", message: "no join_room_result" }
+        { t: "error", message: "no add_bot_result" }
     ]);
+});
+
+describe("a line that looks open", () => {
+    let told: (string | undefined)[][];
+    beforeEach(() => {
+        told = [];
+        onlineRoom(
+            "a-b",
+            { name: "Resi" },
+            () => {},
+            (...s) => told.push(s)
+        );
+    });
+    const enter = (s: Socket) => {
+        s.up();
+        s.hear({ type: "join_room_result", success: true });
+        s.say(welcome("secret"));
+    };
+    it("is asked now and then, and any answer will do", () => {
+        enter(sockets[0]!);
+        for (let i = 0; i < 5; i++) {
+            vi.advanceTimersByTime(12_000);
+            expect(sockets[0]!.sent.filter(m => m.type === "ping")).toHaveLength(i + 1);
+            sockets[0]!.hear({ type: "pong", success: true });
+        }
+        expect(sockets).toHaveLength(1);
+        expect(told).toEqual([["open"]]);
+    });
+    it("is given up when nothing comes back, and the seat is not", () => {
+        enter(sockets[0]!);
+        vi.advanceTimersByTime(12_000 + 6000);
+        expect(told.at(-1)![0]).toBe("retrying");
+        vi.advanceTimersByTime(1000);
+        sockets[1]!.up();
+        expect(sockets[1]!.sent[0]!.data.options.key).toBe("secret");
+    });
+    it("is given up when the server never lets us in", () => {
+        sockets[0]!.up();
+        vi.advanceTimersByTime(6000);
+        expect(told.at(-1)![0]).toBe("retrying");
+    });
+    it("tries again when the server has no room, and says so", () => {
+        sockets[0]!.up();
+        sockets[0]!.hear({ type: "join_room_result", success: false, error: "full" });
+        expect(told).toEqual([["retrying", "full"]]);
+        vi.advanceTimersByTime(1000);
+        enter(sockets[1]!);
+        expect(told.at(-1)).toEqual(["open"]);
+    });
 });
 
 it("forgets the key once it only watches", () => {
@@ -172,7 +220,8 @@ it("finds the seat again in another tab, and for a while only", () => {
     sockets[1]!.up();
     expect(sockets[1]!.sent[0]!.data.options.key).toBe("secret");
     expect(hasSeat("a-b")).toBe(true);
-    vi.advanceTimersByTime(11 * 60_000);
+    // The browser was closed all that time.
+    vi.setSystemTime(Date.now() + 11 * 60_000);
     // Too long ago to walk straight in. The key may still be good, though.
     expect(hasSeat("a-b")).toBe(false);
     onlineRoom("a-b", { name: "Resi" }, () => {});
@@ -231,6 +280,12 @@ describe("looking at a table from outside", () => {
     });
     afterEach(() => stop());
 
+    it("knows a table that is only alone for a moment", () => {
+        list(["od2-a-b", 0]);
+        list();
+        expect(told).toEqual([{ count: 0, away: true }, { count: 0 }]);
+        expect(kinds()).toEqual(["get_room_list"]);
+    });
     it("does not open a table that is not there", () => {
         list(["od2-x-y", 9]);
         expect(told).toEqual([{ count: 0 }]);

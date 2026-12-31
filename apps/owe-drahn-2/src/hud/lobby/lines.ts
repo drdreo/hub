@@ -48,6 +48,7 @@ export function standing(players: readonly Player[], me: string | null): string 
 
 /** Before sitting down. null: the server does not say, undefined: still asking. */
 export function whoIsThere(seen: Seen | null | undefined): string {
+    if (seen?.away) return "They're gone for a moment. Your seat is free.";
     if (!seen?.count) return "One seat is yours.";
     if (!seen.peek)
         return seen.count === 1

@@ -74,6 +74,7 @@ describe("an invitation", () => {
     it("says how many are there, if anybody knows", () => {
         expect(whoIsThere(undefined)).toBe("One seat is yours.");
         expect(whoIsThere(null)).toBe("One seat is yours.");
+        expect(whoIsThere({ count: 0, away: true })).toContain("gone for a moment");
         expect(whoIsThere({ count: 1 })).toBe("One is there already, waiting.");
         expect(whoIsThere({ count: 4 })).toBe("4 are there already. One seat is yours.");
     });

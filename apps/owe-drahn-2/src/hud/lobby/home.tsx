@@ -39,7 +39,7 @@ export function Home(p: HomeProps) {
         const taken = seen?.peek?.players.map(p => p.name) ?? [];
         if (taken.includes(madeUp)) setMadeUp(NAMES.find(n => !taken.includes(n)) ?? madeUp);
     }, [seen, madeUp, setMadeUp]);
-    const nobody = !!invited && seen?.count === 0,
+    const nobody = !!invited && seen?.count === 0 && !seen.away,
         late = !nobody && seen?.peek?.phase === "playing",
         rule = <p className="zu-rule">One die. One count. Fifteen is fine, sixteen is your funeral.</p>;
     return (

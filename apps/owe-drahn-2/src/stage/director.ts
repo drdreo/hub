@@ -82,7 +82,10 @@ export class Director {
             for (const a of this.acts) a.signal?.(m.from, m.kind, m.data, this.ctx);
         else if (m.t === "error") {
             this.error.value = m.message;
-            setTimeout(() => (this.error.value = null), 2600);
+            setTimeout(() => {
+                // Something else may be wrong by now.
+                if (this.error.value === m.message) this.error.value = null;
+            }, 2600);
         }
     }
     private jump(s: State) {

@@ -45,9 +45,9 @@ function onServer() {
     let d: Director | undefined;
     const x = new Online(
         m => d?.receive(m),
-        s => {
+        (s, why) => {
             // Stays until the line is back. Other errors go away by themselves.
-            if (d) d.error.value = s === "retrying" ? "Lost the line. Trying again." : null;
+            if (d) d.error.value = s === "retrying" ? (why ?? "Lost the line. Trying again.") : null;
         }
     );
     const { opts, world } = show(x);
