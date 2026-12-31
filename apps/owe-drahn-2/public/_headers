@@ -1,0 +1,3 @@
+# Search engines must not list the test address.
+https://owe-drahn-2.drdreo.com/*
+  X-Robots-Tag: noindex

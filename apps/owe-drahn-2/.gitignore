@@ -2,3 +2,4 @@ dist
 dist-gallery
 shots
 out-tsc
+.wrangler

@@ -32,6 +32,20 @@
                     }
                 },
                 "defaultConfiguration": "production"
+            },
+            "deploy": {
+                "executor": "@hub/plugin:cloudflare",
+                "options": {
+                    "buildTarget": "owe-drahn-2:build:production",
+                    "config": "apps/owe-drahn-2/wrangler.jsonc"
+                },
+                "configurations": {
+                    "production": {},
+                    "staging": {
+                        "dryRun": true
+                    }
+                },
+                "defaultConfiguration": "production"
             }
         }
     }
