@@ -46,7 +46,7 @@ func (g *Game) InitializeRoom(ctx context.Context, room interfaces.Room, options
 	config := models.RoomConfig{
 		SpectatorsAllowed: true,
 		IsPublic:          true,
-		MinUsers:          2,
+		MinUsers:          minPlayers,
 		MaxUsers:          maxPlayers,
 		AFKDelay:          30000, // 30 seconds
 	}
@@ -56,6 +56,7 @@ func (g *Game) InitializeRoom(ctx context.Context, room interfaces.Room, options
 			log.Warn().Err(err).Msg("Failed to parse room config, using defaults")
 		}
 	}
+	config.MinUsers = max(config.MinUsers, minPlayers)
 
 	state := GameState{
 		RoomName:     room.ID(),
@@ -194,8 +195,9 @@ func (g *Game) handleStart(client interfaces.Client, state *GameState, room inte
 		return
 	}
 
-	if len(state.Users) < state.Config.MinUsers {
-		log.Warn().Str("room", room.ID()).Int("users", len(state.Users)).Msg("Not enough users to start")
+	if active := g.countActiveUsers(state); active < state.Config.MinUsers {
+		log.Warn().Str("room", room.ID()).Int("users", active).Msg("Not enough users to start")
+		client.Send(protocol.NewErrorResponse("start", "not enough players"))
 		return
 	}
 
@@ -233,6 +235,12 @@ func (g *Game) handleSubmitText(client interfaces.Client, state *GameState, room
 
 	if err := json.Unmarshal(payload, &data); err != nil {
 		log.Error().Err(err).Msg("Failed to parse submit_text payload")
+		return
+	}
+
+	if state.GameStatus != GameStatusStarted {
+		log.Warn().Str("room", room.ID()).Str("status", state.GameStatus.String()).Msg("No running game to write for")
+		client.Send(protocol.NewErrorResponse("submit_text", "no game is running"))
 		return
 	}
 
@@ -297,7 +305,7 @@ func (g *Game) handleVoteKick(client interfaces.Client, state *GameState, room i
 		log.Info().Str("user", targetUser.Name).Msg("User kicked by vote")
 
 		g.RemoveUser(data.KickUserID, state)
-		moved := state.GameStatus != GameStatusEnded && g.handOut(targetUser.StoryQueue, state)
+		moved := state.GameStatus == GameStatusStarted && g.handOut(targetUser.StoryQueue, state)
 
 		kickMsg := protocol.NewSuccessResponse("user_kicked", interfaces.M{
 			"kickedUser": targetUser.Name,

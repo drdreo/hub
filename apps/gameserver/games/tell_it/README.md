@@ -19,8 +19,8 @@ Tell-It is a real-time multiplayer game where players:
 2. **Players Join**: 2-30 connected players can play in a room. Whoever joins a full room only watches
     > **Note:** While up to 30 players are supported, the recommended range for best gameplay is 2-8 players.
 3. **Choose a Place** (optional): Until the game starts, any player can choose where everybody sits. It stays for the next rounds
-4. **Start Game**: Any player can start once min players reached
-5. **Submit Text**: Players take turns adding to stories. Empty texts are refused
+4. **Start Game**: Any player can start once at least 2 players are connected. A client can ask for more with `minUsers`, but not for fewer
+5. **Submit Text**: Players take turns adding to stories. Empty texts are refused, and so is every text before the start or after the end
 6. **Story Circulation**: Stories rotate between the players who are here, see below
 7. **Vote Finish**: All players vote when stories complete. Votes only count while a game runs. Players who are gone are not needed, and the votes are counted again when somebody leaves, returns or is kicked
 8. **View Stories**: All completed stories displayed. They stay hidden until the game has ended
@@ -55,8 +55,8 @@ Every message is `{ "type": ..., "data": ... }`. When the server refuses somethi
 | ----------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `join_room`                   | `options.look`   | Optional number from 0 to 31: which person the clients draw. Anything else counts as -1 and does not prevent joining |
 | `set_place`                   | `{ place }`      | Only for players with a seat, before the game starts. Up to 20 of `a-z` and `0-9`. Empty means that nobody chose     |
-| `start`                       |                  |                                                                                                                      |
-| `submit_text`                 | `{ text }`       |                                                                                                                      |
+| `start`                       |                  | Refused while fewer than 2 players are connected. Does nothing while a game runs or shows its stories                |
+| `submit_text`                 | `{ text }`       | Refused unless a game runs, and if no story waits for the player                                                     |
 | `vote_finish`, `vote_restart` |                  | Votes, or withdraws the vote                                                                                         |
 | `vote_kick`                   | `{ kickUserID }` | Votes, or withdraws the vote                                                                                         |
 | `request_stories`             |                  | Answered with `final_stories` once the game has ended                                                                |

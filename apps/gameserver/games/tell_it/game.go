@@ -23,6 +23,9 @@ const storeTimeout = time.Minute
 // but larger groups play as well.
 const maxPlayers = 30
 
+// minPlayers have to be connected to start, because nobody can play alone
+const minPlayers = 2
+
 // validPlace allows any short key, because only the clients know which places they can draw
 var validPlace = regexp.MustCompile(`^[a-z0-9]{0,20}$`)
 

@@ -279,13 +279,86 @@ func TestSubmitTextRefusesEmptyText(t *testing.T) {
 	}
 }
 
+// wantNoStart lets player 0 try to start
+func (tb *table) wantNoStart() {
+	tb.Helper()
+	tb.send(0, "start", nil)
+	tb.wantError(0, "start", "not enough players")
+	if state := tb.room.State().(*GameState); state.GameStatus != GameStatusWaiting || state.Started {
+		tb.Errorf("status is %s, started %t", state.GameStatus, state.Started)
+	}
+}
+
+func TestTextsNeedARunningGame(t *testing.T) {
+	tb := newTable(t, 2)
+	wantRefused := func(when string) {
+		t.Helper()
+		state := tb.room.State().(*GameState)
+		before := len(state.Stories)
+		for player := range tb.ids {
+			tb.th.ClearAllMessages()
+			tb.submit(player, "too early or too late")
+			tb.wantError(player, "submit_text", "no game is running")
+			if got := len(tb.th.Clients[tb.ids[player]].GetSentMessages()); got != 1 {
+				t.Errorf("player %d got %d messages %s, want only the error", player, got, when)
+			}
+		}
+		if got := len(state.Stories); got != before {
+			t.Errorf("there are %d stories %s, want %d", got, when, before)
+		}
+	}
+
+	wantRefused("before the start")
+	tb.send(0, "start", nil)
+	tb.submit(0, "a1")
+	tb.submit(1, "b1") // both could go on
+	tb.vote("vote_finish", 0, 1)
+	wantRefused("after the end")
+	tb.send(0, "request_stories", nil)
+	tb.wantFinalStories(0, "player-0: a1", "player-1: b1")
+
+	tb.vote("vote_restart", 0, 1)
+	wantRefused("before the next round")
+	tb.send(0, "start", nil)
+	tb.submit(0, "a2")
+	tb.vote("vote_finish", 0, 1)
+	tb.wantFinalStories(0, "player-0: a2")
+}
+
 func TestStart(t *testing.T) {
 	t.Run("needs a second player", func(t *testing.T) {
 		tb := newTable(t, 1)
+		tb.wantNoStart()
+		tb.join()
 		tb.send(0, "start", nil)
-		if got := tb.room.State().(*GameState).GameStatus; got != GameStatusWaiting {
-			t.Errorf("status is %s", got)
-		}
+		tb.wantStatus(GameStatusStarted)
+	})
+	t.Run("does not count players who are gone", func(t *testing.T) {
+		tb := newTable(t, 3)
+		tb.send(1, "leave_room", nil)
+		tb.dropConnection(2)
+		tb.wantNoStart()
+		tb.reconnect(2)
+		tb.send(0, "start", nil)
+		tb.wantStatus(GameStatusStarted)
+	})
+	for _, options := range []string{`{"minUsers":1}`, `{"minUsers":0}`, `{"minUsers":-5}`, `{"minUsers":1,"maxUsers":"many"}`} {
+		t.Run("needs a second player with "+options, func(t *testing.T) {
+			tb := newTable(t, 1)
+			tb.th.RoomID, tb.ids = "created with options", nil
+			tb.joinWith(options)
+			room, err := tb.th.GetRoom()
+			if err != nil {
+				t.Fatal(err)
+			}
+			tb.room = room
+			tb.wantNoStart()
+		})
+	}
+	t.Run("needs more players if the client wants that", func(t *testing.T) {
+		tb := newTable(t, 2)
+		tb.room.State().(*GameState).Config.MinUsers = 3
+		tb.wantNoStart()
 		tb.join()
 		tb.send(0, "start", nil)
 		tb.wantStatus(GameStatusStarted)
@@ -542,6 +615,7 @@ func TestRoomSeatsThirtyPlayers(t *testing.T) {
 	if got := len(tb.users()); got != 30 {
 		t.Errorf("%d players have a seat, want 30", got)
 	}
+	tb.send(0, "start", nil)
 	tb.submit(late, "hello")
 	tb.wantError(late, "submit_text", "user not found")
 

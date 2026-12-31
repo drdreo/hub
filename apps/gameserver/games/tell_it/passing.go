@@ -31,7 +31,7 @@ func (g *Game) nextReader(story *Story, state *GameState) *User {
 // at the seat of their last writer. It does nothing until two players are here, so that nobody plays alone.
 // Call it whenever a player goes or comes, and tell the players if it moved any.
 func (g *Game) passOn(state *GameState) (moved bool) {
-	if state.GameStatus == GameStatusEnded || g.countActiveUsers(state) < 2 {
+	if state.GameStatus != GameStatusStarted || g.countActiveUsers(state) < 2 {
 		return false
 	}
 
