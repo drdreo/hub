@@ -269,6 +269,7 @@ func (r *Router) HandleDisconnect(client interfaces.Client) {
 	if err := r.gameRegistry.HandleClientDisconnect(client, room); err != nil {
 		log.Error().Err(err).Str("clientID", client.ID()).Msg("failed to notify game about lost connection")
 	}
+	r.BroadcastRoomListChange(room.GameType())
 }
 
 // handleReconnect tries to reconnect the new socket to an existing room
@@ -347,6 +348,7 @@ func (r *Router) handleReconnect(client interfaces.Client, data json.RawMessage)
 	log.Info().Str("roomId", targetRoom.ID()).Str("gameType", targetRoom.GameType()).Msg("client reconnected")
 
 	client.Send(protocol.NewSuccessResponse("reconnect_result", response))
+	r.BroadcastRoomListChange(targetRoom.GameType())
 }
 
 // handleGameAction forwards a game-specific action to the game handler

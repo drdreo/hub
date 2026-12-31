@@ -102,6 +102,7 @@ func (g *Game) OnClientJoin(client interfaces.Client, room interfaces.Room, opti
 	}
 	// Broadcast updated user list to all clients
 	g.SendUsersUpdate(state, room)
+	g.recountVotes(state, room) // the vote of somebody who left counts again
 }
 
 func (g *Game) OnClientLeave(client interfaces.Client, room interfaces.Room) {
@@ -266,6 +267,12 @@ func (g *Game) handleVoteFinish(client interfaces.Client, state *GameState, room
 }
 
 func (g *Game) handleVoteRestart(client interfaces.Client, state *GameState, room interfaces.Room) {
+	if state.GameStatus != GameStatusEnded {
+		log.Warn().Str("room", room.ID()).Str("status", state.GameStatus.String()).Msg("No ended game to restart")
+		client.Send(protocol.NewErrorResponse("vote_restart", "the game has not ended"))
+		return
+	}
+
 	g.VoteRestart(client.ID(), state, room)
 }
 

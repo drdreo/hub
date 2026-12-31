@@ -38,6 +38,13 @@ func (tb *table) leave(player int) {
 	tb.send(player, "leave_room", nil)
 }
 
+// rejoin sits down again after leave, over the same connection
+func (tb *table) rejoin(player int) {
+	tb.Helper()
+	id := tb.ids[player]
+	tb.send(player, "join_room", map[string]any{"gameType": "tellit", "roomId": tb.th.RoomID, "playerName": id})
+}
+
 func (tb *table) state() *GameState { return tb.room.State().(*GameState) }
 
 // wantQueues checks the last lines of the stories that wait for each player, separated by spaces.
@@ -213,6 +220,54 @@ func TestStoriesOfALeavingPlayerGoOnAtOnce(t *testing.T) {
 	})
 }
 
+func TestLeavingAndJoiningAgain(t *testing.T) {
+	withClock(t, "gives the old seat back", 3, func(t *testing.T, tb *table) {
+		tb.submit(0, "a1")
+		tb.leave(1)
+		tb.wantQueues("after leaving", "", "", "a1")
+		tb.rejoin(1)
+		tb.submit(2, "c1")
+		tb.submit(0, "c2")
+		tb.wantQueues("back at the old seat", "", "c2", "a1")
+		if got := len(tb.users()); got != 3 {
+			t.Errorf("there are %d seats, want 3", got)
+		}
+	})
+	withClock(t, "brings the waiting story to the other one", 2, func(t *testing.T, tb *table) {
+		tb.submit(0, "a1")
+		tb.leave(1)
+		tb.rejoin(1)
+		tb.wantQueues("back", "", "a1")
+	})
+	withClock(t, "counts as one voter", 2, func(t *testing.T, tb *table) {
+		tb.leave(1)
+		tb.rejoin(1)
+		tb.vote("vote_finish", 1)
+		tb.wantStatus(GameStatusStarted)
+		tb.vote("vote_finish", 0)
+		tb.wantStatus(GameStatusEnded)
+	})
+	withClock(t, "brings an earlier vote back", 3, func(t *testing.T, tb *table) {
+		tb.vote("vote_finish", 1)
+		tb.leave(1)
+		tb.wantVotes("finish_vote_update")
+		tb.rejoin(1)
+		tb.wantVotes("finish_vote_update", 1)
+	})
+	withClock(t, "leaves nothing behind after a kick", 5, func(t *testing.T, tb *table) {
+		tb.leave(1)
+		tb.rejoin(1)
+		for _, voter := range []int{0, 2, 3} {
+			tb.voteKick(voter, 1)
+		}
+		tb.submit(0, "a1")
+		tb.vote("vote_finish", 0, 2, 3)
+		tb.dropConnection(4)
+		tb.wantStatus(GameStatusEnded)
+		tb.wantFinalStories(0, "player-0: a1")
+	})
+}
+
 func TestNobodyPlaysAlone(t *testing.T) {
 	withClock(t, "with two seats", 2, func(t *testing.T, tb *table) {
 		tb.submit(0, "a1")
@@ -377,7 +432,7 @@ func TestStoriesSurviveAnything(t *testing.T) {
 	for seed := range uint64(20) {
 		withClock(t, fmt.Sprintf("seed %d", seed), 4, func(t *testing.T, tb *table) {
 			random := rand.New(rand.NewPCG(seed, 0))
-			const present, dropped, away = "present", "dropped", "away"
+			const present, dropped, left, away = "present", "dropped", "left", "away"
 			is := []string{present, present, present, present}
 			submitted := 0
 			for step := range 400 {
@@ -400,7 +455,10 @@ func TestStoriesSurviveAnything(t *testing.T) {
 					}
 				case action == 16 && is[player] == present && slices.Index(is, present) != player:
 					tb.leave(player)
-					is[player] = away
+					is[player] = left
+				case action < 18 && is[player] == left:
+					tb.rejoin(player)
+					is[player] = present
 				case action == 17 && tb.game.countActiveUsers(tb.state()) < 5:
 					tb.join()
 					is = append(is, present)

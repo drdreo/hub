@@ -393,6 +393,17 @@ func TestVotesNeedEveryoneAndCanBeWithdrawn(t *testing.T) {
 	}
 }
 
+func TestRestartNeedsAnEndedGame(t *testing.T) {
+	tb := newTable(t, 2)
+	tb.vote("vote_restart", 0, 1)
+	tb.wantError(1, "vote_restart", "the game has not ended")
+	tb.send(0, "start", nil)
+	tb.submit(0, "a1")
+	tb.vote("vote_restart", 0, 1)
+	tb.wantError(0, "vote_restart", "the game has not ended")
+	tb.wantStatus(GameStatusStarted)
+}
+
 func TestRestartLeavesNothingBehind(t *testing.T) {
 	tb := newGame(t, 2)
 	tb.submit(0, "old")

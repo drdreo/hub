@@ -67,7 +67,13 @@ type GameState struct {
 // Running reports if players write right now. The room list asks for it, also outside of the events of the room.
 func (s *GameState) Running() bool { return s.running.Load() }
 
+// AddUser gives a player a seat. Whoever left and joins again over the same connection gets their old one back.
 func (g *Game) AddUser(clientId string, name string, state *GameState) {
+	if user := state.Users[clientId]; user != nil {
+		user.Name = name
+		user.Disconnected = false
+		return
+	}
 	state.Users[clientId] = NewUser(clientId, name)
 	state.UserOrder = append(state.UserOrder, clientId)
 }
@@ -431,6 +437,7 @@ func (g *Game) EndGame(state *GameState, room interfaces.Room) {
 func (g *Game) RestartGame(state *GameState, room interfaces.Room) {
 	state.Started = false
 	state.GameStatus = GameStatusWaiting
+	state.running.Store(false)
 	state.Stories = make([]*Story, 0)
 	state.FinishVotes = make(map[string]bool)
 	state.RestartVotes = make(map[string]bool)

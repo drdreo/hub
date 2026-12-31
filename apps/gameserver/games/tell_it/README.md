@@ -40,7 +40,7 @@ A story always goes to the first player who is here after the one who wrote its 
 - New stories skip players who are gone from the first moment on.
 - Stories that already wait for a player who **lost the connection** stay for 30 seconds (`AwayTime`), because phones often lose it for a moment. After that they go on in the order in which they waited.
 - Stories of a player who **leaves or is kicked** go on at once.
-- Whoever comes back takes part again from the next story that reaches their seat.
+- Whoever comes back takes part again from the next story that reaches their seat. So does somebody who left and joins again over the same connection: they get their old seat.
 - If only one player is here, stories wait at the seats of the others and nobody continues their own line. They go on as soon as somebody returns or joins. The one player can still finish the game and read.
 
 The server can take up to a minute to notice a connection that broke without being closed. The 30 seconds start after that.
@@ -57,7 +57,7 @@ Every message is `{ "type": ..., "data": ... }`. When the server refuses somethi
 | `set_place`                   | `{ place }`      | Only for players with a seat, before the game starts. Up to 20 of `a-z` and `0-9`. Empty means that nobody chose     |
 | `start`                       |                  | Refused while fewer than 2 players are connected. Does nothing while a game runs or shows its stories                |
 | `submit_text`                 | `{ text }`       | Refused unless a game runs, and if no story waits for the player                                                     |
-| `vote_finish`, `vote_restart` |                  | Votes, or withdraws the vote                                                                                         |
+| `vote_finish`, `vote_restart` |                  | Votes, or withdraws the vote. Finish only while a game runs, restart only after it ended                             |
 | `vote_kick`                   | `{ kickUserID }` | Votes, or withdraws the vote                                                                                         |
 | `request_stories`             |                  | Answered with `final_stories` once the game has ended                                                                |
 | `request_update`              |                  | Answered with the current state                                                                                      |

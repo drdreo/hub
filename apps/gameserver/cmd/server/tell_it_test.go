@@ -42,7 +42,7 @@ func TestRoomListTellsWhereARoundRuns(t *testing.T) {
 	srv := startTestServer(t, tell_it.NewGame(nil))
 	watcher := srv.dial(t, "tellit")
 	t.Cleanup(func() { watcher.Close() })
-	players := []*testConn{srv.dial(t, "tellit"), srv.dial(t, "tellit")}
+	players := []*testConn{srv.dial(t, "tellit"), srv.dial(t, "tellit"), srv.dial(t, "tellit")}
 	for _, p := range players {
 		t.Cleanup(func() { p.Close() })
 		if err := p.join("tellit", "room"); err != nil {
@@ -50,7 +50,7 @@ func TestRoomListTellsWhereARoundRuns(t *testing.T) {
 		}
 	}
 	// The list has to arrive by itself
-	want := func(when string, started bool) {
+	want := func(when string, playerCount int, started bool) {
 		t.Helper()
 		for {
 			m, err := watcher.receive("room_list_update")
@@ -64,16 +64,17 @@ func TestRoomListTellsWhereARoundRuns(t *testing.T) {
 			if err := json.Unmarshal(m.Data, &rooms); err != nil {
 				t.Fatal(err)
 			}
-			if len(rooms) == 1 && rooms[0].PlayerCount == 2 && rooms[0].Started == started {
+			if len(rooms) == 1 && rooms[0].PlayerCount == playerCount && rooms[0].Started == started {
 				return
 			}
 		}
 	}
-	want("before the start", false)
+	want("before the start", 3, false)
 	players[0].send("start", nil)
-	want("while the round runs", true)
-	for _, p := range players {
+	want("while the round runs", 3, true)
+	for _, p := range players[:2] {
 		p.send("vote_finish", nil)
 	}
-	want("after the end", false)
+	players[2].Close() // the others voted, so this ends the round
+	want("after the end", 2, false)
 }
