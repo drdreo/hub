@@ -37,6 +37,7 @@ import {
     FLOOR,
     PRINT,
     prints,
+    again,
     ROUGH,
     type Shader
 } from "./paint.ts";
@@ -74,11 +75,16 @@ float n=max(dot(N,l),0.),h=pow(max(dot(N,normalize(l+V)),0.),mix(90.,6.,rough))*
 return c*(paint*n+h*step(.001,n))/(1.+d*d*.16);}`
             )
             .replace(
+                "#include <opaque_fragment>",
+                // A step back from the table: the walls are never as loud as the game.
+                "outgoingLight=mix(outgoingLight,vec3(dot(outgoingLight,vec3(.2126,.7152,.0722))),.2);\n#include <opaque_fragment>"
+            )
+            .replace(
                 "#include <lights_fragment_end>",
                 `#include <lights_fragment_end>
 {vec3 N=inverseTransformDirection(normal,viewMatrix),V=normalize(cameraPosition-vW);float q=roughnessFactor;vec3 p=diffuseColor.rgb;
-reflectedLight.directDiffuse+=can(vec3(-6.6,-2.2,-8.7),sour*wash.x*5.,N,V,q,p)+can(vec3(6.6,-2.2,-8.7),red*wash.y*5.6,N,V,q,p)
-+can(vec3(0.,3.4,-6.4),amber*wash.z*4.2,N,V,q,p)+can(vec3(0.,2.6,-11.),amber*street*2.4,N,V,q,p);}`
+reflectedLight.directDiffuse+=can(vec3(-6.6,-2.2,-8.7),amber*wash.x*3.6,N,V,q,p)+can(vec3(6.6,-2.2,-8.7),red*wash.y*5.6,N,V,q,p)
++can(vec3(-1.9,2.7,-6.9),sour*wash.z*6.,N,V,q,p)+can(vec3(1.,5.5,-7.),amber*wash.z*2.2,N,V,q,p)+can(vec3(0.,2.6,-11.),amber*street*2.4,N,V,q,p);}`
             )
     );
 };
@@ -93,9 +99,9 @@ interface Lamp {
     /** Strength of beam and gel. */ k: number;
 }
 const LAMPS: Lamp[] = [
-    { x: -5.1, y: 4.05, z: -8.1, to: [-1.8, 0, 0.4], gel: "#c3d02a", k: 1 },
-    { x: -2.25, y: 4.15, z: -8.1, to: [-0.4, 0, -2.2], gel: "#ffa132", k: 0.55 },
-    { x: 4.45, y: 4.05, z: -8.1, to: [1.9, 0, 0.6], gel: "#f0200c", k: 1.15 }
+    { x: -1.75, y: 4.1, z: -8.1, to: [-2.3, 0, 0.2], gel: "#c3d02a", k: 1 },
+    { x: -5.1, y: 4.05, z: -8.1, to: [-3.4, 0, -2.6], gel: "#ffa132", k: 0.55 },
+    { x: 3.2, y: 4.05, z: -8.1, to: [1.9, 0, 0.6], gel: "#f0200c", k: 1.15 }
 ];
 const DROP = 1.25,
     BEAM = 11;
@@ -403,6 +409,13 @@ diffuseColor.rgb*=mix(1.,.55,smoothstep(3.,8.,vW.y));}`
                 put(cyl(0.07, 0.07, 0.08, 10), x, top + 0.3, z + 0.58, Math.PI / 2, 0, 0, "#c9c6bd")
             )
         );
+        // The exit sign hangs from the arch in a box of its own.
+        dark.push(box(1.32, 0.7, 0.16, 4.9, 1, WALL + 0.42, "#2e2f2c"));
+        steel.push(
+            ...[4.5, 5.3].map(x =>
+                put(cyl(0.018, 0.018, 1.5, 6), x, 2.05, WALL + 0.42, 0, 0, 0, "#8f8d87")
+            )
+        );
         // The pipe with the lamps, and the cable somebody taped to it.
         steel.push(put(cyl(0.075, 0.075, 25, 12), 0, 4.36, -8.1, 0, 0, Math.PI / 2, "#8f8d87"));
         for (const l of LAMPS) steel.push(box(0.16, 0.26, 0.22, l.x, 4.34, l.z, "#55534f"));
@@ -570,7 +583,10 @@ diffuseColor.rgb*=mix(1.,.55,smoothstep(3.,8.,vW.y));}`
         printed.push(print("plate", 4.6, 0, DECK.top - 0.36, DECK.half + 0.09));
         printed.push(print("bogen", 2.3, 0, 4.95, WALL + 0.12));
         root.add(new Mesh(merge(dark), black), new Mesh(merge(steel), metal));
-        const paper = new MeshStandardMaterial({ map: prints(), roughness: 0.85 });
+        const paper = new MeshStandardMaterial({
+            map: again(prints(), async () => prints()),
+            roughness: 0.85
+        });
         paper.onBeforeCompile = s => wash(s);
         root.add(new Mesh(merge(printed), paper));
         const paperCone = new MeshStandardMaterial({
@@ -585,7 +601,7 @@ diffuseColor.rgb*=mix(1.,.55,smoothstep(3.,8.,vW.y));}`
         cups = new Mesh(merge(glasses), drink);
         // The way out. It has its own battery.
         const way = new Mesh(
-            merge([print("exit", 1.4, 5.85, 1.75, WALL + 0.3)]),
+            merge([print("exit", 1.24, 4.9, 1.0, WALL + 0.52)]),
             new MeshBasicMaterial({ map: paper.map, color: new Color(1.5, 1.7, 1.5) })
         );
         root.add(cones, cups, way);
@@ -714,9 +730,9 @@ float q(vec3 v){vec3 i=floor(v),f=fract(v);f=f*f*(3.-2.*f);
 return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
 mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
 void main(){float s=pow(abs(dot(normalize(vN),normalize(cameraPosition-vW))),2.2);
-// Smoke only shows where light crosses it, and it drifts.
+// Smoke only shows where light crosses it, and it drifts. It stays above the numbers.
 float smoke=.45+.9*q(vW*.8+vec3(time*.12,-time*.05,time*.08))*q(vW*2.1-vec3(time*.2,0.,0.));
-gl_FragColor=vec4(vC*s*smoke*pow(1.-vL,1.7)*power*1.05,1.);
+gl_FragColor=vec4(vC*s*smoke*pow(clamp(1.-vL,0.,1.),1.7)*smoothstep(1.7,3.,vW.y)*power*1.05,1.);
 #include <colorspace_fragment>
 }`
             }),
@@ -733,22 +749,24 @@ gl_FragColor=vec4(vC*s*smoke*pow(1.-vL,1.7)*power*1.05,1.);
     };
 
     const sand = () => {
-        // Ten decades of mortar let go of the bricks: thin threads under the arch, a few grains over the table.
-        const n = 150,
+        // Ten decades of mortar let go of the bricks: thin threads from the inner edge of the arch, down to the speakers.
+        const n = 260,
             r = rng(6),
             g = new BufferGeometry(),
             p = new Float32Array(n * 3),
             k = new Float32Array(n * 2);
         for (let i = 0; i < n; i++) {
-            const thread = i < 110,
-                c = Math.floor(r() * 7);
+            const c = i % 8,
+                a = 0.5 + ((c + 0.5 + Math.sin(c * 5) * 0.3) / 8) * 2.15;
             p.set(
-                thread
-                    ? [-5.4 + c * 1.75 + (r() - 0.5) * 0.22, 4.4, -8.9 + (c % 3) * 0.35 + r() * 0.1]
-                    : [(r() - 0.5) * 9, 6.5, -5 + r() * 6],
+                [
+                    Math.cos(a) * ARCH.w + (r() - 0.5) * 0.16,
+                    ARCH.y + Math.sin(a) * ARCH.h,
+                    WALL + 0.9 + r() * 0.1
+                ],
                 i * 3
             );
-            k.set([r() * (thread ? 2.6 : 2) + (c % 4) * 0.3, r()], i * 2);
+            k.set([r() * 3 + (c % 4) * 0.4, r()], i * 2);
         }
         g.setAttribute("position", new BufferAttribute(p, 3));
         g.setAttribute("k", new BufferAttribute(k, 2));
@@ -760,9 +778,9 @@ gl_FragColor=vec4(vC*s*smoke*pow(1.-vL,1.7)*power*1.05,1.);
                 depthWrite: false,
                 vertexShader: `attribute vec2 k;varying float a;uniform float time;
 void main(){float t=max(0.,time-k.x);vec3 p=position;p.y-=t*(1.5+k.y*1.6)+t*t*1.3;p.x+=sin(t*3.+k.y*20.)*.05*t;
-a=step(.001,t)*step(-2.7,p.y)*(.35+.5*k.y);vec4 v=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;gl_PointSize=(1.5+k.y*2.5)*${site.low ? "1.4" : "1.6"};}`,
-                fragmentShader: `varying float a;uniform float power;void main(){vec2 q=gl_PointCoord-.5;if(a<=0.||abs(q.x)>.28)discard;
-gl_FragColor=vec4(vec3(.8,.62,.4)*(.15+.75*power),a);
+a=step(.001,t)*step(-2.7,p.y)*(.35+.5*k.y);vec4 v=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;gl_PointSize=(2.4+k.y*2.6)*${site.low ? "1.25" : "1.4"};}`,
+                fragmentShader: `varying float a;uniform float power;void main(){vec2 q=gl_PointCoord-.5;if(a<=0.||abs(q.x)>.2)discard;
+gl_FragColor=vec4(vec3(.36,.085,.026)*(.08+.9*power),a);
 #include <colorspace_fragment>
 }`
             })

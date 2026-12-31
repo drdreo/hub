@@ -88,27 +88,35 @@ export interface Strike {
     /** [centre Hz, loudness, seconds, Q] */ noise?: [number, number, number, number];
     /** How far the pitch may stray, 0.05 = 5 %. */ spread?: number;
     /** Tones start higher and fall: weight. */ drop?: number;
+    /** Seconds until it is at its loudest: a scrape or a rustle instead of a hit. */ rise?: number;
 }
-let busy = 0;
-/** power 0..1, pan -1..1 */
-export function strike(s: Strike, power: number, pan = 0) {
-    if (!ac || ac.state !== "running" || document.hidden || power < 0.02 || busy > 24) return;
-    const t = ac.currentTime,
-        p = ac.createStereoPanner(),
-        off = 1 + (Math.random() - 0.5) * 2 * (s.spread ?? 0.04);
-    p.pan.value = Math.max(-0.8, Math.min(0.8, pan));
-    p.connect(out);
+/** Puts one hit on a context, also an offline one, `at` seconds from its beginning. Returns how long it lasts. */
+export function sound(
+    ac: BaseAudioContext,
+    to: AudioNode,
+    hiss: AudioBuffer,
+    s: Strike,
+    power: number,
+    at = 0
+) {
+    const off = 1 + (Math.random() - 0.5) * 2 * (s.spread ?? 0.04),
+        fade = (g: GainNode, vol: number, sec: number) => {
+            if (s.rise) {
+                g.gain.setValueAtTime(0.0001, at);
+                g.gain.linearRampToValueAtTime(vol * power, at + s.rise);
+            } else g.gain.setValueAtTime(vol * power, at);
+            g.gain.exponentialRampToValueAtTime(0.0001, at + sec);
+        };
     let end = 0;
     for (const [hz, vol, sec] of s.tones) {
         const o = ac.createOscillator(),
             g = ac.createGain();
-        o.frequency.setValueAtTime(hz * off * (1 + (s.drop ?? 0)), t);
-        o.frequency.exponentialRampToValueAtTime(hz * off, t + 0.04);
-        g.gain.setValueAtTime(vol * power, t);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + sec);
-        o.connect(g).connect(p);
-        o.start(t);
-        o.stop(t + sec);
+        o.frequency.setValueAtTime(hz * off * (1 + (s.drop ?? 0)), at);
+        o.frequency.exponentialRampToValueAtTime(hz * off, at + 0.04);
+        fade(g, vol, sec);
+        o.connect(g).connect(to);
+        o.start(at);
+        o.stop(at + sec);
         end = Math.max(end, sec);
     }
     if (s.noise) {
@@ -116,18 +124,27 @@ export function strike(s: Strike, power: number, pan = 0) {
             n = ac.createBufferSource(),
             f = ac.createBiquadFilter(),
             g = ac.createGain();
-        n.buffer = noise;
+        n.buffer = hiss;
         f.type = "bandpass";
         f.frequency.value = hz * off;
         f.Q.value = q;
-        g.gain.setValueAtTime(vol * power, t);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + sec);
-        n.connect(f).connect(g).connect(p);
-        n.start(t, Math.random() * 0.5, sec + 0.02);
+        fade(g, vol, sec);
+        n.connect(f).connect(g).connect(to);
+        n.start(at, Math.random() * 0.3, sec + 0.02);
         end = Math.max(end, sec);
     }
+    return end;
+}
+let busy = 0;
+/** power 0..1, pan -1..1, `wait` in seconds for the second knock of two. */
+export function strike(s: Strike, power: number, pan = 0, wait = 0) {
+    if (!ac || ac.state !== "running" || document.hidden || power < 0.02 || busy > 24) return;
+    const p = ac.createStereoPanner();
+    p.pan.value = Math.max(-0.8, Math.min(0.8, pan));
+    p.connect(out);
+    const end = sound(ac, p, noise, s, power, ac.currentTime + wait);
     busy++;
-    setTimeout(() => (busy--, p.disconnect()), end * 1000 + 60);
+    setTimeout(() => (busy--, p.disconnect()), (wait + end) * 1000 + 60);
 }
 export const STRIKES = {
     slate: {
@@ -204,5 +221,59 @@ export const STRIKES = {
         drop: 0.12,
         spread: 0.03
     },
-    whoosh: { tones: [], noise: [650, 0.35, 0.28, 0.7], spread: 0.2 }
+    whoosh: { tones: [], noise: [650, 0.35, 0.28, 0.7], spread: 0.2 },
+    /** Bone on wood with the whole hand behind it. */
+    slam: {
+        tones: [
+            [58, 1.2, 0.34],
+            [124, 0.8, 0.2],
+            // The speaker of a phone starts about here, so the hit must not only live below.
+            [410, 0.9, 0.13],
+            [830, 0.5, 0.07]
+        ],
+        noise: [1500, 2.2, 0.07, 0.6],
+        drop: 0.5
+    },
+    /** A bent finger on a table top. Nothing else in the game sounds hollow like this. */
+    knuckle: {
+        tones: [
+            [186, 1, 0.13],
+            [402, 0.55, 0.085],
+            [905, 0.3, 0.035]
+        ],
+        noise: [2300, 0.7, 0.012, 0.9],
+        spread: 0.015
+    },
+    /** The small bell over an inn's door: the partials of real bells, minor third and all. */
+    bell: {
+        tones: [
+            [294, 0.4, 2],
+            [587, 0.5, 1.7],
+            [698, 0.34, 1.3],
+            [880, 0.22, 1],
+            [1175, 0.32, 0.8],
+            [1762, 0.12, 0.4]
+        ],
+        noise: [3200, 0.6, 0.015, 0.8],
+        spread: 0
+    },
+    /** Leather dragged over wood. */
+    scrape: { tones: [], noise: [520, 0.9, 0.5, 1.1], rise: 0.18, spread: 0.1 },
+    splat: {
+        tones: [[210, 0.8, 0.1]],
+        noise: [880, 3.4, 0.2, 0.5],
+        drop: 1.2,
+        spread: 0.12
+    },
+    thud: {
+        tones: [
+            [74, 1.2, 0.2],
+            [139, 0.5, 0.12],
+            [390, 0.6, 0.08]
+        ],
+        noise: [520, 1.6, 0.09, 0.7],
+        drop: 0.4,
+        spread: 0.1
+    },
+    rustle: { tones: [], noise: [3900, 0.22, 0.34, 0.6], rise: 0.09, spread: 0.15 }
 } satisfies Record<string, Strike>;

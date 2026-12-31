@@ -46,7 +46,8 @@ export function barflies(x: Local, lab: () => ReturnType<typeof runLab>): Act {
             others = 2;
         while (!asked || others) {
             await ctx.clock.wait(2500);
-            if (mine !== lobbies || ctx.view().phase !== "lobby") return;
+            // Everybody is ready: no new questions, or the round never starts.
+            if (mine !== lobbies || ctx.view().phase !== "lobby" || x.wait.value) return;
             if (!asked) {
                 asked = offer(ctx);
                 continue;

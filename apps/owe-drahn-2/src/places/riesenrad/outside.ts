@@ -2,7 +2,7 @@
  * The Prater and the city behind it. The ground is bent over a big drum, so that even somebody who looks down steeply
  * sees a horizon. The higher the cabin, the smaller and lower all of it.
  */
-import { Color, Group, Matrix4, Mesh, Vector3, type ShaderMaterial } from "three";
+import { Group, Matrix4, Mesh, Vector3, type ShaderMaterial } from "three";
 import { clamp, fbm, mix, noise, rng, smooth, TAU } from "../kit.ts";
 import { air, lit, Painter, type Coat } from "./paint.ts";
 
@@ -44,44 +44,104 @@ export async function outside(low: boolean, breathe: () => Promise<void>): Promi
 
     // ---- ground: meadow, gravel, river, streets ----
     const river = (x: number) => 20.5 + Math.sin(x * 0.07 + 0.6) * 1.6,
-        cols = low ? 62 : 120,
-        from = low ? -26 : -56,
-        rows = low ? 80 : 114;
-    const GROUND = {
-            gravel: new Color("#d3b98a"),
-            sand: new Color("#dcc79c"),
-            lawn: new Color("#8a9d43"),
-            grass: new Color("#768c3a"),
-            water: new Color("#8fc0bf"),
-            shine: new Color("#c3dbcb"),
-            street: new Color("#b09c7f"),
-            hill: new Color("#869a4b")
+        cols = low ? 40 : 100,
+        from = low ? -26 : -80,
+        rows = low ? 80 : 140;
+    // Every row in one colour, then flat strips on top. Edges stay sharp however near they come.
+    const bend = (x: number, a: number, y: number): [number, number, number] => {
+            const f = a / R;
+            return [x, Math.cos(f) * (R + y) - R, -Math.sin(f) * (R + y)];
         },
-        soil = (x: number, a: number, c: Color) => {
-            const n = fbm(x * 0.2 + 30, a * 0.25 + 9),
-                // Paths through the lawn.
-                path = Math.min(
-                    Math.abs(a - 2 - Math.sin(x * 0.3) * 1.2),
-                    Math.abs(a - 9 - Math.sin(x * 0.22 + 2) * 1.5)
-                );
-            if (Math.abs(a - river(x)) < 1.5) return c.copy(n > 0.5 ? GROUND.shine : GROUND.water);
-            if (a > river(x) + 1.4 && a < 34.5) return c.copy(GROUND.street);
-            if (a >= 34.5) return c.copy(GROUND.hill);
-            if (a > -9 && a < 15 && path < 1.7) return c.copy(n > 0.5 ? GROUND.gravel : GROUND.sand);
-            return c.copy(n > 0.5 ? GROUND.lawn : GROUND.grass);
+        ribbon = (
+            a: (x: number) => number,
+            half: (x: number) => number,
+            y: number,
+            c: string,
+            o: Coat = {}
+        ) => {
+            p.m.identity();
+            const step = low ? 1.5 : 1.2;
+            for (let x = -W; x < W; x += step) {
+                const b = x + step,
+                    h0 = half(x),
+                    h1 = half(b);
+                if (h0 <= 0 && h1 <= 0) continue;
+                const cut = Math.max(h0, h1) > 1 ? 2 : 1;
+                for (let k = 0; k < cut; k++) {
+                    const u = mix(-1, 1, k / cut),
+                        v = mix(-1, 1, (k + 1) / cut);
+                    p.haze = 0.42 * smooth(15, 44, a(x));
+                    p.poly(
+                        [
+                            bend(x, a(x) + u * Math.max(0, h0), y),
+                            bend(b, a(b) + u * Math.max(0, h1), y),
+                            bend(b, a(b) + v * Math.max(0, h1), y),
+                            bend(x, a(x) + v * Math.max(0, h0), y)
+                        ],
+                        c,
+                        o
+                    );
+                }
+            }
         };
     for (let j = 0; j < rows; j++) {
         const a0 = mix(from, 46, j / rows),
-            a1 = mix(from, 46, (j + 1) / rows),
-            a = (a0 + a1) / 2,
-            dz = (a1 - a0) / 2 + 0.03;
-        at(0, a);
+            a1 = mix(from, 46, (j + 1) / rows);
         for (let i = 0; i < cols; i++) {
             const x0 = mix(-W, W, i / cols),
                 x1 = mix(-W, W, (i + 1) / cols);
-            p.field(x0, x1, dz, (x, z, c) => soil(x, a - z, c));
+            p.m.identity();
+            p.haze = 0.42 * smooth(15, 44, a0);
+            p.poly(
+                [bend(x0, a0, 0), bend(x1, a0, 0), bend(x1, a1, 0), bend(x0, a1, 0)],
+                a0 > 34 ? "#7d9446" : a0 > river((x0 + x1) / 2) ? "#ab987b" : "#7f9640"
+            );
         }
     }
+    // Where they mowed last.
+    for (const [a, s] of low
+        ? ([
+              [5.6, 1],
+              [13.2, 4],
+              [-3, 7]
+          ] as const)
+        : ([
+              [5.6, 1],
+              [13.2, 4],
+              [-3, 7],
+              [-9, 11],
+              [-15, 2],
+              [-22, 5],
+              [-31, 9],
+              [-41, 3]
+          ] as const))
+        ribbon(
+            x => a + Math.sin(x * 0.16 + s) * 1.3,
+            x => 1.7 * fbm(x * 0.13 + s * 9, s) - 0.45,
+            0.02,
+            "#8fa748"
+        );
+    ribbon(
+        x => 2 + Math.sin(x * 0.3) * 1.2,
+        x => 1.55 + Math.sin(x * 0.7) * 0.2,
+        0.03,
+        "#dcc497"
+    );
+    ribbon(
+        x => 9 + Math.sin(x * 0.22 + 2) * 1.5,
+        x => 1.5 + Math.sin(x * 0.6 + 1) * 0.2,
+        0.03,
+        "#d6bc8c"
+    );
+    ribbon(river, () => 1.75, 0.03, "#c4b48c");
+    ribbon(river, () => 1.5, 0.05, "#7fb9c0", { flat: true, night: [0.1, 0.14, 0.24] });
+    ribbon(
+        x => river(x) + 0.5,
+        x => 0.5 * fbm(x * 0.3, 4) - 0.2,
+        0.07,
+        "#d5e8da",
+        { flat: true, night: [0.2, 0.2, 0.3] }
+    );
     await breathe();
 
     // ---- trees ----
@@ -211,20 +271,23 @@ export async function outside(low: boolean, breathe: () => Promise<void>): Promi
                     { thin: 0.75 }
                 );
             }
-            // Its candles: upright, a dozen small blossoms each.
-            if (y > 0.2 && i % 5 === 0)
-                for (let b = 0; b < 11; b++) {
-                    const v = b / 10,
+            // Its candles: upright, small blossoms round a stem. Few and big on phones, or they crumble.
+            const every = low ? 13 : 5,
+                dabs_ = low ? 7 : 11,
+                big = low ? 1.9 : 1;
+            if (y > 0.15 && i % every === 0)
+                for (let b = 0; b < dabs_; b++) {
+                    const v = b / (dabs_ - 1),
                         e = b * 2.4,
-                        q = 0.13 * (1 - v * 0.8),
-                        w = 0.1 * (1.15 - v * 0.6),
+                        q = 0.12 * big * (1 - v * 0.85),
+                        w = 0.1 * big * (1.15 - v * 0.6),
                         sx = Math.sin(e),
-                        cx2 = Math.cos(e);
+                        cz_ = Math.cos(e);
                     p.dab(
-                        [cx + sx * q, cy + 0.08 + v * 0.5, cz + cx2 * q],
-                        [cx2 * w, 0, -sx * w],
+                        [cx + sx * q, cy + 0.08 + v * 0.42 * big, cz + cz_ * q],
+                        [cz_ * w, 0, -sx * w],
                         [0, w, 0],
-                        [sx, 0.4, cx2],
+                        [sx, 0.4, cz_],
                         b % 4 ? "#fff8ea" : "#f7c9bd"
                     );
                 }
@@ -236,7 +299,7 @@ export async function outside(low: boolean, breathe: () => Promise<void>): Promi
     chestnut(6.2, 0.2, 7, 3.2, L);
     await breathe();
     // This one brushes against the window. It is the first to fall behind.
-    chestnut(4.7, -2.6, 8.2, 3.2, L * 1.3);
+    chestnut(6.9, -2.4, 8.2, 3.2, L * 1.3);
     await breathe();
     chestnut(-1.8, 3.6, 9, 3.3, L);
     await breathe();
@@ -254,6 +317,58 @@ export async function outside(low: boolean, breathe: () => Promise<void>): Promi
             [-13, -15]
         ] as const)
             chestnut(x, a, 6.5 + r() * 1.5, 3, 260);
+    }
+    await breathe();
+
+    // ---- the legs the wheel stands on, and its axle ----
+    {
+        const iron = "#b8402b",
+            deep = "#8e3022",
+            top = 30,
+            sheen: Coat = { thin: 0.55 };
+        at(0, -4.3);
+        for (const side of [-1, 1]) {
+            const mid = (y: number) => side * 4.7 * (1 - y / top),
+                w = (y: number) => mix(0.5, 0.24, y / top),
+                step = 1.15;
+            for (let y = 0, i = 0; y < top - 1; y += step, i++) {
+                const z = y + step,
+                    a = mid(y) - w(y),
+                    b = mid(y) + w(y),
+                    c = mid(z) - w(z),
+                    d = mid(z) + w(z);
+                p.bar([a, y, 0], [c, z, 0], 0.2, iron, sheen);
+                p.bar([b, y, 0], [d, z, 0], 0.2, iron, sheen);
+                p.bar(i % 2 ? [a, y, 0] : [b, y, 0], i % 2 ? [d, z, 0] : [c, z, 0], 0.11, deep, sheen);
+                p.bar([a, y, 0], [b, y, 0], 0.12, deep, sheen);
+                // Plates and rivets, as far up as anybody can see them.
+                if (y < 12)
+                    for (const x of [a, b]) {
+                        p.box(x, y - 0.2, 0.12, 0.38, 0.4, 0.04, iron, iron, sheen);
+                        for (const [u, v] of [
+                            [-0.1, -0.1],
+                            [0.1, -0.1],
+                            [-0.1, 0.1],
+                            [0.1, 0.1]
+                        ] as const)
+                            p.poly(
+                                [
+                                    [x + u - 0.045, y + v, 0.16],
+                                    [x + u, y + v - 0.045, 0.16],
+                                    [x + u + 0.045, y + v, 0.16],
+                                    [x + u, y + v + 0.045, 0.16]
+                                ],
+                                "#eba48e",
+                                { thin: 1 }
+                            );
+                    }
+            }
+            p.box(side * 4.7, 0, 0, 1.7, 0.5, 1.4, "#cbbd9f");
+        }
+        for (const z of [-0.5, 0.5]) {
+            p.blob(0, top - 0.6, z, 1, 1, deep, 1, sheen);
+            p.blob(0, top - 0.6, z * 1.8, 0.4, 1, GOLD, 1, sheen);
+        }
     }
     await breathe();
 
@@ -368,15 +483,21 @@ export async function outside(low: boolean, breathe: () => Promise<void>): Promi
             [13.2, 0],
             [15, 3.6]
         ] as const)
-            for (let x = from; x < to; x += 0.8) {
+            for (let x = from, i = 0; x < to; x += 0.8, i++) {
                 at(0, a);
                 const h0 = y(x + off),
                     h1 = y(x + 0.8 + off);
-                p.bar([x, h0, 0], [x + 0.8, h1, 0], 0.16, RED);
-                p.bar([x, 0, 0], [x, h0, 0], 0.07, "#efe6d0");
-                p.bar([x, h0 * 0.1, 0], [x + 0.8, h1 * 0.86, 0], 0.055, "#efe6d0");
-                if (h0 > 1.8) p.bar([x, h0 * 0.52, 0], [x + 0.8, h1 * 0.52, 0], 0.05, "#efe6d0");
+                p.bar([x, h0, 0], [x + 0.8, h1, 0], low ? 0.2 : 0.16, RED);
                 p.bulb(x, h0 + 0.16, 0, 0.06);
+                // Thinner than a pixel they would only flicker, so phones get few and stout ones.
+                if (low && i % 3) continue;
+                const far = low ? 2.4 : 0.8,
+                    h2 = y(x + far + off),
+                    k = low ? 2 : 1;
+                p.bar([x, 0, 0], [x, h0, 0], 0.07 * k, "#e4d8bc");
+                p.bar([x, h0 * 0.1, 0], [x + far, h2 * 0.86, 0], 0.055 * k, "#e4d8bc");
+                if (!low && h0 > 1.8)
+                    p.bar([x, h0 * 0.52, 0], [x + far, h2 * 0.52, 0], 0.05, "#e4d8bc");
             }
     }
     await breathe();
@@ -501,8 +622,9 @@ export async function outside(low: boolean, breathe: () => Promise<void>): Promi
     // The one with the tall spire and the patterned roof.
     const cathedral = (x: number, a: number, s: number) => {
         at(x, a, 0.35, s);
-        p.box(0.9, 0, 0, 3, 1.5, 1.3, "#cbb48c");
-        const tiles = ["#d8b23c", "#3e5b45", "#e9ddb8", "#3e5b45"];
+        p.haze = 0.04;
+        p.box(0.9, 0, 0, 3, 1.5, 1.3, "#7d6a58");
+        const tiles = ["#a08a4c", "#4f5a4c", "#8f8262", "#4f5a4c"];
         for (let i = 0; i < 12; i++) {
             const x0 = -0.6 + i * 0.25;
             p.poly(
@@ -524,18 +646,18 @@ export async function outside(low: boolean, breathe: () => Promise<void>): Promi
                 tiles[(i + 1) % 4]!
             );
         }
-        p.box(-0.5, 0, 0.75, 0.86, 2.6, 0.86, "#c2a87e");
-        p.box(-0.5, 2.6, 0.75, 0.66, 1, 0.66, "#cbb48c");
+        p.box(-0.5, 0, 0.75, 0.86, 2.6, 0.86, "#6d5c4e");
+        p.box(-0.5, 2.6, 0.75, 0.66, 1, 0.66, "#7d6a58");
         for (const [i, j] of [
             [-1, -1],
             [1, -1],
             [-1, 1],
             [1, 1]
         ] as const) {
-            p.drum(-0.5 + i * 0.38, 2.5, 0.75 + j * 0.38, 0.09, 0, 0.8, 4, ["#b59a70"]);
-            p.drum(-0.5 + i * 0.28, 3.5, 0.75 + j * 0.28, 0.07, 0, 0.7, 4, ["#b59a70"]);
+            p.drum(-0.5 + i * 0.38, 2.5, 0.75 + j * 0.38, 0.09, 0, 0.8, 4, ["#5b4c42"]);
+            p.drum(-0.5 + i * 0.28, 3.5, 0.75 + j * 0.28, 0.07, 0, 0.7, 4, ["#5b4c42"]);
         }
-        p.drum(-0.5, 3.6, 0.75, 0.36, 0, 2.9, 8, ["#b79c72", "#a98d65"]);
+        p.drum(-0.5, 3.6, 0.75, 0.36, 0, 2.9, 8, ["#5a4b42", "#4b3e38"]);
         p.bar([-0.5, 6.4, 0.75], [-0.5, 6.9, 0.75], 0.05, GOLD);
         for (const y of [0.9, 1.8, 2.8])
             p.box(-0.5, y, 1.2 - (y > 2 ? 0.1 : 0), 0.2, 0.5, 0.04, "#5d5346", undefined, {
@@ -577,7 +699,8 @@ export async function outside(low: boolean, breathe: () => Promise<void>): Promi
         p.drum(0, h * 0.77, 0, 0.17, 0, h * 0.3, 8, [c]);
         p.box(0, h * 0.4, 0.3, 0.16, 0.3, 0.04, "#5d5346", undefined, { night: lit(1) });
     };
-    cathedral(1.6, 29.3, 1.05);
+    // On phones it stands between the two tags, big enough to be known by its outline.
+    cathedral(low ? 3.7 : 1.6, 27.6, low ? 1.75 : 1.5);
     dome(-9.5, 27.6, 1.15);
     spire(-4.2, 26.2, 3.4, "#6fa18b");
     spire(8.2, 27.4, 3.8, "#6fa18b");
@@ -604,9 +727,9 @@ export async function outside(low: boolean, breathe: () => Promise<void>): Promi
 
     // ---- the hills behind the city ----
     for (const [a, h, c, seed, step] of [
-        [36, 1.9, "#8c9b4a", 3, 2.2],
-        [39.5, 4.1, "#73874a", 11, 3.2],
-        [44, 6.6, "#6c8566", 23, 4]
+        [36, 1.5, "#7f9a4c", 3, 2.2],
+        [39.5, 2.6, "#5f8455", 11, 3.2],
+        [44, 4.6, "#547d72", 23, 4]
     ] as const) {
         at(0, a);
         const y = (x: number) => h * (0.45 + 0.75 * fbm(x * 0.045 + seed, seed * 1.7));
@@ -724,20 +847,20 @@ export async function outside(low: boolean, breathe: () => Promise<void>): Promi
     p.m.identity();
     const sky = new Group(),
         bands: [number, string, [number, number, number]][] = [
-            [-9, "#f9dca0", [0.62, 0.2, 0.07]],
-            [0.42, "#f7e3b4", [0.5, 0.17, 0.09]],
-            [0.78, "#dfe3c3", [0.27, 0.13, 0.13]],
-            [1.2, "#b7d9cd", [0.12, 0.1, 0.17]],
-            [1.75, "#8fc8cb", [0.06, 0.08, 0.17]],
-            [2.6, "#6fb4c2", [0.035, 0.055, 0.14]],
-            [4.2, "#559fb5", [0.02, 0.035, 0.1]]
+            [-9, "#ffb865", [0.62, 0.2, 0.07]],
+            [0.34, "#ffce80", [0.5, 0.17, 0.09]],
+            [0.66, "#fbe3a6", [0.27, 0.13, 0.13]],
+            [1, "#c3e2cd", [0.12, 0.1, 0.17]],
+            [1.4, "#7fcad0", [0.06, 0.08, 0.17]],
+            [2, "#48aac4", [0.035, 0.055, 0.14]],
+            [3.1, "#2c8fb3", [0.02, 0.035, 0.1]]
         ];
     bands.forEach(([y, c, night], b) => {
         const n = 34,
             wide = 26,
             z = b * 0.05,
             up = (i: number, k: number, lift: number) =>
-                k < 0 ? lift : lift + (fbm(i * 0.21 + k * 13, k * 3.1) - 0.5) * 0.3 * (0.6 + k * 0.3);
+                k < 0 ? lift : lift + (fbm(i * 0.21 + k * 13, k * 3.1) - 0.5) * 0.24 * (0.6 + k * 0.3);
         for (let i = 0; i < n; i++) {
             const x0 = mix(-wide, wide, i / n),
                 x1 = mix(-wide, wide, (i + 1) / n);

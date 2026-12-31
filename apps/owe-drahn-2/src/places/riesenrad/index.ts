@@ -14,25 +14,22 @@ import {
     CylinderGeometry,
     DirectionalLight,
     DoubleSide,
-    DstColorFactor,
-    CustomBlending,
     Group,
     HemisphereLight,
     InstancedMesh,
     Matrix4,
     Mesh,
     MeshBasicMaterial,
+    MeshDepthMaterial,
     MeshStandardMaterial,
     PlaneGeometry,
     ShaderMaterial,
-    Shape,
-    ShapeGeometry,
     SphereGeometry,
     SpotLight,
     TorusGeometry,
     Vector2,
     Vector3,
-    ZeroFactor
+    type Texture
 } from "three";
 import { ToneMappingMode } from "postprocessing";
 import { MAX_PLAYERS } from "../../game/engine.ts";
@@ -63,7 +60,7 @@ import { RING } from "../ring.ts";
 import { outside, R, type Outside } from "./outside.ts";
 import { Painter } from "./paint.ts";
 import { sound, type Ear } from "./sound.ts";
-import { FONT, paintwork, tableTop } from "./table.ts";
+import { count, FONT, paintwork, stencils, tableTop } from "./table.ts";
 
 const WALL = -7.7,
     SIDE = 10.6,
@@ -99,7 +96,7 @@ export default function riesenrad(): Place {
         gobo = new Group(),
         spokes = new Group(),
         wheel = new Group(),
-        straps: Group[] = [],
+        lamps: Group[] = [],
         sway = new Swing(5, 0.5),
         jolt = new Swing(26, 2.2),
         cam = new Vector3(),
@@ -108,12 +105,14 @@ export default function riesenrad(): Place {
         others: { m: Mesh; at: number; x: number }[] = [];
     let out: Outside,
         bulbs: InstancedMesh<BufferGeometry, MeshBasicMaterial>,
-        slots: ShaderMaterial,
+        slots: { value: number },
+        ink: Texture | undefined,
         arms: InstancedMesh,
         birds: InstancedMesh,
         balloon: Group,
         glass: MeshBasicMaterial,
         blind: MeshStandardMaterial,
+        flame: MeshBasicMaterial,
         shown = -1,
         drift = 0,
         next = 14,
@@ -189,21 +188,46 @@ export default function riesenrad(): Place {
                     put(paint(boxUv(new BoxGeometry(w, h, d), 3, parts.length), c), x, y, z, 0, ry)
                 );
 
+        // Every board is its own piece of wood, or the same knots come back all over the floor.
+        const lay: BufferGeometry[] = [],
+            rows = 34,
+            deep = 18 / rows;
+        for (let j = 0; j < rows; j++)
+            for (let x = -SIDE; x < SIDE - 0.05;) {
+                // The first one is cut anywhere, the last one where the wall is.
+                const w = Math.min(SIDE - x, (x > -SIDE ? 3.6 : 0.8) + r() * 3.4),
+                    g = new PlaneGeometry(w - 0.03, deep - 0.008).rotateX(-Math.PI / 2),
+                    uv = g.getAttribute("uv"),
+                    u = r(),
+                    v = Math.floor(r() * 3),
+                    flip = r() < 0.5,
+                    tone = 0.78 + r() * 0.3;
+                for (let i = 0; i < 4; i++) {
+                    const q = uv.getY(i);
+                    uv.setXY(i, u + (uv.getX(i) * w) / 5, (v + (flip ? 1 - q : q)) / 3);
+                }
+                paint(g, "#ffffff");
+                g.getAttribute("color").array.fill(tone);
+                lay.push(g.translate(x + w / 2, 0, (j + 0.5) * deep - 9));
+                x += w;
+            }
+        // Dirt of a hundred years in the joints.
+        lay.push(
+            paint(
+                new PlaneGeometry(SIDE * 2, 18).rotateX(-Math.PI / 2).translate(0, -0.02, 0),
+                "#1c130c"
+            )
+        );
         const floor = new Mesh(
-            new PlaneGeometry(SIDE * 2, 18).rotateX(-Math.PI / 2),
+            merge(lay),
             new MeshStandardMaterial({
                 map: boards.map,
                 normalMap: low ? null : boards.normalMap,
                 roughness: 0.72,
-                color: "#c6d0da"
+                color: "#c6d0da",
+                vertexColors: true
             })
         );
-        {
-            const g = floor.geometry,
-                p = g.getAttribute("position"),
-                uv = g.getAttribute("uv");
-            for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / 5, p.getZ(i) / 1.35 + 0.2);
-        }
         floor.position.set(0, FLOOR, WALL + 9);
         floor.receiveShadow = true;
 
@@ -301,24 +325,6 @@ export default function riesenrad(): Place {
             if (h > 0.06)
                 box((b - a) * SIDE, h, 0.12, ((a + b) / 2) * SIDE, TOP + 1.2 + h / 2, WALL, WHITE);
         }
-        // The shield for the number of the cabin. On tall phones the count stands on it.
-        for (const [grow, z, c] of [
-            [0.09, -0.04, RED],
-            [0, 0.03, "#f8ebca"]
-        ] as const) {
-            const q = new Shape(),
-                w = 2.1 + grow,
-                h = 2.05 + grow;
-            q.moveTo(-w, -0.4);
-            q.lineTo(w, -0.4);
-            q.lineTo(w, h - 0.5);
-            q.quadraticCurveTo(w - 0.45, h - 0.45, w - 0.5, h);
-            q.lineTo(0.5 - w, h);
-            q.quadraticCurveTo(0.45 - w, h - 0.45, -w, h - 0.5);
-            parts.push(
-                put(paint(boxUv(new ShapeGeometry(q, 6), 3), c), -4.1, TOP + 1.5, WALL + 0.16 + z)
-            );
-        }
         // One iron leg under the table, bolted down.
         parts.push(
             put(
@@ -345,17 +351,22 @@ export default function riesenrad(): Place {
         shell.receiveShadow = true;
         const shiny = new Mesh(merge(metal), brass);
 
-        // Straps to hang on to. They tell how much it swings.
-        const leather = new MeshStandardMaterial({ color: "#6b3d22", roughness: 0.6 }),
-            strap = merge([
-                put(new BoxGeometry(0.13, 0.9, 0.03), 0, -0.45, 0),
-                put(new TorusGeometry(0.2, 0.045, 8, 20), 0, -1.08, 0)
-            ]);
-        for (const x of [-BAY * 2, 0, BAY, BAY * 2]) {
+        // Small brass lamps under the lintel. They tell how much it swings, and burn when it gets dark.
+        const body = merge([
+                put(cyl(0.022, 0.022, 0.62, 6), 0, -0.31, 0),
+                put(cyl(0.06, 0.1, 0.1, 12), 0, -0.6, 0),
+                put(cyl(0.09, 0.34, 0.2, 18, true), 0, -0.74, 0),
+                put(new TorusGeometry(0.34, 0.022, 6, 20).rotateX(Math.PI / 2), 0, -0.84, 0)
+            ]),
+            globe = new SphereGeometry(0.19, 12, 8).translate(0, -0.95, 0);
+        flame = new MeshBasicMaterial();
+        const shade = brass.clone();
+        shade.side = DoubleSide;
+        for (const x of low ? [-0.55, BAY] : [-BAY * 2, 0, BAY, BAY * 2]) {
             const g = new Group();
-            g.add(new Mesh(strap, leather));
-            g.position.set(x, TOP - 0.02, WALL + 0.55);
-            straps.push(g);
+            g.add(new Mesh(body, shade), new Mesh(globe, flame));
+            g.position.set(x, TOP - 0.02, WALL + 0.6);
+            lamps.push(g);
             root.add(g);
         }
 
@@ -449,7 +460,10 @@ export default function riesenrad(): Place {
         const signs = new Mesh(
             merge([
                 put(part(7.5, 0.615, 0, 1 - 84 / 256, 1, 1), 1.55, TOP + 0.62, WALL + 0.075),
-                put(part(1.5, 0.755, 0, 0, 330 / 1024, 166 / 256), -BAY / 2, 3.3, WALL + 0.25)
+                // Nobody could read the rules on a phone.
+                ...(low
+                    ? []
+                    : [put(part(1.5, 0.755, 0, 0, 330 / 1024, 166 / 256), -BAY / 2, 3.3, WALL + 0.25)])
             ]),
             new MeshStandardMaterial({ map: print, roughness: 0.35 })
         );
@@ -509,9 +523,15 @@ export default function riesenrad(): Place {
         const { low, breathe } = site,
             tex = await tableTop(low ? 1024 : 1536, breathe);
         await breathe();
-        const top = new Mesh(
+        const face = new MeshStandardMaterial({
+                ...tex,
+                roughness: 1,
+                normalScale: new Vector2(0.6, 0.6),
+                envMapIntensity: 0.5
+            }),
+            top = new Mesh(
                 planar(new CircleGeometry(4.98, low ? 72 : 128).rotateX(-Math.PI / 2), 5),
-                new MeshStandardMaterial({ ...tex, roughness: 1, normalScale: new Vector2(0.6, 0.6) })
+                face
             ),
             rim = new Mesh(
                 lathe(
@@ -564,28 +584,9 @@ export default function riesenrad(): Place {
             bulbs.setColorAt(n, bulbHue.set("#000"));
         }
         bulbs.frustumCulled = false;
-        // Numbers still to come lie in cool shade, the ones behind us in the sun.
-        slots = new ShaderMaterial({
-            transparent: true,
-            depthWrite: false,
-            blending: CustomBlending,
-            blendSrc: DstColorFactor,
-            blendDst: ZeroFactor,
-            uniforms: { n: { value: 0 }, from: { value: RING.from }, step_: { value: RING.step } },
-            vertexShader: `varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-            fragmentShader: `varying vec2 p;uniform float n,from,step_;
-void main(){float r=length(p),a=mod(atan(-p.y,p.x)-from+step_*.5,6.2831853),s=a/step_,i=floor(s);if(i>15.5)discard;
-float inner=4.02-.5*i/15.,e=min(min(r-inner,4.84-r),min(fract(s),1.-fract(s))*step_*r)-.03;if(e<0.)discard;
-float on=clamp(n-i+1.,0.,1.),now=1.-clamp(abs(n-i),0.,1.),bad=i>9.5?1.:0.;
-vec3 off=mix(vec3(.5,.55,.6),vec3(.55,.5,.56),bad),yes=mix(vec3(1.22,1.12,.9),vec3(1.5,1.,.85),bad);
-vec3 c=mix(off,yes,on);c+=now*(1.-smoothstep(.05,.09,e))*mix(vec3(1.3,.8,.1),vec3(.9,.5,.05),bad);
-gl_FragColor=vec4(c,1.);}`
-        });
-        const quad = new Mesh(new PlaneGeometry(10, 10).rotateX(-Math.PI / 2), slots);
-        slots.vertexShader = slots.vertexShader.replace("position.xy", "vec2(position.x,-position.z)");
-        quad.position.y = 0.006;
-        quad.renderOrder = 1;
-        root.add(top, rim, band, bulbs, quad);
+        ink = stencils(low ? 1024 : 2048);
+        slots = count(face, ink);
+        root.add(top, rim, band, bulbs);
     };
 
     /** The wheel itself: a riveted lattice that turns about the bolt our cabin hangs on. */
@@ -705,7 +706,25 @@ gl_FragColor=vec4(c,1.);}`
             rods.push(put(new BoxGeometry(60, 0.04, i % 3 ? 0.16 : 0.3), 0, 0.3, 0, 0, a));
         }
         const fan = new Mesh(merge(rods), hidden);
+        // No bar falls on the ring: there, light and dark mean something else.
+        const depth = new MeshDepthMaterial({ side: DoubleSide });
+        depth.onBeforeCompile = s => {
+            s.vertexShader = s.vertexShader
+                .replace("void main() {", "varying vec2 onTable;void main() {")
+                .replace(
+                    "#include <project_vertex>",
+                    `#include <project_vertex>
+vec4 at=modelMatrix*vec4(transformed,1.);onTable=at.xz-at.y*vec2(${(SUN.x / SUN.y).toFixed(4)},${(SUN.z / SUN.y).toFixed(4)});`
+                );
+            s.fragmentShader = s.fragmentShader
+                .replace("void main() {", "varying vec2 onTable;void main() {")
+                .replace(
+                    "#include <clipping_planes_fragment>",
+                    "#include <clipping_planes_fragment>\nfloat r=length(onTable);if(r>3.3&&r<5.5)discard;"
+                );
+        };
         for (const m of [grid, fan]) {
+            m.customDepthMaterial = depth;
             m.castShadow = true;
             m.frustumCulled = false;
         }
@@ -836,6 +855,8 @@ p.yz=mat2(o,-s,s,o)*p.yz;gl_Position=projectionMatrix*modelViewMatrix*instanceMa
         look,
         view: { phone: 44, desk: 36 },
         dice: { die: "enamel", skin: "#b9a08c", felt: "#d8c9a0" },
+        // Leather leaves brown rings in the paint, the die only presses it darker. Pale prints looked like broken glass.
+        wear: { cup: [0.6, 0.3, 0.24], die: [0.42, 0.55, 0.5], stays: 0.9, dry: 8 },
         seats: [
             new InstancedMesh(
                 lathe(
@@ -856,8 +877,16 @@ p.yz=mat2(o,-s,s,o)*p.yz;gl_Position=projectionMatrix*modelViewMatrix*instanceMa
                 MAX_PLAYERS
             )
         ],
-        async build(site) {
-            const { low, breathe } = site;
+        async build(whole) {
+            // Every pause costs its few milliseconds even when nobody needs it. So only after real work.
+            let last = performance.now();
+            const breathe = async () => {
+                    if (performance.now() - last < 8) return;
+                    await whole.breathe();
+                    last = performance.now();
+                },
+                site = Object.assign(Object.create(whole) as Site, { breathe }),
+                { low } = site;
             // Fetched while the wood gets painted.
             const letters = fonts("family=Alfa+Slab+One", ["400 40px 'Alfa Slab One'"]);
             look.environment = reflections(site, s => {
@@ -888,6 +917,9 @@ p.yz=mat2(o,-s,s,o)*p.yz;gl_Position=projectionMatrix*modelViewMatrix*instanceMa
                 pane("#7a4a2c", 0.8, 20, 20, 0, -7, 0);
             });
             await breathe();
+            // First what needs no letters, they are still on their way.
+            out = await outside(low, breathe);
+            await breathe();
             const { coat, brass } = await cabin(site, letters);
             await breathe();
             await table(site, brass);
@@ -895,13 +927,13 @@ p.yz=mat2(o,-s,s,o)*p.yz;gl_Position=projectionMatrix*modelViewMatrix*instanceMa
             iron(coat, low);
             stencil();
             await breathe();
-            out = await outside(low, breathe);
             root.add(out.ground, out.sky);
             guests(out.material);
-            // Three more cabins on the far side. As we go up, they come down.
+            // More cabins of the wheel. The next one stands at the platform with us. As we go up, they come down.
             for (const [at, x] of [
-                [2.4, 0.1],
-                [6.9, 3.9],
+                [0.2, 0.35],
+                [3.4, 3.7],
+                [7.2, 3.9],
                 [11.6, 0.2]
             ] as const) {
                 const m = out.cabin();
@@ -947,6 +979,8 @@ p.yz=mat2(o,-s,s,o)*p.yz;gl_Position=projectionMatrix*modelViewMatrix*instanceMa
                 start("pigeons");
             }
         },
+        // Hidden in a shader, where the house does not find it.
+        dispose: () => ink?.dispose(),
         sound: (ac, to) => sound(ac, to, ear),
         update(dt, t, m, site) {
             const { rig, stage } = site,
@@ -968,7 +1002,7 @@ p.yz=mat2(o,-s,s,o)*p.yz;gl_Position=projectionMatrix*modelViewMatrix*instanceMa
 
             // ---- the ground, by height ----
             const size = Math.exp(mix(0, Math.log(0.27), up)),
-                horizon = mix(7.6, site.low ? 2.6 : 1.5, up ** 0.68),
+                horizon = mix(7.6, site.low ? 2.2 : 1.3, up ** 0.62),
                 away = mix(13, 22, up),
                 beta = Math.atan2(cam.y - horizon, cam.z - WALL),
                 Rs = R * size,
@@ -980,7 +1014,7 @@ p.yz=mat2(o,-s,s,o)*p.yz;gl_Position=projectionMatrix*modelViewMatrix*instanceMa
             g.rotation.z = lean;
             // The near things slide away under the sill.
             out.roll.rotation.x = (up * 12) / R;
-            hang(out.sky, lean * -8, horizon - 0.25, 3.4);
+            hang(out.sky, lean * -8, horizon + 0.12, 3.4);
             out.sky.rotation.z = lean;
             drift += dt * quiet * (0.035 + m.heat * 0.14);
             out.clouds.position.x = ((drift + 10.5) % 21) - 10.5;
@@ -1003,7 +1037,7 @@ p.yz=mat2(o,-s,s,o)*p.yz;gl_Position=projectionMatrix*modelViewMatrix*instanceMa
                 o.m.visible = y > -2.5 && y < 9;
                 o.m.rotation.z = lean * 1.6;
             }
-            straps.forEach((s, i) => {
+            lamps.forEach((s, i) => {
                 s.rotation.z =
                     lean * -7 + quiet * Math.sin(t * 1.7 + i * 1.3) * 0.03 * (0.5 + m.heat * 2);
                 s.rotation.x = quiet * Math.sin(t * 1.3 + i * 2.1) * 0.04;
@@ -1025,12 +1059,15 @@ p.yz=mat2(o,-s,s,o)*p.yz;gl_Position=projectionMatrix*modelViewMatrix*instanceMa
                 (1 - m.focus * 0.62);
             beam.intensity = m.focus * 2700;
             beam.target.position.set(m.toward.x * 5.4, -0.4, m.toward.z * 5.4);
+            // Only seen where the meadow ends, far below.
+            look.background.set("#7f9640").lerp(tint.set("#0d1a1c"), m.dark);
             glass.opacity = 0.1 * day;
+            flame.color.setRGB(mix(0.95, 3, m.dark), mix(0.8, 1.8, m.dark), mix(0.52, 0.65, m.dark));
             blind.emissiveIntensity = 0.42 * day + 0.3 * m.dark;
             bounce.intensity = 2.1 * day * (1 - m.focus * 0.5);
 
             // ---- count ----
-            slots.uniforms["n"]!.value = m.count;
+            slots.value = m.count;
             const key = m.count + m.dark * 100;
             if (Math.abs(key - shown) > 0.002) {
                 shown = key;

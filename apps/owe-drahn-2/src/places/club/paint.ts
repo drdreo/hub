@@ -6,7 +6,8 @@ import {
     RepeatWrapping,
     RGBAFormat,
     SRGBColorSpace,
-    type MeshStandardMaterial
+    type MeshStandardMaterial,
+    type Texture
 } from "three";
 import { fbm, noise, picture, rng, Slab, TAU } from "../kit.ts";
 import { numerals, RING, slot } from "../ring.ts";
@@ -41,6 +42,11 @@ function data(px: Uint8Array<ArrayBuffer>, w: number, h: number, wrap = false) {
     t.colorSpace = SRGBColorSpace;
     if (wrap) t.wrapS = t.wrapT = RepeatWrapping;
     t.needsUpdate = true;
+    return t;
+}
+/** Remembers how a picture was made, to make it again once the right letters are there. */
+export function again<T extends Texture>(t: T, make: () => Promise<Texture>) {
+    t.userData["again"] = make;
     return t;
 }
 /** Reads the packed roughness. Give the result to `onBeforeCompile` first. */

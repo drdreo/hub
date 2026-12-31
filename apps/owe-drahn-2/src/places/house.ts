@@ -4,9 +4,12 @@
  */
 import { Fog, Matrix4, Object3D, Texture, Vector3, type Material, type Mesh } from "three";
 import { ToneMappingMode } from "postprocessing";
+import { Cell } from "../cell.ts";
+import { LIMIT } from "../game/engine.ts";
 import type { Act, Ctx } from "../stage/act.ts";
 import { ambience } from "../stage/audio.ts";
-import { ease } from "../stage/clock.ts";
+import { ease, type Clock, type Ease } from "../stage/clock.ts";
+import { arrive, BEATS, climb } from "../moments/beats.ts";
 import { calm, clamp, mix, noise, smooth } from "./kit.ts";
 import type { Mood, Place, Site } from "./place.ts";
 import { seatSize } from "./ring.ts";
@@ -15,6 +18,8 @@ export interface House extends Act {
     /** Go somewhere. Resolves when it stands there, finished. */
     show(load: () => Promise<{ default: () => Place }>): Promise<void>;
     /** The light, 0..1.2 of normal. */ dim(k: number): void;
+    /** The count as the table shows it right now, in whole numbers. It climbs and falls with the ring. */
+    readonly shown: Cell<number>;
     /** For checks: what the current place costs. */ place(): Place | null;
 }
 
@@ -113,7 +118,7 @@ export function house(fallback: () => Place): House {
         stage.vignette.darkness = l.vignette ?? 0.5;
         stage.tone.mode = l.tone ?? ToneMappingMode.ACES_FILMIC;
         s.shared["view"] = next.view;
-        s.shared["dressDice"]?.(next.dice ?? { die: "oak" });
+        s.shared["dressDice"]?.(next.dice ?? { die: "oak" }, next.wear);
         for (const m of next.seats ?? []) {
             m.frustumCulled = false;
             next.root.add(m);
@@ -139,7 +144,21 @@ export function house(fallback: () => Place): House {
         goal.x = s ? -s.x : 0;
         goal.z = s ? -s.z : 0;
     };
+    /** Raised when the show jumps. What an earlier moment still had in mind for light and count is void then. */
+    let jump = 0,
+        jumped: () => void,
+        nextJump = new Promise<void>(r => (jumped = r));
+    /** The clock for one moment: after a jump its tweens no longer write, and nothing after them runs. */
+    const until = (clock: Clock): Pick<Clock, "tween" | "wait"> => {
+        const my = jump,
+            tween = async (ms: number, fn: (k: number) => void, e?: Ease, delay?: number) => {
+                await clock.tween(ms, k => my === jump && fn(k), e, delay);
+                if (my !== jump) await new Promise(() => undefined);
+            };
+        return { tween, wait: ms => tween(ms, () => undefined, ease.linear) };
+    };
     let ready = Promise.resolve();
+    const shown = new Cell(0);
     /** What the place does with a moment, next to what the house does. It must not break the house. */
     const also = async (type: string, e: unknown, ctx: Ctx) => {
         await (now?.on as Record<string, (e: unknown, c: Ctx) => unknown> | undefined)?.[type]?.(
@@ -149,13 +168,15 @@ export function house(fallback: () => Place): House {
     };
     const on: Act["on"] = {
         async started(_, ctx) {
-            // Whoever has the slowest line still sees the table before the first throw.
+            const from = Math.min(power, 0.5);
+            await ctx.clock.tween(160, k => (power = mix(from, 0.04, k)));
+            // On tour the next round is somewhere else: the walls change in the dark. And whoever has the slowest line
+            // still sees the table before the first throw.
             await Promise.race([ready, ctx.clock.wait(4000)]);
             mood.focus = 0;
             mood.count = 0;
             face(ctx, null);
             // Somebody finds the switch.
-            await ctx.clock.tween(160, k => (power = mix(0.5, 0.04, k)));
             await ctx.clock.wait(160);
             await ctx.clock.tween(420, k => (power = k), ease.out);
         },
@@ -167,18 +188,23 @@ export function house(fallback: () => Place): House {
                 return ctx.clock.tween(260, k => (mood.count = c + Math.sin(k * Math.PI) * 0.16));
             }
             if (e.bust) {
-                await crank(ctx, 15, 160 + (15 - Math.min(15, mood.count)) * 40, ease.in);
-                await crank(ctx, 16, 150, ease.in);
+                // Over the edge exactly when the cup comes down on it.
+                await crank(ctx, 15, BEATS.lid - 110, ease.in);
+                await crank(ctx, 16, 110, ease.in);
                 if (!calm) ctx.rig.shake(0.55);
                 return;
             }
-            await crank(
-                ctx,
-                e.total,
-                240 + (e.total - e.before) * 34 + smooth(9, 15, e.total) * 260,
-                nudge(e.total - e.before)
+            if (e.total !== LIMIT)
+                return crank(ctx, e.total, climb(e.before, e.total), nudge(e.total - e.before));
+            // Exactly fifteen. It rings like a bell, and nothing else moves until it is quiet.
+            await crank(ctx, LIMIT, arrive(e.before, LIMIT), ease.out);
+            await ctx.clock.tween(
+                BEATS.fifteen,
+                k => (mood.count = LIMIT + (calm ? 0 : Math.sin(k * 14) * 0.4 * (1 - k) ** 2)),
+                ease.linear
             );
         },
+        // The notice explains it meanwhile, so the dark only has to be long enough to be felt.
         async died(e, ctx) {
             if (!calm) ctx.rig.shake(0.22);
             const p = power;
@@ -187,18 +213,17 @@ export function house(fallback: () => Place): House {
                 mood.dark = k;
             });
             face(ctx, e.id);
-            await ctx.clock.wait(430);
-            await crank(ctx, 0, 820, ease.in);
-            if (!calm) ctx.rig.shake(0.4);
-            await ctx.clock.wait(170);
+            await ctx.clock.wait(260);
+            await crank(ctx, 0, 480, ease.in);
             if (!calm) {
-                await ctx.clock.tween(90, k => (power = k * 0.55));
-                await ctx.clock.tween(150, k => (power = mix(0.55, 0.08, k)));
+                ctx.rig.shake(0.3);
+                await ctx.clock.tween(70, k => (power = k * 0.5));
+                await ctx.clock.tween(110, k => (power = mix(0.5, 0.1, k)));
             }
             await ctx.clock.tween(
-                480,
+                340,
                 k => {
-                    power = mix(0.08, 1, k);
+                    power = mix(0.1, 1, k);
                     mood.dark = 1 - k;
                 },
                 ease.out
@@ -206,12 +231,16 @@ export function house(fallback: () => Place): House {
         },
         async owed(e, ctx) {
             const from = (mood.count ||= e.from);
-            // Lean into it, then let it whirl down.
-            await crank(ctx, from + 0.3, 170, ease.out);
-            await crank(ctx, 0, 560 + from * 52, x =>
-                x < 0.86 ? (x / 0.86) ** 2.1 : 1 - Math.sin(((x - 0.86) / 0.14) * Math.PI) * 0.035
+            // The needle trembles while the die is in the air, and falls the moment it is slammed down.
+            await ctx.clock.tween(
+                BEATS.slam,
+                k => (mood.count = from + (calm ? 0 : Math.sin(k * 40) * 0.07 * k)),
+                ease.linear
             );
-            if (!calm) ctx.rig.shake(0.28);
+            if (!calm) ctx.rig.shake(0.5);
+            await crank(ctx, 0, 330 + from * 16, x =>
+                x < 0.84 ? (x / 0.84) ** 1.4 : 1 - Math.sin(((x - 0.84) / 0.16) * Math.PI) * 0.035
+            );
         },
         over(e, ctx) {
             face(ctx, e.winner);
@@ -225,16 +254,22 @@ export function house(fallback: () => Place): House {
             face(ctx, null);
         }
     };
+    const together = (type: string, own?: (e: unknown, c: Ctx) => unknown) => {
+        return async (e: unknown, c: Ctx) => {
+            // A place may play on for as long as it likes, but the next player does not wait for it.
+            const theirs = also(type, e, c).catch(err => console.error("place", type, err)),
+                mine = Object.assign(Object.create(c), { clock: until(c.clock) }) as Ctx;
+            await Promise.race([own?.(e, mine), nextJump]);
+            await Promise.race([theirs, c.clock.wait(250)]);
+        };
+    };
     for (const type of [...Object.keys(on), "rolled", "chose", "joined", "left", "readied"]) {
-        const own = (on as Record<string, (e: unknown, c: Ctx) => unknown>)[type];
-        (on as Record<string, unknown>)[type] = (e: unknown, c: Ctx) =>
-            Promise.all([
-                own?.(e, c),
-                also(type, e, c).catch(err => console.error("place", type, err))
-            ]);
+        const all = on as Record<string, (e: unknown, c: Ctx) => unknown>;
+        all[type] = together(type, all[type]);
     }
     return {
         name: "house",
+        shown,
         show(load) {
             const my = ++run;
             return (ready = move(load, my));
@@ -251,6 +286,9 @@ export function house(fallback: () => Place): House {
             built();
         },
         sync(v, ctx) {
+            jump++;
+            jumped();
+            nextJump = new Promise(r => (jumped = r));
             mood.count = v.phase === "playing" ? v.total : 0;
             power = v.phase === "lobby" ? 0.5 : 1;
             dimmed = 1;
@@ -262,7 +300,9 @@ export function house(fallback: () => Place): House {
         },
         on,
         update(dt, t, ctx) {
-            const { scene } = ctx.stage;
+            const { scene } = ctx.stage,
+                whole = Math.min(15, Math.round(mood.count));
+            if (whole !== shown.value) shown.value = whole;
             if (!now || !site) return;
             arrange(ctx);
             const k = Math.min(1, dt * 3);
@@ -276,6 +316,10 @@ export function house(fallback: () => Place): House {
                   mood.heat * 0.1 * noise(t * 7, 3) +
                   (mood.heat > 0.6 ? 0.03 * Math.sin(t * 31) : 0);
             mood.power = power * dimmed * hum;
+            // Reflections are light too. Never quite black, or metal and glass turn into holes.
+            if (!now.look.steady)
+                scene.environmentIntensity =
+                    (now.look.environmentIntensity ?? 1) * Math.max(0.15, mood.power);
             const f = now.look.fog,
                 far = Number(ctx.shared["distance"] ?? 16);
             if (f && scene.fog instanceof Fog) {

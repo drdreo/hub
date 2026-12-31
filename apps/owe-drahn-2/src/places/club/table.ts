@@ -23,7 +23,7 @@ import {
 import { clamp, cyl, lathe, merge, mix, planar, put } from "../kit.ts";
 import type { Site } from "../place.ts";
 import { RING } from "../ring.ts";
-import { DECK, deck, LABEL, record, ROUGH, type Shader } from "./paint.ts";
+import { again, DECK, deck, LABEL, record, ROUGH, type Shader } from "./paint.ts";
 
 const RIM = 5.36,
     /** Rows of strobe dots, as cast into the real thing: only one of them can hold still at a time. */
@@ -35,15 +35,17 @@ export const lit = {
     power: { value: 1 },
     time: { value: 0 },
     /** Turns of the rim, in radians. */ spin: { value: 0 },
+    /** How far a hand has pulled the label back, in radians. */ twist: { value: 0 },
+    /** 1 = the strobe dots flash. */ flash: { value: 0 },
     /** The strobe lamp never goes out. */ strobe: { value: 1 },
     left: { value: new Vector3() },
     right: { value: new Vector3() },
     leftColour: { value: new Color() },
     rightColour: { value: new Color() }
 };
-const HEAD = `varying vec3 vP;uniform float count,power,time,spin,strobe;uniform vec3 left,right,leftColour,rightColour;
+const HEAD = `varying vec3 vP;uniform float count,power,time,spin,strobe,twist,flash;uniform vec3 left,right,leftColour,rightColour;
 const float FROM=${RING.from.toFixed(6)},STEP=${RING.step.toFixed(6)};
-const vec3 AMBER=vec3(1.,.37,.02),RED=vec3(1.,.022,.008);`;
+const vec3 AMBER=vec3(1.,.37,.02),RED=vec3(1.,.115,.014);`;
 const patch = (s: Shader, body: (f: string) => string) => {
     Object.assign(s.uniforms, lit);
     s.vertexShader = s.vertexShader
@@ -65,13 +67,16 @@ function top(map: Texture) {
                 )
                 .replace(
                     "#include <map_fragment>",
-                    `#include <map_fragment>
+                    `vec2 at=vMapUv-.5;
+if(length(vP.xz)<${(LABEL + 0.03).toFixed(3)}){float c=cos(twist),s=sin(twist);at=mat2(c,-s,s,c)*at;}
+vec4 sampledDiffuseColor=texture2D(map,at+.5);diffuseColor*=sampledDiffuseColor;
 float R=length(vP.xz),S=mod(atan(vP.z,vP.x)-FROM+STEP*.5,6.2831853)/STEP,I=floor(S);
-float ink=smoothstep(.12,.4,diffuseColor.r);
+float ink=smoothstep(.07,.3,diffuseColor.r);
 float inner=4.055-.5*I/15.,away=min(min(R-inner,4.805-R),(min(fract(S),1.-fract(S)))*STEP*R-.035);
 float slot=I<15.5?smoothstep(0.,.03,away):0.;
 float on=slot*clamp(count-I+1.,0.,1.);
-diffuseColor.rgb*=1.-on*.975;`
+diffuseColor.rgb*=1.-on*.975;
+vec3 gel=vec3(0.);`
                 )
                 .replace(
                     "#include <emissivemap_fragment>",
@@ -79,8 +84,7 @@ diffuseColor.rgb*=1.-on*.975;`
 {float now=1.-clamp(abs(count-I),0.,1.),bad=step(9.5,I);
 // Grooves in front of the light, and a hot edge where the gel is thin.
 float groove=.86+.14*sin(R*150.),edge=1.-smoothstep(0.,.2,away);
-vec3 gel=mix(AMBER,RED,bad)*mix(.62,1.15,now)*(1.+edge*.45)*groove*mix(1.,1.1,bad);
-totalEmissiveRadiance+=gel*on*(1.-ink)*power;
+gel=mix(AMBER,RED,bad)*mix(.8,1.2,now)*(1.+edge*.45*(1.-bad))*groove*mix(1.,1.45,bad);
 // Light runs along grooves, so a lamp makes two wings that stay where they are while the record turns.
 if(R>${LABEL.toFixed(2)}){
 float a=atan(vP.z,vP.x),warp=sin(a-time*3.49)*.012+sin(a*3.-time*3.49)*.004;
@@ -91,6 +95,20 @@ for(int i=0;i<2;i++){vec3 L=normalize((i==0?left:right)-vP),H=normalize(L+V);
 float d=dot(T,H)+warp+fine*.03;
 sum+=(i==0?leftColour:rightColour)*(pow(max(0.,1.-d*d),260.)*.75+pow(max(0.,1.-d*d),30.)*.12)*max(0.,L.y);}
 totalEmissiveRadiance+=sum*(.55+fine*.5)*(1.-ink)*(1.-on)*mix(.24,.07,slot);}}`
+                )
+                .replace(
+                    "#include <lights_fragment_end>",
+                    `#include <lights_fragment_end>
+// Numbers belong to nobody's gel. Only the white lamp has blue in it, so its share of the light can be told from that.
+{float white=reflectedLight.directDiffuse.b/max(diffuseColor.b,.0005);
+reflectedLight.directDiffuse=mix(reflectedLight.directDiffuse,diffuseColor.rgb*white*vec3(1.9,1.5,1.),slot);
+reflectedLight.directSpecular*=1.-slot*.85;}`
+                )
+                .replace(
+                    "#include <opaque_fragment>",
+                    // Lit from below: the print is black, whatever shines from above.
+                    `outgoingLight=mix(outgoingLight,gel*(1.-ink)*power+vec3(.001,.0006,.0005),on);
+#include <opaque_fragment>`
                 )
         );
     const mesh = new Mesh(planar(new CircleGeometry(4.97, 96).rotateX(-Math.PI / 2), 5), m);
@@ -115,7 +133,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.77,.73),dot_);`
                     "#include <emissivemap_fragment>",
                     `#include <emissivemap_fragment>
 {float s=mod(A-FROM+STEP*.5,6.2831853)/STEP,on=s<16.?clamp(count-s+1.,0.,1.):0.;
-totalEmissiveRadiance+=mix(AMBER,RED,step(10.,s))*on*dot_*1.1*power;
+totalEmissiveRadiance+=mix(AMBER,RED,step(10.,s))*on*dot_*1.1*power+vec3(1.5,1.45,1.3)*dot_*flash;
 // The strobe lamp paints the dots next to it, and only those.
 float far=length(vP.xz-vec2(${DECK.lamp.x},${DECK.lamp.z}));
 totalEmissiveRadiance+=vec3(1.,.05,.015)*(dot_*1.5+.05)*exp(-far*far*.32)*strobe;}`
@@ -153,7 +171,11 @@ function body(px: number) {
             .absarc(-h + R, h - R, R, Math.PI / 2, Math.PI)
             .lineTo(-h, -h + R)
             .absarc(-h + R, -h + R, R, Math.PI, Math.PI * 1.5),
-        m = new MeshStandardMaterial({ map: deck(px), roughness: 1, metalness: 0.45 });
+        m = new MeshStandardMaterial({
+            map: again(deck(px), async () => deck(px)),
+            roughness: 1,
+            metalness: 0.45
+        });
     m.onBeforeCompile = s =>
         patch(s, f =>
             ROUGH(f).replace(
@@ -182,7 +204,8 @@ totalEmissiveRadiance+=vec3(1.,.05,.02)*diffuseColor.r*exp(-far*far*1.7)*.8*stro
 
 /** The arm lies along +X: pivot at 0, needle at LONG. */
 const LONG = 6.16,
-    /** Pivot above the table. */ HIGH = 0.92;
+    /** Pivot above the table. */ HIGH = 0.92,
+    /** Half way through the record, the needle is right on the line between two numbers. */ TRACK = 4.53;
 function arm(metal: MeshStandardMaterial) {
     const tube = new CatmullRomCurve3(
             [
@@ -203,8 +226,8 @@ function arm(metal: MeshStandardMaterial) {
             put(cyl(0.09, 0.09, 0.5, 12), -1.1, 0, 0, 0, 0, Math.PI / 2, "#8e8c86"),
             // Collar, head shell, finger lift.
             put(cyl(0.13, 0.13, 0.26, 16), 5.42, -0.37, 0.02, 0, 0, Math.PI / 2 - 0.18, "#e9e7df"),
-            put(new BoxGeometry(0.78, 0.07, 0.42), 5.9, -0.47, 0, 0, 0, -0.17, "#dad7cf"),
-            put(new BoxGeometry(0.34, 0.035, 0.07), 5.98, -0.45, 0.35, 0.3, -0.5, 0, "#dad7cf"),
+            put(new BoxGeometry(0.54, 0.07, 0.29), 5.93, -0.47, 0, 0, 0, -0.17, "#1b1a19"),
+            put(new BoxGeometry(0.24, 0.035, 0.06), 5.98, -0.45, -0.24, 0.3, -0.5, 0, "#dad7cf"),
             put(cyl(0.17, 0.2, 0.34, 18), 0, -0.06, 0, 0, 0, 0, "#3a3937"),
             put(new BoxGeometry(0.2, 0.42, 0.5), 0, 0, 0, 0, 0, 0, "#8e8c86"),
             put(new BoxGeometry(0.18, 0.9, 0.09), 0, -0.3, 0.36, 0, 0, 0, "#b5b3ad"),
@@ -214,8 +237,8 @@ function arm(metal: MeshStandardMaterial) {
         // The cartridge is the only pop of colour: everybody knows that shape.
         pick = new Mesh(
             merge([
-                put(new BoxGeometry(0.5, 0.24, 0.3), 5.96, -0.63, 0, 0, 0, -0.1, "#c22a17"),
-                put(new BoxGeometry(0.16, 0.1, 0.2), LONG - 0.02, -0.77, 0, 0, 0, 0.3, "#f1e6c9"),
+                put(new BoxGeometry(0.33, 0.24, 0.2), 6.02, -0.63, 0, 0, 0, -0.1, "#c22a17"),
+                put(new BoxGeometry(0.14, 0.1, 0.13), LONG - 0.02, -0.77, 0, 0, 0, 0.3, "#f1e6c9"),
                 put(cyl(0.025, 0.008, 0.12, 8), LONG, -0.86, 0, 0, 0, 0, "#d9d7d0")
             ]),
             new MeshStandardMaterial({ vertexColors: true, roughness: 0.45 })
@@ -279,11 +302,14 @@ export function turntable(site: Site, metal: MeshStandardMaterial, black: MeshSt
         a = arm(metal),
         knob = cap();
     let at = Math.PI / 4,
-        far = 7.8;
+        far = 7.8,
+        long = LONG;
     return {
         root,
         async build() {
-            const r = top(await record(site.low ? 1024 : 2048, () => site.breathe()));
+            const px = site.low ? 1024 : 2048,
+                paint = () => record(px, () => site.breathe()),
+                r = top(again(await paint(), paint));
             await site.breathe();
             const [plate, side] = body(site.low ? 1024 : 2048);
             await site.breathe();
@@ -342,12 +368,17 @@ export function turntable(site: Site, metal: MeshStandardMaterial, black: MeshSt
             }
             far = Math.min(8, 6 / Math.max(Math.sin(at), Math.cos(at)));
             far = Math.max(far, 7.4);
-            a.turn.position.set(Math.sin(at) * far, HIGH, -Math.cos(at) * far);
+            const x = Math.sin(at) * far,
+                z = -Math.cos(at) * far;
+            // As long as it has to be for the needle to come down between 7 and 8, wherever the gap was.
+            long = Math.hypot(x, z + TRACK);
+            a.turn.scale.setScalar(long / LONG);
+            a.turn.position.set(x, (HIGH * long) / LONG, z);
             a.base.position.set(a.turn.position.x, 0, a.turn.position.z);
         },
         /** `r`: distance of the needle from the middle. `up`: 0 on the record, 1 lifted. */
         needle(r: number, up: number, jump: number) {
-            const cos = clamp((far * far + LONG * LONG - r * r) / (2 * far * LONG), -1, 1),
+            const cos = clamp((far * far + long * long - r * r) / (2 * far * long), -1, 1),
                 in_ = Math.atan2(-a.turn.position.z, -a.turn.position.x),
                 yaw = in_ + Math.acos(cos);
             a.turn.rotation.y = -yaw;

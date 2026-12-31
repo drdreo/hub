@@ -47,7 +47,6 @@ import {
     wood
 } from "../kit.ts";
 import type { Look, Mood, Place } from "../place.ts";
-import { ember } from "../ring.ts";
 import { Outside } from "./glass.ts";
 import { prints, street, wall, WALL, WIN } from "./prints.ts";
 import { cat, chair, FLOOR, room } from "./room.ts";
@@ -56,20 +55,31 @@ import { FACE, HALF, MUG, top } from "./top.ts";
 
 const LAMP = "#ffc27a",
     HANG = 13,
+    /** Where the cat sits. Further right a button would sit on him. */ CAT = 4.45,
     /** Strokes that fit on the slate. */ TAB = 75;
 
-/** The controls use the same typeface, so most of the time it is already there. */
-const letters = () => {
-    const faces = [FACE()(40), FACE(700)(40)];
-    return Promise.race([
-        Promise.all(faces.map(f => document.fonts.load(f, "0123456789Aß")))
-            .then(f =>
-                f.every(x => x.length) ? undefined : fonts("family=Grenze+Gotisch:wght@700;900", faces)
-            )
-            .catch(() => undefined),
-        new Promise<void>(r => setTimeout(r, 1000))
-    ]);
+/** The controls use the same typeface, so most of the time it is already there. Resolves when it really is. */
+const letters = async () => {
+    const faces = [FACE()(40), FACE(700)(40)],
+        here = async () =>
+            (await Promise.all(faces.map(f => document.fonts.load(f, "0123456789Aß")))).every(
+                f => f.length
+            );
+    for (let i = 0; i < 60; i++) {
+        if (await here().catch(() => false)) return true;
+        // The page asks for it too: then it is on its way, and asking twice only makes it slower.
+        if (i || document.querySelector('link[href*="Grenze+Gotisch"]'))
+            await new Promise(r => setTimeout(r, 200));
+        else await fonts("family=Grenze+Gotisch:wght@700;900", faces);
+    }
+    return false;
 };
+
+const HEAD: [number, number, number][] = [
+    [0, 1.36, 0.1],
+    [-0.66, 1.2, 0.12],
+    [-0.62, 1.02, 0.16]
+];
 
 export default function beisl(): Place {
     const root = new Group(),
@@ -83,13 +93,16 @@ export default function beisl(): Place {
             bloomThreshold: 1.1,
             vignette: 0.42
         },
-        glow = ember({ low: "#ff9a2e", high: "#ff2f16", strength: 1.25 }),
         spot = new SpotLight(LAMP, 0, 0, 0.6, 0.85, 1),
         bulb = new PointLight(LAMP, 0, 0, 1.6),
         pane = new PointLight("#8fc4bd", 0, 0, 1.6),
         sky = new HemisphereLight("#e2b987", "#4a2c14", 1),
         corner = new PointLight(LAMP, 0, 0, 1.6),
         lamp = new Group(),
+        sill = new Group(),
+        sitting = new Group(),
+        standing = new Mesh(),
+        arched = new Mesh(),
         swing = new Swing(4.2, 0.34),
         P = new Object3D(),
         voices: { now: Voices | null } = { now: null };
@@ -103,6 +116,9 @@ export default function beisl(): Place {
         backs: InstancedMesh,
         tab: InstancedMesh,
         backsAt = -1,
+        gone = false,
+        /** 0 sits, 1 stands, 2 has seen a thirteen. */ mood = 0,
+        hop = 0,
         strokes = 0,
         written = 0,
         full = 1,
@@ -132,6 +148,7 @@ export default function beisl(): Place {
         look,
         view: { phone: 45, desk: 35 },
         dice: { die: "oak", skin: "#ffffff", felt: "#2f6b45" },
+        wear: { cup: [0.27, 0.2, 0.17], die: [0.24, 0.18, 0.15], stays: 1, dry: 9 },
         seats,
         async build(site) {
             const { low } = site,
@@ -158,7 +175,7 @@ export default function beisl(): Place {
                     s.add(m);
                 };
                 s.background = new Color("#1b130a");
-                box(LAMP, 14, 1.8, 1.8, 0, 7, -3);
+                box(LAMP, 8, 1.8, 1.8, 0, 7, -3);
                 box("#6fa39c", 1.6, 4, 4, 5, 3, -9);
                 box("#8a5a2a", 0.8, 9, 3, -6, 3, -9);
                 box("#6a5a30", 0.35, 24, 9, 0, 3, 12);
@@ -180,7 +197,12 @@ export default function beisl(): Place {
             roughnessMap.dispose();
             const parts = room(low);
             await site.breathe();
-            await loaded;
+            // A slow line does not hold up the game. The painter comes back when his letters have arrived.
+            let late = true;
+            await Promise.race([
+                loaded.then(() => (late = false)),
+                new Promise(r => setTimeout(r, 500))
+            ]);
             const face = await top(site);
             await site.breathe();
             const sheet = prints();
@@ -199,10 +221,12 @@ export default function beisl(): Place {
                 brass = std({ vertexColors: true, metalness: 1, roughness: 0.3, envMapIntensity: 1.7 });
 
             // ---- the table ----
-            solid(
+            const slab = new Mesh(
                 planar(new CircleGeometry(5.24, low ? 72 : 120).rotateX(-Math.PI / 2), HALF),
-                std({ ...face, normalScale: new Vector2(1, 1) })
+                out.ring(std({ ...face, normalScale: new Vector2(1.15, 1.15) }))
             );
+            slab.receiveShadow = true;
+            root.add(slab);
             const edge = lathe(
                 [
                     [5.24, 0],
@@ -229,7 +253,6 @@ export default function beisl(): Place {
                     put(paint(boxUv(new BoxGeometry(0.4, 2.3, 0.4), 2.4, x), "#7a5230"), x, -1.55, z)
                 );
             solid(merge(legs), std({ map, normalMap, vertexColors: true, roughness: 0.6 }), true);
-            root.add(glow.mesh);
 
             // ---- the room ----
             const old = std({ map, normalMap, vertexColors: true, roughness: 0.52 });
@@ -237,7 +260,7 @@ export default function beisl(): Place {
             solid(parts.gloss, gloss);
             solid(parts.metal, brass);
             solid(parts.wool, std({ vertexColors: true, roughness: 1, side: DoubleSide }));
-            solid(parts.paper, std({ map: sheet, roughness: 0.75 }));
+            const paper = solid(parts.paper, std({ map: sheet, roughness: 0.75 }));
             solid(parts.walls, std({ map: wall(), roughness: 0.46 }));
             coals = new MeshBasicMaterial({ vertexColors: true });
             root.add(new Mesh(parts.ember, coals));
@@ -255,7 +278,8 @@ export default function beisl(): Place {
                 })
             );
             await site.breathe();
-            root.add(out.window(street()));
+            const window_ = out.window(street());
+            root.add(window_);
 
             // ---- chairs ----
             const c = chair(!low),
@@ -277,9 +301,8 @@ export default function beisl(): Place {
 
             // ---- the cat ----
             const puss = cat(),
-                fur = std({ vertexColors: true, roughness: 0.85 }),
-                sill = new Group();
-            sill.position.set(5.05, WIN.y0 + 0.02, WALL + 0.5);
+                fur = std({ vertexColors: true, roughness: 0.85 });
+            sill.position.set(CAT, WIN.y0 + 0.02, WALL + 0.5);
             sill.scale.setScalar(1.12);
             head = new Mesh(puss.head, fur);
             head.position.set(0, 1.36, 0.1);
@@ -290,7 +313,11 @@ export default function beisl(): Place {
             head.add(eyes);
             tail = new Mesh(puss.tail, fur);
             tail.position.set(0.42, 0.12, 0.1);
-            sill.add(new Mesh(puss.body, fur), head, tail);
+            sitting.add(new Mesh(puss.body, fur), tail);
+            standing.geometry = puss.stand;
+            arched.geometry = puss.arch;
+            standing.material = arched.material = fur;
+            sill.add(sitting, standing, arched, head);
             root.add(sill);
 
             // ---- the beer ----
@@ -413,10 +440,10 @@ totalEmissiveRadiance*=mix(vec3(.42,.2,.05),vec3(1.25,1.25,1.6),thin)*vColor.g;`
                 vertexShader: `varying vec3 n,e;varying float y;void main(){y=position.y;vec4 m=modelViewMatrix*vec4(position,1.);e=normalize(-m.xyz);n=normalize(normalMatrix*normal);gl_Position=projectionMatrix*m;}`,
                 fragmentShader: `varying vec3 n,e;varying float y;uniform float k,warm;
 void main(){float f=abs(dot(normalize(n),normalize(e)));
-float hot=exp(-pow((y-.34)*2.1,2.));
-float g=(.2+hot*.95)*(.5+.5*f)+smoothstep(.05,0.,y)*.4;
-vec3 c=mix(vec3(1.,.78,.47),vec3(1.,.6,.27),clamp(1.-hot+warm*.5,0.,1.));
-gl_FragColor=vec4(c*g*k*1.3+vec3(.05,.042,.03),1.);}`
+float up=smoothstep(-.05,.62,y);
+float g=mix(.2,.8,up*up)*(.62+.38*f)*(.97+.03*sin(y*40.));
+vec3 c=mix(vec3(1.,.5,.17),vec3(1.,.8,.5),clamp(up-warm*.3,0.,1.));
+gl_FragColor=vec4(c*g*k+vec3(.04,.034,.025),1.);}`
             });
             const hood = new Mesh(
                 lathe(
@@ -434,6 +461,7 @@ gl_FragColor=vec4(c*g*k*1.3+vec3(.05,.042,.03),1.);}`
             );
             const fit = new Mesh(
                 merge([
+                    put(new TorusGeometry(1.18, 0.05, 8, 48), 0, 0, 0, Math.PI / 2, 0, 0, "#c4923f"),
                     put(cyl(0.2, 0.36, 0.2, 20), 0, 0.92, 0, 0, 0, 0, "#c4923f"),
                     put(cyl(0.12, 0.17, 0.34, 16), 0, 1.16, 0, 0, 0, 0, "#c4923f"),
                     put(new SphereGeometry(0.13, 12, 8), 0, 1.36, 0, 0, 0, 0, "#c4923f"),
@@ -463,10 +491,22 @@ gl_FragColor=vec4(c*g*k*1.3+vec3(.05,.042,.03),1.);}`
             spot.shadow.radius = 5;
             pane.position.set(4.2, 3.9, -7.4);
             root.add(spot, spot.target, bulb, pane, sky);
+            if (late)
+                void loaded.then(async ok => {
+                    if (!ok || gone) return;
+                    const again = await top(site),
+                        old = [slab.material.map, slab.material.normalMap, slab.material.roughnessMap];
+                    Object.assign(slab.material, again);
+                    old.push(paper.material.map, window_.material.uniforms["map"]!.value);
+                    paper.material.map = prints();
+                    window_.material.uniforms["map"]!.value = street();
+                    for (const t of [...old, ...(gone ? Object.values(again) : [])]) t?.dispose();
+                });
             // Computers see the far corner, so somebody left the light on there.
             corner.position.set(12.6, 3.4, -4.6);
             if (!low) root.add(corner);
         },
+        dispose: () => void (gone = true),
         sync(v) {
             strokes = written = Math.min(TAB, owing(v));
             swing.still();
@@ -485,7 +525,7 @@ gl_FragColor=vec4(c*g*k*1.3+vec3(.05,.042,.03),1.);}`
                 go(true);
             },
             rolled() {
-                drunk = Math.max(0.42, drunk - 0.05);
+                drunk = Math.max(0.66, drunk - 0.04);
                 if (!calm) swing.kick((Math.random() - 0.5) * 0.05, 0.03);
             },
             over: pour,
@@ -497,8 +537,7 @@ gl_FragColor=vec4(c*g*k*1.3+vec3(.05,.042,.03),1.);}`
                 close = smooth(1, 3, site.rig.pos.distanceTo(site.rig.home.pos)),
                 p = m.power,
                 lit = clamp(p, 0, 1.2);
-            glow.count(m.count);
-            glow.live(p, t);
+            out.count.value.set(m.count, p, t);
 
             // ---- the tram ----
             if (t > next && m.heat < 0.2 && !m.dark) go(false);
@@ -531,7 +570,7 @@ gl_FragColor=vec4(c*g*k*1.3+vec3(.05,.042,.03),1.);}`
                 0.35 + sz * 1.7 + m.toward.z * 4.4 * f
             );
             spot.angle = mix(0.6, 0.42, f * 0.7) - m.heat * 0.05;
-            spot.intensity = 94 * p * (1 + f * 0.25);
+            spot.intensity = 80 * p * (1 + f * 0.25);
             bulb.position.set(sx, 5.2, -4.4 + sz);
             // When it gets serious the room steps back and only the table is left.
             const roomy = 1 - m.heat * 0.45;
@@ -548,7 +587,7 @@ gl_FragColor=vec4(c*g*k*1.3+vec3(.05,.042,.03),1.);}`
             full += (drunk - full) * Math.min(1, dt * 2.5);
             froth = Math.max(0.16, froth - dt / 95);
             const shiver = calm ? 0 : m.heat * 0.03 * Math.sin(t * 21);
-            beer.scale.y = 0.92 * full - 0.1 * froth;
+            beer.scale.y = full - 0.1 * froth;
             beer.rotation.z = 0;
             beer.material.emissiveIntensity = 0.7 * lit + bright * 0.12;
             foam.position.y = 0.07 + beer.scale.y - 0.02;
@@ -561,11 +600,27 @@ gl_FragColor=vec4(c*g*k*1.3+vec3(.05,.042,.03),1.);}`
                     ? tram.x > 5
                         ? 1.9
                         : -1.9
-                    : Math.atan2(m.toward.x * 5 - 5.05, m.toward.z * 5 + 9.3) +
+                    : Math.atan2(m.toward.x * 5 - CAT, m.toward.z * 5 + 9.3) +
                       Math.sin(t * 0.31) * 0.12 * (1 - m.heat),
                 kh = Math.min(1, dt * 3.2);
             head.rotation.y += (yaw - head.rotation.y) * kh;
             head.rotation.x += ((onTram ? -0.1 : 0.3) - head.rotation.x) * kh;
+            // Up at ten, twice his size at thirteen. It says so before anybody has read the number.
+            const pose = m.dark > 0.3 || m.count < 9.6 ? 0 : m.count < 12.6 ? 1 : 2;
+            if (pose !== mood) {
+                mood = pose;
+                hop = calm ? 0 : 1;
+            }
+            hop = Math.max(0, hop - dt * 3.2);
+            sitting.visible = mood === 0;
+            standing.visible = mood === 1;
+            arched.visible = mood === 2;
+            head.position.set(...HEAD[mood]!);
+            const jump = Math.sin(hop * Math.PI);
+            sill.position.y = WIN.y0 + 0.02 + jump * 0.22;
+            sill.scale.set(1.12 - jump * 0.1, 1.12 + jump * 0.14, 1.12);
+            sill.position.x += (CAT - (mood ? 0.5 : 0) - sill.position.x) * Math.min(1, dt * 9);
+            arched.position.x = mood === 2 && !calm ? Math.sin(t * 34) * 0.012 : 0;
             // Blinks slowly. In the dark there is nothing left of him but this.
             const lid = calm || t % 6.3 > 0.22 ? 1 : 0.12;
             eyes.scale.set(1, lid, 1);

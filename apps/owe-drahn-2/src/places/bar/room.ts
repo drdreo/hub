@@ -96,10 +96,16 @@ export function panelling() {
                 ),
                 k > 0 ? "#ffffff" : "#e6d9d2"
             );
+        // On a phone the wall stands higher, and there is a second row.
+        for (const k of [-1, 1])
+            add(
+                box(b / 2 - 0.05, 1.3, 0.1, i * b + (k * b) / 4, FLOOR_Y - 0.52, z + 0.78),
+                k > 0 ? "#e6d9d2" : "#ffffff"
+            );
         // A post at every edge, up to the ceiling.
         add(box(0.36, 9.4, 0.34, (i + 0.5) * b, low + 4.7, z + 0.1), "#b7a49b");
     }
-    add(box(36, foot, 0.7, 0, FLOOR_Y + foot / 2, z + 0.4), "#3a2f2c");
+    add(box(36, foot + 1.6, 0.7, 0, FLOOR_Y + foot / 2 - 0.8, z + 0.4), "#3a2f2c");
     add(box(36, 0.26, 0.5, 0, WALL.high + 0.1, z + 0.02), "#c7b5ac");
     add(box(36, 4, 0.4, 0, MIRROR.high + 2, z), "#a08d85");
     for (const side of [-1, 1]) {
@@ -335,10 +341,18 @@ export function sideTables(part: "wood" | "brass" | "glow") {
 }
 
 /** A little tray at the edge of the table, for glasses. Its middle is at the origin, the table is at -z. */
-export const trayWood = () => merge([box(1.9, 0.07, 1.02, 0, -0.05, 0)]);
+export const trayTop = () => box(1.9, 0.03, 1.02, 0, -0.03, 0);
+export const trayWood = () =>
+    merge([
+        veneer(box(1.96, 0.24, 1.08, 0, -0.175, 0), 4),
+        // Two brackets carry it.
+        veneer(put(new BoxGeometry(0.12, 0.16, 1), -0.6, -0.42, -0.2, 0.32), 5, "#8d7f78"),
+        veneer(put(new BoxGeometry(0.12, 0.16, 1), 0.6, -0.42, -0.2, 0.32), 6, "#8d7f78")
+    ]);
 export const trayBrass = () =>
     merge([
-        box(1.98, 0.13, 0.04, 0, -0.03, 0.53),
-        box(0.04, 0.13, 1.06, -0.97, -0.03, 0),
-        box(0.04, 0.13, 1.06, 0.97, -0.03, 0)
+        box(2, 0.09, 0.04, 0, -0.02, 0.54),
+        box(0.04, 0.09, 1.08, -0.98, -0.02, 0),
+        box(0.04, 0.09, 1.08, 0.98, -0.02, 0),
+        box(1.98, 0.03, 0.02, 0, -0.27, 0.545)
     ]);

@@ -32,7 +32,9 @@ const lives = (n: number) => (n === 1 ? "one life" : `${n} lives`);
 export function recap(
     log: GameEvent[],
     people: Map<string, Who>,
-    heckles: Record<string, number>
+    heckles: Record<string, number>,
+    /** How often the dead were right about the next roll. */
+    calls: Record<string, { right: number; all: number }> = {}
 ): Recap {
     const who = (id: string): Who => people.get(id) ?? { id, name: "Somebody", look: 0 };
     const award = (id: string, score: number, title: string, line: string) =>
@@ -132,6 +134,17 @@ export function recap(
     }
     for (const [id, n] of Object.entries(heckles))
         if (n >= 4) award(id, 34 + n * 2, "Biggest gob", `${n} remarks, not one of them useful.`);
+
+    const [best] = Object.entries(calls)
+        .filter(([, c]) => c.all >= 3)
+        .sort(([, a], [, b]) => b.right / b.all - a.right / a.all || b.all - a.all);
+    if (best)
+        award(
+            best[0],
+            62 + best[1].right,
+            "Best undertaker",
+            `Called ${best[1].right} of ${best[1].all} right, from below.`
+        );
 
     // One story per person first, juiciest on top, then fill up.
     all.sort((a, b) => b.score - a.score);

@@ -44,8 +44,7 @@ function ball(detail: number) {
 const A = new Vector3(),
     B = new Vector3(),
     N = new Vector3(),
-    V = new Vector3(),
-    H = new Color();
+    V = new Vector3();
 
 export class Painter {
     private pos: number[] = [];
@@ -87,19 +86,6 @@ export class Painter {
         N.crossVectors(A.subVectors(q[1]!, q[0]!), B.subVectors(q[2]!, q[0]!)).normalize();
         for (let i = 2; i < q.length; i++)
             for (const v of [q[0]!, q[i - 1]!, q[i]!]) this.vertex(v, N, k, o);
-    }
-    /** A piece of flat ground, coloured corner by corner. */
-    field(x0: number, x1: number, dz: number, hue: (x: number, z: number, c: Color) => Color) {
-        N.set(0, 1, 0).transformDirection(this.m);
-        for (const [x, z] of [
-            [x0, dz],
-            [x1, dz],
-            [x1, -dz],
-            [x0, dz],
-            [x1, -dz],
-            [x0, -dz]
-        ] as const)
-            this.vertex(V.set(x, 0, z).applyMatrix4(this.m), N, hue(x, z, H), {});
     }
     /** One dab of paint: a slanted leaf shape at p, lit as the ball it sits on. */
     dab(p: P3, a: P3, b: P3, n: P3, c: string) {

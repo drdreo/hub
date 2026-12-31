@@ -1,6 +1,6 @@
 import { Cell } from "../../src/cell.ts";
 import type { runLab } from "../../src/labs/lab.ts";
-import { type Bet, type TableExtras } from "../../src/net/extras.ts";
+import { type Bet, type TableExtras, type Wait, type Watcher } from "../../src/net/extras.ts";
 import type { Act } from "../../src/stage/act.ts";
 
 export { STAKES, type Bet, type TableExtras } from "../../src/net/extras.ts";
@@ -13,18 +13,24 @@ export class Local implements TableExtras {
     chips = new Cell<Record<string, number>>({});
     bets = new Cell<Bet[]>([]);
     place = new Cell("");
+    /** Nobody comes late to a table in this tab. */ watching = new Cell<Watcher[]>([]);
+    wait = new Cell<Wait | null>(null);
     private lab?: Lab;
     private n = 0;
+    /** The bets on the table are from the last round. */ private old = false;
 
     /** Settles bets when the audience sees the moment, so a payout never spoils a throw. */
     act: Act = {
         name: "extras",
         on: {
-            // Nobody said yes in time.
             started: () => {
-                this.bets.value = this.bets.value.map(b =>
-                    b.status === "open" ? { ...b, status: "void" } : b
-                );
+                this.wait.value = null;
+                this.bets.value = this.old
+                    ? // Straight into the next round, so nothing cleared the old bets.
+                      []
+                    : // Nobody said yes in time.
+                      this.bets.value.map(b => (b.status === "open" ? { ...b, status: "void" } : b));
+                this.old = false;
             },
             died: e => this.settle(e.id),
             left: (e, ctx) => {
@@ -46,9 +52,14 @@ export class Local implements TableExtras {
                 this.bets.value = this.bets.value.map(b =>
                     b.status === "open" || b.status === "on" ? { ...b, status: "void" } : b
                 );
+                this.old = true;
+                const until = this.lab?.room?.room.timers.reset;
+                if (until) this.wait.value = { for: "ready", until };
             },
             reset: () => {
+                this.wait.value = null;
                 this.bets.value = [];
+                this.old = false;
             }
         }
     };
@@ -57,6 +68,20 @@ export class Local implements TableExtras {
     }
     bind(lab: Lab) {
         this.lab = lab;
+        if (!lab.room) return;
+        lab.room.room.bets = {
+            asking: () => this.bets.value.some(b => b.status === "open"),
+            tooLate: () => {
+                this.bets.value = this.bets.value.map(b =>
+                    b.status === "open" ? { ...b, status: "void" } : b
+                );
+            },
+            held: until => (this.wait.value = until ? { for: "answer", until } : null)
+        };
+    }
+    /** Everybody may be ready and only wait for this. */
+    private answered() {
+        this.lab?.room?.room.goOn();
     }
     private pay(id: string, n: number) {
         this.chips.value = { ...this.chips.value, [id]: (this.chips.value[id] ?? 0) + n };
@@ -112,9 +137,11 @@ export class Local implements TableExtras {
         this.bets.value = this.bets.value.map(b =>
             b.id === bet && b.status === "open" ? { ...b, status: yes ? "on" : "declined" } : b
         );
+        this.answered();
     }
     cancel(bet: string) {
         this.bets.value = this.bets.value.filter(b => b.id !== bet || b.status !== "open");
+        this.answered();
     }
     private add(b: Omit<Bet, "id">) {
         this.bets.value = [...this.bets.value, { ...b, id: `bet${++this.n}` }];

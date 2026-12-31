@@ -9,9 +9,11 @@ import {
     type MeshStandardMaterial,
     type Texture,
     Vector2,
+    Vector3,
     Vector4
 } from "three";
 import { BARS, TRAM, WALL, WIN } from "./prints.ts";
+import { RING } from "../ring.ts";
 import { MUG } from "./top.ts";
 
 const f = (n: number) => n.toFixed(3);
@@ -22,6 +24,8 @@ export class Outside {
     /** Lamp light through the beer: strength, and where the beer stands. */
     readonly beer = { value: 1 };
     readonly power = { value: 1 };
+    /** Count, light, time. */
+    readonly count = { value: new Vector3() };
 
     /** Teaches a material to catch the light from the street. */
     lit<M extends MeshStandardMaterial>(m: M): M {
@@ -66,8 +70,40 @@ sum+=street(vec3(uTram.x+.6,5.4,-15.5),vec3(1.,.86,.6)*uTram.y*1.5,vW,normal,non
 for(int i=0;i<3;i++)sum+=street(vec3(uTram.x+4.4+float(i)*4.3,6.6,-15.5),vec3(1.,.66,.3)*uTram.y,vW,normal,nonPerturbedNormal,material.roughness,material.diffuseColor,vv);
 }
 if(abs(vW.y)<.05){vec2 c=vW.xz-vec2(${f(MUG.x + 0.02)},${f(MUG.z + 0.62)});c.y*=.62;float r=length(c);
-sum+=vec3(1.,.42,.05)*material.diffuseColor*uBeer*(exp(-r*r*16.)*1.5+exp(-pow((r-.3)*13.,2.))*.7);}
+sum+=vec3(1.,.42,.05)*material.diffuseColor*uBeer*(exp(-r*r*16.)*1.5+exp(-(r-.3)*(r-.3)*169.)*.7);}
 reflectedLight.directDiffuse+=sum;}`
+                );
+        };
+        return m;
+    }
+
+    /**
+     * The count in the table. A slot that is on turns over: the field lights up and the number changes sides, burnt
+     * into honey up to nine, bone in blood red from ten. The light stays below white, so the numbers keep their shape.
+     */
+    ring<M extends MeshStandardMaterial>(m: M): M {
+        this.lit(m);
+        const light = m.onBeforeCompile;
+        m.onBeforeCompile = (s, r) => {
+            light(s, r);
+            Object.assign(s.uniforms, { uCount: this.count });
+            s.fragmentShader = s.fragmentShader
+                .replace("#include <common>", "#include <common>\nuniform vec3 uCount;")
+                .replace(
+                    "#include <opaque_fragment>",
+                    `{
+float r=length(vW.xz),s=mod(atan(vW.z,vW.x)-${f(RING.from - RING.step / 2)},6.2831853)/${f(RING.step)},i=floor(s),inner=4.02-.5*i/15.;
+float on=clamp(uCount.x-i+1.,0.,1.)*smoothstep(0.,.3,uCount.y);
+if(i>.5&&i<15.5&&on>0.){
+float e=min(min(r-inner,4.84-r),min(fract(s),1.-fract(s))*${f(RING.step)}*r);
+float num=smoothstep(.3,.7,texture2D(roughnessMap,vRoughnessMapUv).b);
+float grain=clamp(dot(diffuseColor.rgb,vec3(.3,.6,.1))/.075,.55,1.5),now=1.-clamp(abs(uCount.x-i),0.,1.);
+float rim=1.-smoothstep(.02,.3,e),breath=.97+.03*sin(uCount.z*1.7+i);
+vec3 c=i<9.5?mix(vec3(.95,.31,.035)*mix(1.,grain,.85)*(.84+.3*rim+.3*now),vec3(.035,.014,.006),num)
+:mix(vec3(.4,.014,.007)*mix(1.,grain,.2)*(.85+.25*rim+.12*now),vec3(1.5,1.2,.82),num);
+outgoingLight=mix(outgoingLight,c*uCount.y*breath,on*smoothstep(.015,.05,e));
+}}
+#include <opaque_fragment>`
                 );
         };
         return m;
@@ -92,17 +128,22 @@ void main(){
 vec2 p=v*size;float lod=max(0.,log2(155.*fwidth(p.x))-.4);float t=uTram.z;vec2 off=vec2(0.);float rim=0.;
 bool rain=p.y<${f(BARS.y - WIN.y0)};
 if(rain){
-// Drops that stay.
-for(int k=0;k<2;k++){float s=k==0?3.4:7.;vec2 g=p*s,i=floor(g),q=fract(g)-.5;float a=h(i+float(k)*7.);
-vec2 c=(vec2(h(i+3.),h(i+9.))-.5)*.5;float R=.1+.24*a*a,d=length((q-c)*vec2(1.,.86));
-if(a>.5&&d<R){off-=(q-c)*(k==0?.5:.2);rim+=smoothstep(R,R*.5,d)*.5-.28;}}
+// Drops that stay: a lens each, soft at the edge, so that nothing behind them is torn.
+for(int k=0;k<2;k++){float s=k==0?1.9:4.1;vec2 g=p*s,i=floor(g),q=fract(g)-.5;float a=h(i+float(k)*7.);
+if(a<.45)continue;
+vec2 c=(vec2(h(i+3.),h(i+9.))-.5)*.44,o=(q-c)*vec2(1.,.84);float R=.1+.15*a*a,d=length(o)/R,b=smoothstep(1.,.35,d);
+off-=o/s*b*.55;rim+=b*(.16*smoothstep(-.6,.9,o.y/R*-1.)-.05)+smoothstep(.72,.9,d)*smoothstep(1.05,.9,d)*-.13;}
 // Drops that have had enough and run.
-float col=floor(p.x*2.6),a=h(vec2(col,1.)),x=(fract(p.x*2.6)-.5)/2.6;
+float col=floor(p.x*1.7),a=h(vec2(col,1.)),x=(fract(p.x*1.7)-.5)/1.7;
 float path=sin(p.y*3.+a*40.)*.05+sin(p.y*7.3+a*9.)*.02;
 float y=size.y-mod(t*(.25+a*.55)+a*31.,size.y*1.9);
-float dx=x-path,trail=smoothstep(.055,.015,abs(dx))*step(y,p.y)*smoothstep(3.2,0.,p.y-y);
-off.x-=dx*trail*4.;rim+=trail*.1;
-float D=length(vec2(dx,(p.y-y)*.7));if(D<.085){off-=vec2(dx,p.y-y)*2.6;rim+=.25*smoothstep(.085,.03,D);}
+float dx=x-path,trail=smoothstep(.06,.0,abs(dx))*smoothstep(y-.02,y+.08,p.y)*smoothstep(3.2,0.,p.y-y);
+off.x-=dx*trail*.9;rim+=trail*.09;
+float D=smoothstep(.1,.02,length(vec2(dx,(p.y-y)*.7)));off-=vec2(dx,p.y-y)*D*.8;rim+=.22*D;
+// Somebody wiped where there is something to read: the shop across the road, and the number of the tram.
+float w=${f(WIN.x0)}+p.x-uTram.x;
+float wiped=max(smoothstep(2.8,2.5,p.x)*smoothstep(1.65,1.8,p.y)*smoothstep(2.45,2.3,p.y),smoothstep(.95,1.15,w)*smoothstep(2.35,2.15,w)*smoothstep(.5,.65,p.y)*smoothstep(1.7,1.55,p.y));
+off*=1.-wiped;rim*=1.-wiped*.8;
 }
 vec2 q=clamp(p+off,vec2(.02),size-.02);
 vec3 c=textureLod(map,vec2(q.x/size.x,.5+.5*q.y/size.y),lod).rgb;

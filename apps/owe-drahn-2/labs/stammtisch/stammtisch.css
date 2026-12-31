@@ -2,187 +2,6 @@
 .st {
     z-index: 1;
 }
-/* The lobby's mustard and ink carry on into the game, so the controls look like part of the same inn. */
-.st .zs,
-.st .zs-air {
-    --ink: var(--p-ink, #1a1210);
-    --page: var(--p-page, #f0b323);
-    --pale: var(--p-pale, #ffe6a6);
-    --blue: var(--p-ink, #1a1210);
-    --red: var(--p-hot, #a01f12);
-    font-family: Grenze, "Iowan Old Style", Georgia, serif;
-    font-size: 17px;
-}
-.st .zs button,
-.st .zs h2,
-.st .zs h3,
-.st .zs .zs-tag,
-.st .zs-count b {
-    font-family: "Grenze Gotisch", "Iowan Old Style", Georgia, serif;
-}
-.st .zs button small,
-.st .zs h2 small,
-.st .zs-act small {
-    font-family: Grenze, Georgia, serif;
-    font-size: 15px;
-}
-/* The number gets louder with the count, and red where it kills. */
-.st .zs-count b {
-    font-size: calc(60px + var(--count, 0) * 5.2px);
-    transition: font-size 0.25s ease-out;
-}
-.st .zs-count {
-    color: var(--p-count, #f0b323);
-}
-.st .zs-count.hot {
-    color: var(--p-danger, #ff5a36);
-}
-.st .zs-news span {
-    font-family: "Grenze Gotisch", Georgia, serif;
-}
-.st .zs-say button b {
-    font-size: 19px;
-    white-space: nowrap;
-}
-.st .zs-count.crowd {
-    top: 0;
-}
-.st .zs-count.crowd b {
-    font-size: 46px;
-}
-.st .zs-act p,
-.st .zs-fling b,
-.st .zs-stamp,
-.st .zs-stamp b,
-.st .zs-asked b {
-    font-family: "Grenze Gotisch", "Iowan Old Style", Georgia, serif;
-}
-.st .zs-fling i {
-    font-family: Grenze, Georgia, serif;
-}
-/* A stopwatch for the lobby prototype, not for the game. */
-.st .zu-stopwatch {
-    display: none;
-}
-.st .zs-paper {
-    --page: #efe5cf;
-    --pale: #fbf6e9;
-}
-.st .zs-paper h1 {
-    font-family: "Grenze Gotisch", "Old English Text MT", Georgia, serif;
-}
-.st .zs-paper .lead h2 {
-    font-size: min(46px, 11.4vw);
-    line-height: 0.95;
-    text-transform: none;
-    overflow-wrap: normal;
-}
-/*
- * A phone held upright: the table gets the screen, the two big buttons get the thumb.
- * Heckling, bets and chips are pulled up when asked and leave again by themselves.
- */
-.st .pull .zs-panel {
-    display: grid;
-    grid-template:
-        "news news" 24px
-        "me tabs" 52px
-        "act act" 76px / auto minmax(0, 1fr);
-    gap: 6px 14px;
-    padding-top: 6px;
-}
-.st .pull .zs-news {
-    display: contents;
-}
-.st .pull .zs-news p {
-    grid-area: news;
-    font-size: 17px;
-    line-height: 24px;
-}
-.st .pull .zs-news span {
-    grid-area: me;
-    font-size: 24px;
-    gap: 9px;
-}
-.st .pull .zs-news .zs-die {
-    --d: 46px;
-}
-.st .pull .zs-tabs {
-    grid-area: tabs;
-    gap: 6px;
-    margin: 0;
-    border: 0;
-}
-.st .pull .zs-tabs button {
-    border: 2.5px solid var(--ink);
-    background: var(--pale);
-}
-.st .pull .zs-tabs [aria-selected="true"] {
-    background: var(--ink);
-}
-.st .pull .zs-act {
-    grid-area: act;
-    height: auto;
-}
-.st .pull .zs-body {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: calc(100% + 7px);
-    height: auto;
-    padding: 12px max(12px, env(safe-area-inset-right)) 14px max(12px, env(safe-area-inset-left));
-    background: var(--page);
-    border-top: 4px solid var(--ink);
-    animation: st-pull 0.22s cubic-bezier(0.2, 0.9, 0.3, 1);
-}
-.st .pull .zs-body[hidden] {
-    display: none;
-}
-@keyframes st-pull {
-    from {
-        transform: translateY(40px);
-        opacity: 0;
-    }
-}
-.st .pull .zs-say button,
-.st .pull .zs-say button.thing {
-    height: 58px;
-}
-.st .pull .zs-asked {
-    z-index: 1;
-}
-.st .pull .zs-away {
-    position: absolute;
-    inset: 0;
-    pointer-events: auto;
-}
-.st .pull .zs-count b {
-    font-size: calc(68px + var(--count, 0) * 3.4px);
-    line-height: 0.72;
-}
-.st .pull .zs-count {
-    top: max(16px, env(safe-area-inset-top));
-}
-.st .pull .zs-count.crowd b {
-    font-size: calc(52px + var(--count, 0) * 2px);
-}
-.st .zs-count.crowd span {
-    display: none;
-}
-/* Seven others side by side. */
-.st .pull:has(.crowd) .zs-tag {
-    min-width: 54px;
-    max-width: 60px;
-    padding: 3px 4px 4px;
-    font-size: 17px;
-}
-.st .pull:has(.crowd) .zs-tag .zs-die {
-    --d: 22px;
-}
-@media (max-height: 700px) {
-    .st .pull .zs-count b {
-        font-size: calc(50px + var(--count, 0) * 2.4px);
-    }
-}
 /* The evening paper lies on top of everything, the lobby's cloth included. */
 .st-top {
     position: absolute;
@@ -190,51 +9,21 @@
     z-index: 5;
     pointer-events: none;
 }
-.st .zs-news .zs-die {
-    --d: 32px;
-}
-.st .zs-news {
-    height: 34px;
-}
-.st .zs .zs-tag {
-    min-width: 0;
-}
-/* The camera is leaning in: only the count and the die matter now. */
-.st .zs-tag {
-    transition: opacity 0.2s;
-}
-.st.close .zs-tag {
-    opacity: 0;
+/* Sound and the way out, during a round. */
+.st-out {
+    position: absolute;
+    top: max(8px, env(safe-area-inset-top));
+    right: max(8px, env(safe-area-inset-right));
+    display: flex;
+    gap: 4px;
     pointer-events: none;
 }
-/* Up to thirty at one table. */
-.st.full .zs .zs-tag:not(.turn, .aimed) {
-    min-width: 0;
-    min-height: 30px;
-    padding: 3px;
-    background: none;
+.st-out .od-sound,
+.st-leave {
+    background: var(--p-ink, #1a1210);
+    color: var(--p-page, #f0b323);
+    pointer-events: auto;
 }
-.st.full .zs-tag:not(.turn, .aimed) span {
-    display: none;
-}
-.st.full .zs-tag:is(.turn, .aimed) {
-    z-index: 2;
-}
-.st.full .zs-victims > div {
-    grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
-    grid-auto-rows: 70px;
-    align-content: start;
-    overflow: hidden auto;
-}
-.st.full .zs-slip .field {
-    overflow: auto hidden;
-    padding: 6px 7px 8px;
-    margin: 0 -7px;
-}
-.st.full .zs .zs-slip .field button {
-    flex: 0 0 48px;
-}
-/* The way out during a round. */
 .st-leave,
 .st-sure button {
     font:
@@ -244,9 +33,6 @@
     cursor: pointer;
 }
 .st-leave {
-    position: absolute;
-    top: max(10px, env(safe-area-inset-top));
-    right: max(10px, env(safe-area-inset-right));
     display: grid;
     place-items: center;
     width: 44px;
@@ -254,9 +40,6 @@
     padding: 0;
     border: 0;
     border-radius: 50%;
-    background: #1a1210b8;
-    color: #f0b323;
-    pointer-events: auto;
 }
 .st-leave svg {
     width: 24px;
@@ -266,9 +49,9 @@
     width: min(92vw, 380px);
     padding: 18px;
     border: 0;
-    border-radius: 24px;
-    background: #f0b323;
-    color: #1a1210;
+    border-radius: 4px;
+    background: var(--p-page, #f0b323);
+    color: var(--p-ink, #1a1210);
     font:
         500 20px/1.3 Grenze,
         Georgia,
@@ -288,14 +71,14 @@
 }
 .st-sure button {
     min-height: 48px;
-    border: 2.5px solid #1a1210;
-    border-radius: 14px;
+    border: 2.5px solid var(--p-ink, #1a1210);
+    border-radius: 3px;
     background: none;
     color: inherit;
 }
 .st-sure .go {
-    background: #1a1210;
-    color: #f0b323;
+    background: var(--p-ink, #1a1210);
+    color: var(--p-page, #f0b323);
 }
 .st-leave:focus-visible,
 .st-sure button:focus-visible {

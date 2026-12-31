@@ -7,6 +7,7 @@ import {
     BoxGeometry,
     BufferAttribute,
     BufferGeometry,
+    CatmullRomCurve3,
     Color,
     CylinderGeometry,
     DoubleSide,
@@ -19,6 +20,7 @@ import {
     PlaneGeometry,
     ShaderMaterial,
     SphereGeometry,
+    TorusGeometry,
     Vector3
 } from "three";
 import { MAX_PLAYERS } from "../../game/engine.ts";
@@ -36,6 +38,7 @@ import {
     smooth,
     TAU
 } from "../kit.ts";
+import { sausage } from "./kiosk.ts";
 import { FONT } from "./steel.ts";
 
 /** Colour from a function of the place, for feathers and crusts. */
@@ -59,9 +62,10 @@ export class Pigeon {
     private body: Mesh;
     private head: Mesh;
     private lids: Mesh;
+    /** Only seen in the air. */ private wings: Mesh[];
     private sleep = 0.6;
     private hop = 0;
-    private away = 0;
+    /** Seconds since it had enough. */ private gone = -1;
     private peck = 0;
     constructor(
         /** Where it stands when nothing happens. */ public x: number,
@@ -74,41 +78,66 @@ export class Pigeon {
                 roughness: 0.62,
                 envMapIntensity: 0.6
             }),
+            wingMat = new MeshStandardMaterial({
+                vertexColors: true,
+                roughness: 0.7,
+                side: DoubleSide
+            }),
             grey = new Color("#6c7985"),
             // One drop of a bird, turned on a lathe, with the wings painted on as they lie when it is cold.
             belly = (() => {
-                const g = lathe(
-                    [
-                        [0.02, -0.82],
-                        [0.13, -0.74],
-                        [0.24, -0.52],
-                        [0.36, -0.24],
-                        [0.44, 0.06],
-                        [0.44, 0.28],
-                        [0.35, 0.48],
-                        [0.2, 0.6],
-                        [0.02, 0.64]
-                    ],
-                    28
-                ).rotateX(Math.PI / 2);
-                return dye(put(g, 0, 0.66, 0, -0.34, 0, 0, undefined, 1, 0.94, 1), (p, c) => {
-                    const side = Math.abs(p.x),
-                        y = p.y - 0.66,
-                        wing =
-                            smooth(0.05, 0.12, side) *
-                            smooth(-0.24, -0.12, y) *
-                            smooth(0.36, 0.26, p.z),
-                        // Two bars, the badge of the plain town pigeon.
-                        bar = (z: number) => smooth(0.065, 0.03, Math.abs(p.z + z + side * 0.25));
-                    c.set("#77848f").lerp(new Color("#4c5863"), smooth(0.25, 0.5, p.z));
-                    c.lerp(new Color("#a9b5bf"), wing);
-                    c.lerp(
-                        new Color("#14181d"),
-                        wing * Math.max(bar(0.13), bar(0.33)) * smooth(0.1, 0.16, side + y * 0.3)
-                    );
-                    c.lerp(new Color("#23292f"), smooth(-0.5, -0.72, p.z));
-                    if (side < 0.13 && p.z < -0.3 && p.z > -0.56 && y > 0) c.set("#e6eaec");
-                });
+                // Finely turned: the bars need hard edges.
+                const line = new CatmullRomCurve3(
+                        (
+                            [
+                                [0.02, -0.82],
+                                [0.13, -0.74],
+                                [0.24, -0.52],
+                                [0.36, -0.24],
+                                [0.44, 0.06],
+                                [0.44, 0.28],
+                                [0.35, 0.48],
+                                [0.2, 0.6],
+                                [0.02, 0.64]
+                            ] as const
+                        ).map(([x, y]) => new Vector3(x, y, 0))
+                    ),
+                    g = lathe(
+                        line
+                            .getSpacedPoints(64)
+                            .map((v): [number, number] => [Math.max(0.01, v.x), v.y]),
+                        40
+                    ).rotateX(Math.PI / 2),
+                    out = put(g, 0, 0.66, 0, -0.34, 0, 0, undefined, 1, 0.94, 1).toNonIndexed(),
+                    p = out.getAttribute("position"),
+                    col = new Float32Array(p.count * 3),
+                    v = new Vector3(),
+                    q = new Vector3(),
+                    c = new Color();
+                // One colour per triangle.
+                for (let i = 0; i < p.count; i += 3) {
+                    v.set(0, 0, 0);
+                    for (let k = 0; k < 3; k++) v.add(q.fromBufferAttribute(p, i + k));
+                    v.multiplyScalar(1 / 3);
+                    const side = Math.abs(v.x),
+                        y = v.y - 0.66,
+                        back = v.z + side * 0.3 - y * 0.25,
+                        wing = side > 0.09 && y > -0.2 && v.z < 0.3;
+                    c.set(v.z > 0.3 ? "#56636f" : "#7c8994");
+                    if (wing) c.set("#aeb9c2");
+                    // Two bars, the badge of the plain town pigeon.
+                    if (
+                        wing &&
+                        side + y * 0.3 > 0.12 &&
+                        ((back < 0.03 && back > -0.07) || (back < -0.19 && back > -0.3))
+                    )
+                        c.set("#0d1014");
+                    if (v.z < -0.56) c.set("#1b2025");
+                    else if (side < 0.1 && v.z < -0.3 && y > 0) c.set("#eef1f2");
+                    for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], (i + k) * 3);
+                }
+                out.setAttribute("color", new BufferAttribute(col, 3));
+                return out;
             })(),
             tail = dye(put(new BoxGeometry(0.3, 0.04, 0.46, 1, 1, 4), 0, 0.42, -0.9, 0.12), (p, c) =>
                 c.set(p.z < -1.02 ? "#14181d" : "#5b6772")
@@ -185,8 +214,28 @@ export class Pigeon {
             mat
         );
         this.head.add(this.lids);
-        this.body.castShadow = false;
-        this.root.add(this.body, this.head);
+        this.wings = [-1, 1].map(s => {
+            const g = new PlaneGeometry(1.15, 0.62, 6, 2).rotateX(-Math.PI / 2).translate(0.62, 0, 0),
+                p = g.getAttribute("position");
+            for (let i = 0; i < p.count; i++) {
+                const k = clamp(p.getX(i) / 1.2);
+                p.setXYZ(
+                    i,
+                    p.getX(i) * s,
+                    Math.sin(k * 2.4) * 0.1,
+                    p.getZ(i) * (1 - k * k * 0.75) - k * 0.2
+                );
+            }
+            g.computeVertexNormals();
+            dye(g, (v, c) =>
+                c.set(Math.abs(v.x) > 0.85 ? "#14181d" : v.z > 0.05 ? "#8b97a2" : "#c3ccd3")
+            );
+            const w = new Mesh(g, wingMat);
+            w.position.set(s * 0.16, 0.86, 0.02);
+            w.visible = false;
+            return w;
+        });
+        this.root.add(this.body, this.head, ...this.wings);
         this.root.position.set(x, y, z);
         this.root.rotation.y = home;
         this.root.scale.setScalar(1.12);
@@ -198,12 +247,11 @@ export class Pigeon {
     }
     flee() {
         this.sleep = 0;
-        if (!calm) this.away = 1;
+        if (!calm && this.gone < 0) this.gone = 0;
     }
     update(dt: number, t: number, heat: number) {
         this.sleep = clamp(this.sleep + dt * (heat > 0.05 ? -0.7 : 0.09));
         this.hop = Math.max(0, this.hop - dt * 2.6);
-        this.away = Math.max(0, this.away - dt * 0.42);
         // Nodding: the head sinks, sinks, and jerks up.
         const nod =
                 this.sleep > 0.55 ? smooth(0.55, 1, this.sleep) * (0.7 + 0.3 * Math.sin(t * 0.9)) : 0,
@@ -225,15 +273,27 @@ export class Pigeon {
         // Fluffed up while it dozes, thin with fear.
         const puff = 1 + nod * 0.1 - heat * 0.09;
         this.body.scale.set(puff, 1 + nod * 0.03 + heat * 0.05, puff);
-        const a = this.away,
-            j = a > 0 ? Math.sin(Math.min(1, (1 - a) * 3.2) * Math.PI) : 0,
-            off = a > 0 ? smooth(1, 0.75, a) * smooth(0, 0.35, a) : 0;
+        // Up and away over the roofs. After a while it is hungry again.
+        const FLY = 1.5,
+            BACK = 11;
+        if (this.gone >= 0) this.gone += dt;
+        if (this.gone > BACK + FLY) this.gone = -1;
+        const g = this.gone,
+            air = g < 0 ? 0 : g < FLY ? g / FLY : clamp(1 - (g - BACK) / FLY),
+            up = air > 0 ? 1 - (1 - air) ** 2 : 0,
+            out = air ** 1.6;
+        this.root.visible = air < 1;
         this.root.position.set(
-            this.x - off * 0.75,
-            this.y + Math.sin(this.hop * Math.PI) * 0.16 + j * 0.8,
-            this.z - off * 0.5
+            this.x - out * 5.2,
+            this.y + Math.sin(this.hop * Math.PI) * 0.16 * +(g < 0) + up * 9,
+            this.z - out * 9
         );
-        this.root.rotation.y = this.home + off * 0.9;
+        this.root.rotation.set(-0.5 * smooth(0, 0.2, air), this.home + smooth(0, 0.25, air) * 2.1, 0);
+        const flap = Math.sin(t * 34) * 0.85 + 0.25;
+        this.wings.forEach((w, i) => {
+            w.visible = air > 0.015;
+            w.rotation.z = (i ? 1 : -1) * flap;
+        });
     }
 }
 
@@ -274,91 +334,152 @@ export function tray() {
             })
         );
     }
-    /** A thick slice. It lies on its back, so the cut looks at us: pink meat, molten cheese, brown skin. */
-    const slice = (x: number, z: number, ry: number, lean: number) => {
-        const L = 0.2,
-            R = 0.21,
-            y = 0.17;
+    // Half of it is still in one piece: that is how you see it was a sausage.
+    {
+        const g = sausage(
+                new Vector3(-0.92, 0.25, -0.2),
+                new Vector3(0.12, 0.25, -0.36),
+                0.23,
+                new Vector3(0, 0, -0.07),
+                ["#6e1f0a", "#a83a14"],
+                22,
+                14
+            ),
+            out = g.toNonIndexed();
+        out.setAttribute("color", out.getAttribute("tone"));
+        out.deleteAttribute("tone");
+        add(out);
+    }
+    /** A thick piece. Skin on the side, and the cut looks at us: pale meat, molten cheese. */
+    const piece = (x: number, z: number, ry: number) => {
+        const L = 0.3,
+            R = 0.24,
+            lean = 0.86,
+            put3 = (g: BufferGeometry) => put(g, x, 0.22, z, lean, ry, 0);
+        add(put3(new CylinderGeometry(R, R, L, 24, 1, true)), "#7d240c");
         add(
-            put(new CylinderGeometry(R, R * 0.97, L, 20, 1, true), x, y, z, lean, ry, 0),
-            r() > 0.5 ? "#8f3413" : "#7a2a10"
+            put3(new CylinderGeometry(R * 0.985, R, 0.03, 24, 1, true).translate(0, L / 2, 0)),
+            "#5a1806"
         );
-        const cut = new CylinderGeometry(R * 0.95, R * 0.99, 0.03, 20);
-        dye(cut, (_, c) => c.set("#d9805c"));
-        add(put(cut.translate(0, L / 2, 0), x, y, z, lean, ry, 0));
+        add(
+            put3(new CylinderGeometry(R * 0.93, R * 0.93, 0.02, 24).translate(0, L / 2 + 0.01, 0)),
+            "#d8623c"
+        );
         // The cheese, which is why people come.
-        for (let i = 0; i < 5; i++) {
+        for (const [a, d, s] of [
+            [0.4, 0.07, 0.088],
+            [2.9, 0.13, 0.05],
+            [4.4, 0.15, 0.034]
+        ] as const)
+            add(
+                put3(
+                    new CylinderGeometry(s, s * 1.1, 0.018, 9).translate(
+                        Math.cos(a + x * 9) * d,
+                        L / 2 + 0.024,
+                        Math.sin(a + x * 9) * d
+                    )
+                ),
+                "#ffcf4a"
+            );
+    };
+    piece(-0.78, 0.26, 0.25);
+    piece(-0.27, 0.3, -0.15);
+    piece(0.24, 0.24, 0.2);
+    // A slice of dark bread, leaning on the edge.
+    {
+        const g = new CylinderGeometry(0.4, 0.4, 0.15, 36, 1).rotateX(Math.PI / 2),
+            crumb = new CylinderGeometry(0.335, 0.335, 0.012, 36, 1).rotateX(Math.PI / 2);
+        // Cut from a tin loaf: flat below, straight sides, a round head.
+        for (const [q, k] of [
+            [g, 0.4],
+            [crumb, 0.335]
+        ] as const) {
+            const p = q.getAttribute("position");
+            for (let i = 0; i < p.count; i++) {
+                const x = p.getX(i) / k,
+                    y = p.getY(i) / k,
+                    e = y < 0 ? 0.3 : 0.62;
+                p.setXYZ(
+                    i,
+                    Math.sign(x) * Math.abs(x) ** e * k * 1.1,
+                    Math.sign(y) * Math.abs(y) ** e * k * (y < 0 ? 0.7 : 0.95),
+                    p.getZ(i) + (q === crumb ? 0.078 : 0)
+                );
+            }
+            q.computeVertexNormals();
+        }
+        add(put(crumb, 0.72, 0.26, -0.3, -0.62, -0.25, 0), "#c08a52");
+        paint(g, "#421c0a");
+        add(put(g, 0.72, 0.26, -0.3, -0.62, -0.25, 0));
+        // Crumb: darker holes and caraway, or it is a coaster.
+        for (let i = 0; i < 11; i++) {
             const a = r() * TAU,
-                d = 0.03 + r() * 0.12,
-                s = 0.028 + r() * 0.026;
+                d = Math.sqrt(r()) * 0.25;
             add(
                 put(
-                    new SphereGeometry(s, 7, 5).translate(
+                    put(
+                        new BoxGeometry(0.03 + r() * 0.03, 0.02, 0.012),
                         Math.cos(a) * d,
-                        L / 2 + 0.012,
-                        Math.sin(a) * d
+                        Math.sin(a) * d * 0.7,
+                        0.086,
+                        0,
+                        0,
+                        r() * 3
                     ),
-                    x,
-                    y,
-                    z,
-                    lean,
-                    ry,
+                    0.72,
+                    0.26,
+                    -0.3,
+                    -0.62,
+                    -0.25,
                     0
                 ),
-                "#ffc936"
+                r() > 0.4 ? "#7d4e28" : "#dcae74"
             );
         }
-    };
-    for (let i = 0; i < 5; i++)
-        slice(-0.84 + i * 0.29, -0.3 + Math.sin(i * 1.9) * 0.04, (r() - 0.5) * 0.5, 0.42 + r() * 0.12);
-    for (let i = 0; i < 3; i++)
-        slice(-0.8 + i * 0.3, 0.2 + (i % 2) * 0.06, (r() - 0.5) * 0.7, 0.36 + r() * 0.14);
-    // The end with the knot. Somebody always wants it, and nobody says so.
-    add(
-        put(new SphereGeometry(0.2, 16, 10), 0.62, 0.2, -0.36, 0, 0.5, 0, undefined, 1.25, 0.95, 0.95),
-        "#7a2a10"
-    );
-    add(put(new SphereGeometry(0.06, 8, 6), 0.87, 0.2, -0.5), "#4d1a0b");
-    // Sweet mustard, with grain. Horseradish, a small haystack.
+    }
+    // One blob of mustard, from the same bottle as the count.
     {
-        const g = new SphereGeometry(0.3, 20, 10),
+        const g = new SphereGeometry(0.2, 20, 12),
             p = g.getAttribute("position");
         for (let i = 0; i < p.count; i++) {
-            const k = 1 + (noise(p.getX(i) * 6 + 3, p.getZ(i) * 6 + 3) - 0.5) * 0.4;
-            p.setXYZ(i, p.getX(i) * k * 1.1, Math.max(0, p.getY(i)) * 0.42, p.getZ(i) * k * 0.8);
+            const y = Math.max(0, p.getY(i)) / 0.2;
+            p.setXYZ(i, p.getX(i) * (1 - y * 0.25), y * y * 0.1 + y * 0.09, p.getZ(i) * (1 - y * 0.25));
         }
         g.computeVertexNormals();
-        add(put(g, 0.24, 0.03, 0.34, 0, 0.3, 0, undefined, 0.85, 1, 0.8), "#c47c12");
+        add(put(g, 0.62, 0.03, 0.33), "#f0a400");
     }
-    for (let i = 0; i < 70; i++) {
+    // Horseradish: a heap of curls, thrown on, highest in the middle.
+    for (let i = 0; i < 46; i++) {
         const a = r() * TAU,
-            R = r() * 0.3,
-            y = 0.05 + (0.3 - R) * 0.5 * r();
+            d = r() ** 0.7 * 0.17,
+            y = 0.05 + (0.2 - d) * 0.9 * r();
         add(
             put(
-                new BoxGeometry(0.2 + r() * 0.12, 0.018, 0.022),
-                0.76 + Math.cos(a) * R * 0.85,
+                new TorusGeometry(0.05 + r() * 0.05, 0.014, 4, 7, 1.6 + r() * 2),
+                0.97 + Math.cos(a) * d * 0.8,
                 y,
-                0.06 + Math.sin(a) * R * 1.1,
-                (r() - 0.5) * 0.5,
-                r() * 3,
-                (r() - 0.5) * 0.7
+                0.12 + Math.sin(a) * d * 1.25,
+                Math.PI / 2 + (r() - 0.5) * 1.1,
+                (r() - 0.5) * 0.9,
+                r() * 6
             ),
-            r() > 0.3 ? "#fffdf2" : "#e4e0c6"
+            r() > 0.25 ? "#fff9e6" : "#d9d2b0"
         );
     }
-    // The fork: wood, two teeth, stuck into piece number four.
+    // The fork: wood, two teeth, stuck into the middle piece.
     const fork = [
         put(new BoxGeometry(0.12, 0.028, 0.72), 0, 0, 0.36),
         put(new BoxGeometry(0.045, 0.028, 0.2), -0.037, 0, -0.08),
         put(new BoxGeometry(0.045, 0.028, 0.2), 0.037, 0, -0.08)
     ];
-    for (const g of fork) add(put(g, 0.05, 0.4, -0.26, -0.8, 0.9, 0), "#d8b27a");
+    for (const g of fork) add(put(g, -0.27, 0.42, 0.24, -0.7, 0.75, 0), "#d8b27a");
     const m = new Mesh(
         merge(gs),
         new MeshStandardMaterial({
+            // It lies in the shadow of the cup, where only the blue street gets to it.
+            color: new Color(1.4, 1.06, 0.78),
             vertexColors: true,
-            roughness: 0.42,
+            roughness: 0.3,
             side: DoubleSide,
             envMapIntensity: 0.8
         })
@@ -529,45 +650,42 @@ export function crates() {
 // ------------------------------------------------------------------------------------------------ air
 /** Steam over the kettle and a thread of it over the tray. */
 export function steam() {
-    const quad = (w: number, h: number, x: number, y: number, z: number, k: number, seed: number) => {
+    const u = { t: { value: 0 }, power: { value: 1 }, rods: { value: 1 }, much: { value: 1 } },
+        plume = (w: number, h: number, seed: number, k: number) => {
             const g = new PlaneGeometry(w, h).translate(0, h / 2, 0),
-                n = g.getAttribute("position").count;
-            g.setAttribute(
-                "k",
-                new BufferAttribute(
-                    new Float32Array(Array.from({ length: n * 2 }, (_, i) => (i % 2 ? seed : k))),
-                    2
-                )
-            );
-            // The big one stands upright, or it would lean into the awning.
-            return put(g, x, y, z, k < 1 ? -0.5 : 0);
+                n = g.getAttribute("position").count,
+                a = new Float32Array(n * 2);
+            for (let i = 0; i < n; i++) a.set([k, seed], i * 2);
+            g.setAttribute("k", new BufferAttribute(a, 2));
+            const m = new Mesh(g, material);
+            m.renderOrder = 5;
+            m.frustumCulled = false;
+            return m;
         },
-        u = { t: { value: 0 }, power: { value: 1 }, much: { value: 1 } },
-        m = new Mesh(
-            merge([quad(3.8, 5.4, 0, 0.12, -7.75, 1, 0), quad(1.5, 1.2, -0.85, 0.3, 4.1, 0.26, 7)]),
-            new ShaderMaterial({
-                transparent: true,
-                depthWrite: false,
-                blending: CustomBlending,
-                blendSrc: OneFactor,
-                blendDst: OneMinusSrcAlphaFactor,
-                uniforms: u,
-                vertexShader: `attribute vec2 k;varying vec2 v,o;void main(){v=uv;o=k;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-                fragmentShader: `varying vec2 v,o;uniform float t,power,much;
+        // Three strands that curl round one another and tear off. No fog, no cloud.
+        material = new ShaderMaterial({
+            transparent: true,
+            depthWrite: false,
+            blending: CustomBlending,
+            blendSrc: OneFactor,
+            blendDst: OneMinusSrcAlphaFactor,
+            uniforms: u,
+            vertexShader: `attribute vec2 k;varying vec2 v,o;void main(){v=uv;o=k;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+            fragmentShader: `varying vec2 v,o;uniform float t,power,rods,much;
 float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
 float q(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
-void main(){float y=v.y,x=(v.x-.5)*2.;vec2 p=vec2(x*1.6+o.y,y*2.6-t*.62);
-x+=(q(p*.9+3.)-.5)*(.25+y*1.1);
-float w=.20+y*.55,b=exp(-x*x/(w*w));
-float d=q(p*1.7+q(p*1.3)*1.4)*.62+q(p*3.7+5.)*.38;
-float a=b*smoothstep(.30,.95,d+.14*(1.-y))*smoothstep(0.,.10,y)*smoothstep(1.,.35,y);
-vec3 c=mix(vec3(1.,.86,.64)*(.25+.75*power),vec3(.52,.58,.66)*(.35+.65*power),smoothstep(.25,.95,y));
-float z=min(.85,a*o.x*much*1.1);gl_FragColor=vec4(c*z,z*.8);}`
-            })
-        );
-    m.renderOrder = 5;
-    m.frustumCulled = false;
-    return { mesh: m, u };
+void main(){float y=v.y,x=(v.x-.5)*2.,a=0.;
+for(int i=0;i<3;i++){float n=float(i)+o.y;
+ float c=(float(i)-1.)*(.16+.20*y)+sin(y*7.5-t*1.7+n*2.3)*.30*y+(q(vec2(y*3.-t*.8,n*7.))-.5)*.4*y;
+ float w=.045+.10*y,d=(x-c)/w;
+ // One side is denser, as with a ribbon that turns.
+ float s=exp(-d*d)*(.65+.35*sin(d*1.6+n));
+ a=max(a,s*smoothstep(.22,.55,q(vec2(n*9.,y*3.4-t*1.1))));}
+a*=smoothstep(0.,.07,y)*smoothstep(1.,.45,y);
+vec3 c=vec3(1.,.95,.86)*(.03+.97*power)+vec3(1.,.30,.07)*rods*rods*(1.-power)*.8*(1.-y);
+float z=min(.9,a*o.x*much);gl_FragColor=vec4(c*z,z*.75);}`
+        });
+    return { pot: plume(1.7, 2.2, 0, 0.95), plate: plume(1, 1.1, 5, 0.3), u };
 }
 
 /** Half rain, half snow, and only where the awning ends. */
@@ -599,7 +717,7 @@ export function sleet(n: number) {
     const g = new BufferGeometry();
     g.setAttribute("position", new BufferAttribute(p, 3));
     g.setAttribute("s", new BufferAttribute(s, 3));
-    const u = { t: { value: 0 }, power: { value: 1 }, car: { value: 0 } },
+    const u = { t: { value: 0 }, power: { value: 1 }, car: { value: 0 }, city: { value: 1 } },
         m = new Mesh(
             g,
             new ShaderMaterial({
@@ -608,7 +726,7 @@ export function sleet(n: number) {
                 blending: AdditiveBlending,
                 side: DoubleSide,
                 uniforms: u,
-                vertexShader: `attribute vec3 s;uniform float t,power,car;varying vec3 c;varying vec2 e;
+                vertexShader: `attribute vec3 s;uniform float t,power,car,city;varying vec3 c;varying vec2 e;
 void main(){float wet=s.z,H=17.,v=mix(3.2,9.5,wet*wet);
 vec3 p=position;float y=mod(position.y*H-t*v,H);
 p.y=y-2.7;p.x+=sin(t*.9+position.y*40.)*(1.-wet)*.35-y*.10;
@@ -616,7 +734,7 @@ float L=mix(.10,.62,wet*wet),W=mix(.055,.018,wet);
 vec4 q=viewMatrix*vec4(p,1.);vec4 q2=viewMatrix*vec4(p+vec3(.10,1.,0.)*L,1.);
 q=mix(q,q2,s.y);q.x+=s.x*W;e=vec2(s.x,s.y);
 float near=1./(1.+dot(p-vec3(0.,1.,-8.),p-vec3(0.,1.,-8.))*.03);
-c=vec3(.20,.27,.36)*mix(1.5,.75,wet)+vec3(1.,.74,.44)*near*power*1.5+vec3(1.,.93,.8)*car*.5;
+c=vec3(.20,.27,.36)*city*mix(1.5,.75,wet)+vec3(1.,.74,.44)*near*power*1.5+vec3(1.,.93,.8)*car*.5;
 gl_Position=projectionMatrix*q;}`,
                 fragmentShader: `varying vec3 c;varying vec2 e;void main(){gl_FragColor=vec4(c*(1.-e.x*e.x)*smoothstep(0.,.3,e.y)*smoothstep(1.,.7,e.y),1.);}`
             })

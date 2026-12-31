@@ -49,3 +49,32 @@ export function complete(raw: string): string[] {
         .slice(0, 3)
         .map(x => `${head}-${x}`);
 }
+
+/** How many letters to change, add or drop. */
+function distance(a: string, b: string) {
+    let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+        const next = [i];
+        for (let j = 1; j <= b.length; j++)
+            next[j] = Math.min(
+                row[j]! + 1,
+                next[j - 1]! + 1,
+                row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1)
+            );
+        row = next;
+    }
+    return row[b.length]!;
+}
+/** The table they probably meant, when a link or a word was written wrong. */
+export function nearest(raw: string): string | null {
+    const [a = "", b = ""] = split(raw.trim());
+    const find = (xs: string[], s: string) => {
+        const best = xs
+            .map(x => ({ x, d: distance(loose(x), loose(s)) }))
+            .sort((p, q) => p.d - q.d)[0]!;
+        return s && best.d <= Math.max(1, Math.floor(loose(s).length / 3)) ? best.x : null;
+    };
+    const h = find(HEADS, a),
+        t = find(TAILS, b);
+    return h && t ? `${h}-${t}` : null;
+}

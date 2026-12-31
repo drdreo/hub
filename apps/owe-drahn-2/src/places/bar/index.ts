@@ -43,7 +43,9 @@ import {
     clear,
     coupe,
     ice,
-    martini,
+    cocktail,
+    olive,
+    sip,
     napkin,
     tumbler,
     whisky
@@ -62,6 +64,8 @@ export default function bar(): Place {
             fog: { color: new Color("#070504"), near: 12, far: 34 },
             environment: null,
             environmentIntensity: 0.8,
+            // It goes out together with everything else, further than elsewhere: see `update`.
+            steady: true,
             bloom: 0.5,
             bloomThreshold: 1.1,
             vignette: 0.42
@@ -73,10 +77,18 @@ export default function bar(): Place {
         /** Every pane of the table has a lamp of its own. */ lamps = new Float32Array(16),
         table: Record<string, IUniform> = {
             lamps: { value: lamps },
-            ember: { value: 0 },
-            to: { value: [0, 0] }
+            ember: { value: 0 }
         },
-        ground: Record<string, IUniform> = { band: { value: 1 } },
+        /** The same table in the mirror. */ veil: IUniform = { value: 0.5 },
+        /** `at`: how much bigger and higher the wall is than it was drawn. */
+        ground: Record<string, IUniform> = {
+            band: { value: 1 },
+            at: { value: [1, 0] },
+            trays: { value: 1 }
+        },
+        /** The wall across the room. On a phone it stands where neither count nor names cover it. */
+        front = new Group(),
+        /** What only a computer sees. */ wings = new Group(),
         trays = [new Group(), new Group()],
         P = new Vector3();
     let wall: ReturnType<typeof wallMaterial>,
@@ -88,7 +100,12 @@ export default function bar(): Place {
         wave = 99,
         crowd = "",
         clink = 6,
-        playing: Band | null = null;
+        playing: Band | null = null,
+        drink: { glass: Mesh; red: Mesh } | null = null,
+        /** Seconds since it was put on the counter. */ slid = 1e3,
+        from = 0,
+        goes = 0,
+        /** The last one, on its way out. */ leaves = false;
 
     const keep = (b: Baked) => {
         baked.push(b);
@@ -162,53 +179,62 @@ export default function bar(): Place {
             black = new MeshStandardMaterial({ color: "#0a0b0b", roughness: 0.12 });
 
         // ---- the table ----
-        const face = new MeshStandardMaterial({
-            map: top,
-            roughnessMap: gloss,
-            metalnessMap: gloss,
-            metalness: 1
-        });
-        face.onBeforeCompile = s => {
-            Object.assign(s.uniforms, table);
+        const onyx = (dimmer: IUniform) => {
+            const m = new MeshStandardMaterial({
+                map: top,
+                roughnessMap: gloss,
+                metalnessMap: gloss,
+                metalness: 1
+            });
+            m.onBeforeCompile = lit;
+            m.userData["veil"] = dimmer;
+            return m;
+        };
+        function lit(
+            this: Material,
+            s: { uniforms: object; vertexShader: string; fragmentShader: string }
+        ) {
+            Object.assign(s.uniforms, table, { veil: this.userData["veil"] });
             s.vertexShader = `varying vec2 vAt;\n${s.vertexShader}`.replace(
                 "#include <begin_vertex>",
                 "#include <begin_vertex>\nvAt=position.xz;"
             );
-            s.fragmentShader =
-                `varying vec2 vAt;uniform float lamps[16];uniform float ember;uniform vec2 to;
+            s.fragmentShader = `varying vec2 vAt;uniform float lamps[16];uniform float ember,veil;
 ${s.fragmentShader}`
-                    .replace(
-                        "#include <map_fragment>",
-                        `#include <map_fragment>
-float clearK=diffuseColor.a,rr=length(vAt),sl=mod(atan(vAt.y,vAt.x)-${(RING.from - RING.step / 2).toFixed(6)},6.2831853)/${RING.step.toFixed(6)};
-int id=int(floor(sl));bool lit=sl<16.;float bad=sl>=10.?1.:0.;
+                .replace(
+                    "#include <map_fragment>",
+                    `#include <map_fragment>
+float clearK=clamp(diffuseColor.a,0.,1.),rr=length(vAt),sl=mod(atan(vAt.y,abs(vAt.x)<1e-4?1e-4:vAt.x)-${(RING.from - RING.step / 2).toFixed(6)},6.2831853)/${RING.step.toFixed(6)};
+int id=int(clamp(floor(sl),0.,15.));bool lit=sl<16.;float bad=sl>=10.?1.:0.;
 float L=lit?lamps[id]:0.,fx=fract(sl)-.5;
 vec3 pane=diffuseColor.rgb;
 // Without a lamp behind it onyx is a dark, dull stone.
-diffuseColor.rgb*=mix(1.,.13,clearK);`
-                    )
-                    .replace(
-                        "#include <emissivemap_fragment>",
-                        `float mid=(${(4.02 + RING.out).toFixed(2)}-.5*floor(sl)/15.)*.5,dr=rr-mid,far=dr*dr*3.2+fx*fx*3.4;
-vec3 warm=mix(mix(vec3(1.,.2,.04),vec3(1.,.76,.47),smoothstep(.1,.8,L)),vec3(1.,.40,.20),bad);
-vec3 glow=pow(pane,vec3(1.+.7*(1.-min(1.,L))))*warm*L*(1.05+1.25*exp(-far*1.6));
+diffuseColor.rgb*=mix(1.,mix(.06,.07,bad),clearK);`
+                )
+                .replace(
+                    "#include <emissivemap_fragment>",
+                    `float mid=(${(4.02 + RING.out).toFixed(2)}-.5*floor(sl)/15.)*.5,dr=rr-mid,far=dr*dr*3.2+fx*fx*3.4;
+vec3 warm=mix(mix(vec3(1.,.2,.04),vec3(1.,.76,.47),smoothstep(.1,.8,L)),vec3(1.75,.73,.33),bad);
+vec3 glow=pow(max(pane,0.),vec3(1.+.7*(1.-min(1.,L))))*warm*L*(1.05+1.25*exp(-far*1.6));
 // The wire in the lamp takes a while to go cold.
-glow+=pane*vec3(1.,.05,.015)*ember*(exp(-pow(dr/.1,2.)-pow(fx/.26,2.))*7.+.35)*(lit?step(.01,L+ember*lamps[id]*0.+.02):0.);
+glow+=pane*vec3(1.,.05,.015)*ember*(exp(-dr*dr*100.-fx*fx*14.8)*7.+.35)*(lit?step(.01,L+.02):0.);
 totalEmissiveRadiance+=glow*clearK;
 // What falls out of the panes on the stone next to them.
 if(rr<4.1&&lit){float g=clamp(sl-.5,0.,15.),i0=floor(g),w=g-i0;
 float near=mix(lamps[int(i0)],lamps[int(min(15.,i0+1.))],smoothstep(0.,1.,w));
 float inner=4.02-.5*floor(sl)/15.;
 totalEmissiveRadiance+=(1.-clearK)*mix(vec3(.10,.045,.012),vec3(.11,.018,.008),smoothstep(9.,10.,g))*near*exp(-max(0.,inner-rr)*2.6);}`
-                    )
-                    .replace(
-                        "#include <opaque_fragment>",
-                        `// A number of sheet metal in front of a lamp is a black number.
+                )
+                .replace(
+                    "#include <opaque_fragment>",
+                    `// A number of sheet metal in front of a lamp is a black number.
 float brassK=metalnessFactor*step(${(RING.out - 1.4).toFixed(2)},rr);
-outgoingLight*=1.-.97*brassK*smoothstep(.12,.6,L)*smoothstep(.035,.06,.5-abs(fx))*smoothstep(.05,.09,${RING.out.toFixed(2)}-rr)*smoothstep(.05,.09,rr-(4.02-.5*floor(sl)/15.));
+outgoingLight*=1.-.97*brassK*smoothstep(.06,.36,L)*smoothstep(.035,.06,.5-abs(fx))*smoothstep(.05,.09,${RING.out.toFixed(2)}-rr)*smoothstep(.05,.09,rr-(4.02-.5*floor(sl)/15.));
+outgoingLight=max(outgoingLight*veil,0.);
 #include <opaque_fragment>`
-                    );
-        };
+                );
+        }
+        const face = onyx({ value: 1 });
         const plate = planar(
                 new CircleGeometry(room.CORNER, 8, Math.PI / 8).rotateX(-Math.PI / 2),
                 HALF
@@ -227,13 +253,24 @@ outgoingLight*=1.-.97*brassK*smoothstep(.12,.6,L)*smoothstep(.035,.06,.5-abs(fx)
                 "#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;"
             );
             // Polished marble shows the lit wall upside down. No second picture needed: the wall is a straight line.
-            s.fragmentShader = `varying vec3 vW;uniform float band;\n${s.fragmentShader}`.replace(
-                "#include <emissivemap_fragment>",
-                `vec3 ray=reflect(normalize(vW-cameraPosition),vec3(0.,1.,0.));
-float go=(${WALL.z.toFixed(1)}-vW.z)/min(-.01,ray.z);vec3 hit=vW+ray*go;
-float pane=smoothstep(.05,.02,abs(mod(hit.x+${(WALL.bay / 2).toFixed(2)},${WALL.bay.toFixed(1)})-${(WALL.bay / 2).toFixed(2)})-1.68);
-float b=smoothstep(${(WALL.low - 0.25).toFixed(2)},${(WALL.low + 0.3).toFixed(2)},hit.y)*smoothstep(${(WALL.high + 0.35).toFixed(2)},${(WALL.high - 0.4).toFixed(2)},hit.y);
+            s.fragmentShader =
+                `varying vec3 vW;uniform float band,trays;uniform vec2 at;\n${s.fragmentShader}`.replace(
+                    "#include <emissivemap_fragment>",
+                    `vec3 ray=reflect(normalize(vW-cameraPosition),vec3(0.,1.,0.));
+float go=(${WALL.z.toFixed(1)}-vW.z)/min(-.01,ray.z);go=clamp(go,0.,200.);vec3 hit=vW+ray*go;hit.xy=vec2(hit.x,hit.y-at.y)/at.x;
+float pane=(1.-smoothstep(.02,.05,abs(mod(hit.x+${(WALL.bay / 2).toFixed(2)},${WALL.bay.toFixed(1)})-${(WALL.bay / 2).toFixed(2)})-1.68));
+float b=smoothstep(${(WALL.low - 0.25).toFixed(2)},${(WALL.low + 0.3).toFixed(2)},hit.y)*(1.-smoothstep(${(WALL.high - 0.4).toFixed(2)},${(WALL.high + 0.35).toFixed(2)},hit.y));
 if(vW.z>${WALL.z.toFixed(1)})totalEmissiveRadiance+=vec3(.42,.19,.055)*band*b*pane*(.35+diffuseColor.r*.6)*exp(-go*.05);`
+                );
+            // What stands close to the floor takes light away from it: the table, and its trays.
+            s.fragmentShader = s.fragmentShader.replace(
+                "#include <map_fragment>",
+                `#include <map_fragment>
+vec2 f=vW.xz;float eight=max(max(abs(f.x),abs(f.y)),(abs(f.x)+abs(f.y))*.7071);
+float open=mix(.25,1.,smoothstep(3.6,6.4,eight));
+vec2 g=vec2(abs(f.x),f.y)-vec2(4.05,4.05);g=vec2(g.x-g.y,g.x+g.y)*.7071;
+g=max(abs(g)-vec2(.75,.3),0.);open*=1.-trays*.72*(1.-smoothstep(.05,.8,length(g)));
+diffuseColor.rgb*=open;`
             );
         };
         const ground_ = new PlaneGeometry(60, 60).rotateX(-Math.PI / 2),
@@ -247,10 +284,19 @@ if(vW.z>${WALL.z.toFixed(1)})totalEmissiveRadiance+=vec3(.42,.19,.055)*band*b*pa
         }
         ground_.translate(0, room.FLOOR_Y, -8);
         add(ground_, tilesM);
-        add(merge([room.panelling(), room.sideTables("wood")]), mahogany);
-        add(merge([bodyBrass, room.panelBrass(), room.sideTables("brass")]), brass, true);
-        add(room.ledge(), black);
-        add(room.benches(), leather);
+        root.add(front, wings);
+        add(bodyBrass, brass, true);
+        // Waxed, not lacquered: right in front of a lamp lacquer would show the lamp.
+        const waxed = mahogany.clone();
+        waxed.roughness = 0.62;
+        add(room.panelling(), waxed, false, front);
+        const brushed = brass.clone();
+        brushed.roughness = 0.75;
+        add(room.panelBrass(), brushed, false, front);
+        add(room.ledge(), black, false, front);
+        add(room.sideTables("wood"), mahogany, false, wings);
+        add(room.sideTables("brass"), brass, false, wings);
+        add(room.benches(), leather, false, wings);
         await site.breathe();
 
         wall = wallMaterial(stone);
@@ -264,18 +310,34 @@ if(vW.z>${WALL.z.toFixed(1)})totalEmissiveRadiance+=vec3(.42,.19,.055)*band*b*pa
             ),
             // In the mirror: the wall behind the player.
             far = sheet(-17.1, 17.1, false, 0.3).translate(0, 0, WALL.z * 2 - 11);
-        add(sheets([back, ...sides, far]), wall);
+        add(sheets([back, ...sides, far]), wall, false, front);
         bar_ = bottleMaterial();
-        add(bottles(), bar_);
+        add(bottles(), bar_, false, front);
+        drink = {
+            glass: add(cocktail(), bar_, false, front),
+            red: add(sip(), bar_, false, front)
+        };
+        keeper.served = x => {
+            slid = 0;
+            from = x;
+            leaves = false;
+            return (goes = guest(site));
+        };
+        keeper.asked = () => {
+            // He needs some room: his head, and both hands in front of him.
+            const free = gaps(site, 0.9, 2.4).filter(g => g[1] - g[0] > 1.6);
+            keeper.spots = free.length ? free.map(g => (g[0] + g[1]) / 2) : [0];
+        };
         dim = new MeshBasicMaterial({ map: stone, color: "#ffffff" });
-        add(merge([room.lanterns(), room.sideTables("glow")]), dim);
+        add(room.lanterns(), dim, false, front);
+        add(room.sideTables("glow"), dim, false, wings);
 
         // ---- the same again, behind the mirror ----
         const twin = new Group();
         twin.scale.z = -1;
         twin.position.z = WALL.z * 2;
         root.add(twin);
-        add(plate, face, false, twin);
+        add(plate, onyx(veil), false, twin);
         add(bodyWood, mahogany, false, twin);
         const pane = new Mesh(
             new PlaneGeometry(36, room.MIRROR.high - room.MIRROR.low).translate(
@@ -293,7 +355,7 @@ if(vW.z>${WALL.z.toFixed(1)})totalEmissiveRadiance+=vec3(.42,.19,.055)*band*b*pa
                   })
                 : new MeshBasicMaterial({ map: foxing(), transparent: true, depthWrite: false })
         );
-        root.add(pane);
+        front.add(pane);
 
         // ---- chairs ----
         const cl = room.chairLeather(),
@@ -330,25 +392,24 @@ if(vW.z>${WALL.z.toFixed(1)})totalEmissiveRadiance+=vec3(.42,.19,.055)*band*b*pa
             const a = ((i ? 45 : 135) / 180) * Math.PI;
             t.position.set(Math.cos(a) * 5.49, -0.1, Math.sin(a) * 5.49);
             t.rotation.y = Math.PI / 2 - a;
-            add(room.trayWood(), black, true, t);
+            add(room.trayWood(), mahogany, true, t);
+            add(room.trayTop(), black, false, t);
             add(room.trayBrass(), brass, false, t);
             root.add(t);
         }
         const [a, b] = trays as [Group, Group];
-        add(coupe().translate(0.42, 0, 0), glass, false, a).renderOrder = 4;
+        add(coupe().translate(0.3, 0.06, 0), glass, false, a).renderOrder = 4;
         add(
             merge([
-                ...martini().map(g => g.translate(0.42, 0, 0)),
-                put(napkin(), -0.42, 0.12, 0, 0, 0.5, 0)
+                ...olive().map(g => g.translate(0.3, 0.06, 0)),
+                put(napkin(), 0.3, -0.012, 0.0, 0, 0.12, 0)
             ]),
             stuff,
             true,
             a
         );
         add(whisky().translate(-0.42, 0, 0), stuff, true, b);
-        const t8 = tumbler().toNonIndexed();
-        t8.computeVertexNormals();
-        add(t8.translate(-0.42, 0, 0), glass, false, b).renderOrder = 4;
+        add(tumbler().translate(-0.42, 0, 0), glass, false, b).renderOrder = 4;
         const cube = ice();
         cubes = [0, 1].map(() => {
             const m = add(cube, frost, false, b);
@@ -364,8 +425,69 @@ if(vW.z>${WALL.z.toFixed(1)})totalEmissiveRadiance+=vec3(.42,.19,.055)*band*b*pa
         spot.shadow.radius = 5;
         spot.shadow.camera.near = 6;
         spot.shadow.camera.far = 20;
-        wash.position.set(0, -0.5, WALL.z + 1.7);
+        wash.position.set(0, -2.3, WALL.z + 1.9);
         root.add(spot, spot.target, sky, wash);
+    }
+
+    /** Local place on the wall to a pixel of the page. */
+    const pixel = (site: Site, x: number, y: number) => {
+        const r = site.stage.el.getBoundingClientRect();
+        P.set(x, y, WALL.z + 0.3);
+        front.localToWorld(P).project(site.stage.camera);
+        return { x: r.left + ((P.x + 1) / 2) * r.width, y: r.top + ((1 - P.y) / 2) * r.height };
+    };
+    /** Stretches of the wall between two heights that no name, count or button covers, the best one first. */
+    function gaps(site: Site, y0: number, y1: number): [number, number][] {
+        front.updateWorldMatrix(true, false);
+        const a = pixel(site, 0, WALL.low + y1),
+            b = pixel(site, 1, WALL.low + y0),
+            u = b.x - a.x,
+            edge = Math.min(7.5, site.stage.el.clientWidth / 2 / u),
+            free: [number, number][] = [];
+        let at = -edge;
+        const taken = [...document.querySelectorAll(".pl-tag, .pl-count, .pl-roster, .od-sound")]
+            .map(e => e.getBoundingClientRect())
+            .filter(r => r.width && r.bottom > a.y && r.top < b.y)
+            .map(r => [(r.left - a.x) / u, (r.right - a.x) / u] as const)
+            // The posts between the panes hide him as well.
+            .concat(
+                [-2, -1, 0, 1].map(
+                    i => [(i + 0.5) * WALL.bay - 0.2, (i + 0.5) * WALL.bay + 0.2] as const
+                ),
+                [[edge, edge]]
+            )
+            .sort((p, q) => p[0] - q[0]);
+        for (const [l, r] of taken) {
+            if (l > at) free.push([Math.max(at, -edge), Math.min(l, edge)]);
+            at = Math.max(at, r);
+        }
+        const worth = ([l, r]: [number, number]) => Math.min(4, r - l) - Math.abs(l + r) / 4;
+        return free.sort((p, q) => worth(q) - worth(p));
+    }
+    /** The place on the counter in front of whoever is on turn, or of the winner. */
+    function guest(site: Site) {
+        const v = site.view(),
+            id = v.phase === "over" ? v.winner : v.turn,
+            free = gaps(site, 0, 0.9).filter(g => g[1] - g[0] > 0.9),
+            s = id ? site.seat(id).pos : null,
+            c = site.stage.camera.position,
+            k = front.scale.x;
+        // I sit on this side. For me it goes to the right, where I can reach it.
+        const want = !s || s.z > 0 ? 99 : (c.x + ((s.x - c.x) * (WALL.z - c.z)) / (s.z - c.z)) / k;
+        let best = 0,
+            off = 1e9;
+        for (const [l, r] of free) {
+            // In a narrow gap it stands in the middle.
+            const half = Math.min(0.75, (r - l) / 2),
+                x = clamp(want, l + half, r - half);
+            // It has to travel, or nobody sees that it does.
+            const d = Math.abs(x - want) + (Math.abs(x - from) < 1 ? 5 : 0);
+            if (d < off) {
+                off = d;
+                best = x;
+            }
+        }
+        return best;
     }
 
     const place: Place = {
@@ -373,6 +495,8 @@ if(vW.z>${WALL.z.toFixed(1)})totalEmissiveRadiance+=vec3(.42,.19,.055)*band*b*pa
         look,
         view: { phone: 46, desk: 35 },
         dice: { die: "bone", skin: "#6d6a62", felt: "#8a5a22" },
+        // Breath of a cold cup: cooler than the veins, and gone before there are many.
+        wear: { cup: [2.15, 2.2, 2.25], die: [1.45, 1.5, 1.5], stays: 0.05, dry: 20 },
         build,
         update(dt: number, t: number, m: Mood, site: Site) {
             keeper.step(dt, t);
@@ -399,6 +523,8 @@ if(vW.z>${WALL.z.toFixed(1)})totalEmissiveRadiance+=vec3(.42,.19,.055)*band*b*pa
                 lamps[i] = mix(lamps[i]!, goal * Math.min(1, power), k);
             }
             table["ember"]!.value = dark;
+            // In the mirror it is a reflection and not a second scale. Only in the dark they are the same.
+            veil.value = mix(0.5, 1, dark);
             // ---- what is left for the wall ----
             const drain = smooth(0, 15, m.count) * (1 - m.focus),
                 level = Math.min(1.05, power) * mix(1.02, 0.36, drain);
@@ -426,6 +552,34 @@ if(vW.z>${WALL.z.toFixed(1)})totalEmissiveRadiance+=vec3(.42,.19,.055)*band*b*pa
             // Reflections are light as well: without a lamp there is nothing to reflect.
             site.stage.scene.environmentIntensity = 0.8 * mix(0.05, 1, Math.min(1, power));
             sky.groundColor.copy(HONEY).multiplyScalar(0.16 + 0.35 * smooth(0, 15, m.count));
+            // ---- the drink on the counter ----
+            if (keeper.doing === "shake" && !leaves && slid < 900) {
+                // Make room for the next one.
+                leaves = true;
+                slid = 0;
+                from = drink!.glass.position.x;
+            }
+            slid += dt;
+            {
+                const { glass, red } = drink!,
+                    out = leaves ? smooth(0, 1.6, slid) : 0,
+                    push = leaves ? 1 : smooth(0, 0.35, slid),
+                    way = leaves ? 0 : 1 - (1 - clamp((slid - 0.3) / 2)) ** 2.4,
+                    x = leaves ? from + out * out * (from < 0 ? -9 : 9) : mix(from, goes, way),
+                    // Somebody drinks: three sips, and it is empty.
+                    left = leaves
+                        ? 0
+                        : 1 -
+                          0.25 * smooth(5, 5.6, slid) -
+                          0.3 * smooth(9, 9.6, slid) -
+                          0.45 * smooth(13, 13.7, slid);
+                glass.visible = slid < (leaves ? 1.6 : 900);
+                red.visible = glass.visible && left > 0.05;
+                glass.position.set(x, WALL.low, WALL.z + mix(0.16, 0.7, push));
+                red.position.copy(glass.position).y += 0.52 * 1.2;
+                glass.scale.setScalar(1.2);
+                red.scale.setScalar(1.2 * Math.cbrt(Math.max(0.001, left)));
+            }
             // ---- ice ----
             clink -= dt;
             if (clink < 0) clink = 9 + ((t * 7.3) % 9);
@@ -444,34 +598,20 @@ if(vW.z>${WALL.z.toFixed(1)})totalEmissiveRadiance+=vec3(.42,.19,.055)*band*b*pa
                 key = `${ps.length}${site.stage.camera.aspect.toFixed(2)}`;
             if (key !== crowd) {
                 crowd = key;
-                // Name tags hang over the seats. Seen from the camera, these places on the wall are free.
-                const cam = site.stage.camera,
-                    c = cam.position,
-                    edge = Math.min(
-                        5.6,
-                        Math.hypot(c.y, c.z - WALL.z) *
-                            Math.tan((cam.fov * Math.PI) / 360) *
-                            cam.aspect +
-                            0.3
-                    ),
-                    taken = ps
-                        .map(p => site.seat(p.id).pos)
-                        .filter(q => q.z < -2)
-                        .map(q => c.x + ((q.x - c.x) * (WALL.z - c.z)) / (q.z - c.z))
-                        .filter(x => Math.abs(x) < edge)
-                        .concat(-edge, edge)
-                        .sort((x, y) => x - y),
-                    free = taken
-                        .slice(1)
-                        .map((x, i) => ({ at: (x + taken[i]!) / 2, wide: x - taken[i]! }))
-                        .filter(g => g.wide > 2.2)
-                        .sort((x, y) => y.wide - Math.abs(y.at) - (x.wide - Math.abs(x.at)));
-                keeper.spots = free.length ? free.map(g => g.at) : [0];
+                const upright = site.stage.camera.aspect < 1,
+                    k = upright ? 1.35 : 1,
+                    lift = upright ? 2.55 : 0;
+                front.scale.setScalar(k);
+                front.position.set(0, lift, WALL.z * (1 - k));
+                ground["at"]!.value = [k, lift];
+                wings.visible = !upright;
+                keeper.asked();
                 for (const g of trays)
                     g.visible = !ps.some(
                         p =>
                             P.copy(site.seat(p.id).pos).setY(g.position.y).distanceTo(g.position) < 1.95
                     );
+                ground["trays"]!.value = trays[0]!.visible ? 1 : 0;
             }
         },
         on: {

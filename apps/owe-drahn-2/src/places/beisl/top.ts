@@ -7,13 +7,18 @@ import { numerals, RING, slot } from "../ring.ts";
 /** The picture covers this many units from the middle. */
 export const HALF = 5.4;
 /** Where the beer stands: in the gap of the ring, across from your own life. */
-export const MUG = { x: -1.7, z: 4.2 };
+export const MUG = { x: -1.42, z: 4.24 };
 export const FACE =
     (weight = 900) =>
     (px: number) =>
         `${weight} ${px}px 'Grenze Gotisch', Georgia, serif`;
 
 type G = CanvasRenderingContext2D;
+/** The stand-in typeface is wider than the real one. */
+const big = () =>
+    [...document.fonts].some(f => f.family.includes("Grenze Gotisch") && f.status === "loaded")
+        ? 0.98
+        : 0.86;
 
 export function data(px: Uint8Array<ArrayBuffer>, w: number, h: number, colour: boolean) {
     const t = new DataTexture(px, w, h, RGBAFormat);
@@ -40,8 +45,8 @@ function sheet(px: number, draw: (g: G, ink: (c: "r" | "g" | "b") => void) => vo
     return g.getImageData(0, 0, px, px).data;
 }
 
-/** Everything somebody did to the table with a knife. Also drawn at half size: that makes a soft groove. */
-function cuts(g: G, px: number) {
+/** Everything somebody did to the table with a knife. At half size, with the numbers, it makes a soft groove. */
+function cuts(g: G, px: number, groove = false) {
     const C = px / 2,
         U = px / (2 * HALF),
         r = rng(5);
@@ -50,7 +55,7 @@ function cuts(g: G, px: number) {
         slot(g, n, C, U);
         g.stroke();
     }
-    numerals(g, C, U, FACE(), 0, 9, 1.06);
+    if (groove) numerals(g, C, U, FACE(), 0, 15, big());
     const at = (x: number, y: number, tilt: number, fn: () => void) => {
         g.save();
         g.translate(C + x * U, C + y * U);
@@ -64,7 +69,7 @@ function cuts(g: G, px: number) {
     // The rule of the house, and the only one everybody remembers.
     at(0.1, 4.52, -0.02, () => {
         g.font = FACE(700)(0.42);
-        g.fillText("oana geht no", 0, 0);
+        g.fillText("ana geht no", 0, 0);
     });
     // Along the rim, where hands had nothing better to do.
     const rim = (text: string, a: number, size: number) => {
@@ -81,23 +86,32 @@ function cuts(g: G, px: number) {
             w += cw;
         }
     };
-    rim("Poldl 1961", 2.0, 0.25);
-    rim("Poldl 1962", 2.36, 0.25);
-    rim("Resi + Sepp", 2.78, 0.25);
+    if (!groove) {
+        rim("Poldl 1961", 2.3, 0.27);
+        rim("Poldl 1962", 2.68, 0.27);
+    }
+    at(-1.15, 2.5, 0.2, () => {
+        g.font = FACE(700)(0.44);
+        g.fillText("Resi + Sepp", 0, 0);
+    });
     // Tallies from games nobody settled.
     g.lineWidth = 0.03 * U;
     for (const [x, y, n, tilt] of [
-        [-2.85, -1.1, 8, -0.35],
-        [2.35, 1.95, 6, 0.4]
+        [-2.95, -1.15, 9, -0.35],
+        [-2.9, 1.15, 8, 0.62],
+        [0.95, 2.95, 5, -0.25],
+        [1.75, -2.35, 10, 0.32],
+        [2.35, 1.75, 7, -0.42],
+        [-0.55, -2.95, 5, 0.1]
     ] as const)
         at(x, y, tilt, () => {
-            g.lineWidth = 0.028;
+            g.lineWidth = 0.05;
             for (let i = 0; i < n; i++) {
                 const five = i % 5 === 4,
-                    X = Math.floor(i / 5) * 0.55 + (i % 5) * 0.09;
+                    X = Math.floor(i / 5) * 0.62 + (i % 5) * 0.11;
                 g.beginPath();
-                g.moveTo(five ? X - 0.42 : X, five ? 0.12 : -0.14 + r() * 0.04);
-                g.lineTo(five ? X : X + r() * 0.03, five ? -0.12 : 0.15);
+                g.moveTo(five ? X - 0.5 : X, five ? 0.14 : -0.18 + r() * 0.05);
+                g.lineTo(five ? X : X + r() * 0.03, five ? -0.15 : 0.19);
                 g.stroke();
             }
         });
@@ -111,7 +125,7 @@ export async function top(site: Site) {
         half = px / 2;
     const deep = sheet(half, (g, ink) => {
         ink("r");
-        cuts(g, half);
+        cuts(g, half, true);
     });
     await site.breathe();
     const A = sheet(px, (g, ink) => {
@@ -132,7 +146,7 @@ export async function top(site: Site) {
             g.fill();
         }
         ink("b");
-        numerals(g, C, U, FACE(), 10, 15, 1.04);
+        numerals(g, C, U, FACE(), 0, 15, big());
         // Bone pegs along the rim: that many faces of the die kill from here.
         for (let n = 10; n <= 15; n++)
             for (let i = 0, k = n - 9; i < k; i++) {
@@ -208,9 +222,9 @@ export async function top(site: Site) {
         rough = new Uint8Array(px * px * 4),
         nor = new Uint8Array(px * px * 4),
         h = new Float32Array(px * px),
-        [dr, dg, db] = srgb("#5a3a1f"),
-        [mr, mg, mb] = srgb("#a87b4a"),
-        [lr, lg, lb] = srgb("#dab98a"),
+        [dr, dg, db] = srgb("#2f190b"),
+        [mr, mg, mb] = srgb("#845223"),
+        [lr, lg, lb] = srgb("#c08747"),
         N = 7,
         planks = Array.from({ length: N }, () => ({
             x: r() * 200,
@@ -276,16 +290,16 @@ export async function top(site: Site) {
                 // Scrubbed pale in the middle, dark from elbows towards the rim.
                 const worn = smooth(4.9, 2.2, R),
                     t = clamp(
-                        0.6 +
-                            worn * 0.12 -
-                            late * (0.36 - worn * 0.16) +
-                            (fibre - 0.5) * 0.3 +
+                        0.64 +
+                            worn * 0.08 -
+                            late * (0.56 - worn * 0.08) +
+                            (fibre - 0.5) * 0.4 +
                             (cloud - 0.5) * 0.42 -
                             knot * 0.7
                     ),
                     a = t < 0.5 ? t * 2 : 1,
                     c = t < 0.5 ? 0 : t * 2 - 1,
-                    dirt = b.tone * mix(0.8, 1.06, smooth(0.25, 0.65, old));
+                    dirt = b.tone * mix(0.72, 1.1, smooth(0.25, 0.65, old));
                 let cr = (dr + (mr - dr) * a + (lr - mr) * c) * dirt,
                     cg = (dg + (mg - dg) * a + (lg - mg) * c) * dirt,
                     cb = (db + (mb - db) * a + (lb - mb) * c) * dirt,
@@ -295,7 +309,7 @@ export async function top(site: Site) {
                     // The ring is stained darker than the scrubbed middle, so a slot that is on really shines.
                     shade =
                         mix(1, 0.6, smooth(4.86, 5.36, R)) *
-                        mix(1, 0.62, inRing * (1 - A[j + 2]! / 255) * (1 - (A[j + 1]! / 255) * 0.7));
+                        mix(1, 0.5, inRing * (1 - A[j + 2]! / 255) * (1 - A[j + 1]! / 255));
                 if (gap < 0.03) {
                     const g = 1 - gap / 0.03;
                     hi -= g * 2.4;
@@ -314,9 +328,9 @@ export async function top(site: Site) {
                         ),
                         l = 0.62 + cr * 0.55,
                         g = paint * w * 0.94;
-                    cr += (0.6 * l - cr) * g;
-                    cg += (0.1 * l - cg) * g;
-                    cb += (0.045 * l - cb) * g;
+                    cr += (0.33 * l - cr) * g;
+                    cg += (0.034 * l - cg) * g;
+                    cb += (0.028 * l - cb) * g;
                     ro = mix(ro, 0.58, g);
                     hi += g * 0.25;
                 }
@@ -338,10 +352,12 @@ export async function top(site: Site) {
                 const bone = A[j + 2]! / 255;
                 if (bone > 0) {
                     const g = bone * 0.95,
-                        l = 0.94 + fibre * 0.08;
-                    cr += (0.96 * l - cr) * g;
-                    cg += (0.86 * l - cg) * g;
-                    cb += (0.66 * l - cb) * g;
+                        l = 0.94 + fibre * 0.08,
+                        // Maple up to nine, bone for the numbers that bite.
+                        low = R < 4.84 && paint === 0;
+                    cr += ((low ? 0.74 : 0.97) * l - cr) * g;
+                    cg += ((low ? 0.52 : 0.88) * l - cg) * g;
+                    cb += ((low ? 0.27 : 0.7) * l - cb) * g;
                     ro = mix(ro, 0.4, g);
                     hi += g * 0.5;
                 }
@@ -374,6 +390,8 @@ export async function top(site: Site) {
                 map[j + 2] = clamp(cb * shade) * 255;
                 map[j + 3] = 255;
                 rough[j + 1] = clamp(ro) * 255;
+                // Nobody else uses blue here: it tells the glow where the numbers are.
+                rough[j + 2] = A[j + 2]!;
                 rough[j + 3] = 255;
                 h[i] = hi;
             }

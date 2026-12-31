@@ -84,9 +84,12 @@ export interface Floor {
         dir: { value: Vector3 };
         carOn: { value: number };
         blink: { value: number };
+        city: { value: number };
+        /** Where the stand stands: x, front, size. */ stand: { value: Vector3 };
+        /** The head of the traffic light. */ goAt: { value: Vector3 };
     };
 }
-export function floor(px: number, night: Color): Floor {
+export function floor(px: number, night: Color, shared: Pick<Floor["u"], "city" | "stand">): Floor {
     const u: Floor["u"] = {
             power: { value: 1 },
             rods: { value: 1 },
@@ -94,7 +97,9 @@ export function floor(px: number, night: Color): Floor {
             car: { value: new Vector3(40, -2, -20) },
             dir: { value: new Vector3(0, 0, 1) },
             carOn: { value: 0 },
-            blink: { value: 0 }
+            blink: { value: 0 },
+            ...shared,
+            goAt: { value: new Vector3(5.9, 1.6, -9.8) }
         },
         material = new ShaderMaterial({
             uniforms: {
@@ -106,10 +111,13 @@ export function floor(px: number, night: Color): Floor {
                 uCar: u.car,
                 uDir: u.dir,
                 uCarOn: u.carOn,
-                uBlink: u.blink
+                uBlink: u.blink,
+                uCity: u.city,
+                uStand: u.stand,
+                uGoAt: u.goAt
             },
             vertexShader: `varying vec3 w;void main(){vec4 q=modelMatrix*vec4(position,1.);w=q.xyz;gl_Position=projectionMatrix*viewMatrix*q;}`,
-            fragmentShader: `varying vec3 w;uniform sampler2D map;uniform vec3 night,uGo,uCar,uDir;uniform float uPower,uRods,uCarOn,uBlink;
+            fragmentShader: `varying vec3 w;uniform sampler2D map;uniform vec3 night,uGo,uCar,uDir,uStand,uGoAt;uniform float uPower,uRods,uCarOn,uBlink,uCity;
 float h(vec2 v){return fract(sin(dot(v,vec2(41.3,289.1)))*43758.5);}
 float q(vec2 v){vec2 i=floor(v),f=fract(v);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 float g1(float x,float w){return exp(-x*x/(w*w));}
@@ -141,9 +149,9 @@ void main(){
  // --- what falls on it ---
  float sh=smoothstep(5.6,7.6,length(p-vec2(-.3,1.3)));
  vec3 lit=vec3(.42,.58,.80)*(.26+.5*exp(-dot(p-vec2(13.,-9.),p-vec2(13.,-9.))/60.)+.45*exp(-dot(p-vec2(-14.,2.),p-vec2(-14.,2.))/70.));
- lit*=mix(.35,1.,smoothstep(3.2,6.2,R));
- vec3 L=vec3(-.3,1.2,-9.6)-w;float dl=dot(L,L);
- float open=smoothstep(-9.2,-7.8,p.y);
+ lit*=mix(.35,1.,smoothstep(3.2,6.2,R))*uCity;
+ vec3 L=vec3(uStand.x-.3,1.2,uStand.y-1.4)-w;float dl=dot(L,L);
+ float open=smoothstep(uStand.y-1.,uStand.y+.4,p.y);
  lit+=vec3(1.,.74,.44)*uPower*open*max(0.,dot(N,normalize(L)))*34./(6.+dl);
  lit+=vec3(1.,.66,.36)*uPower*sh*.9*exp(-R*R/95.)*max(0.,dot(N,normalize(vec3(0.,9.,-3.)-w)));
  // Headlights rake over every single stone.
@@ -156,26 +164,26 @@ void main(){
  // --- what lies in it ---
  vec3 I=reflect(-V,N);float F=.13+.8*pow(1.-max(0.,dot(N,V)),3.);
  float wet=mix(.8,1.9,under)*(1.-slush*.7)*(1.-zeb*.5);
- vec3 m=mix(vec3(.045,.058,.078),vec3(.07,.115,.19),smoothstep(-.1,.9,I.x+.35*I.y));
+ vec3 m=mix(vec3(.045,.058,.078),vec3(.07,.115,.19),smoothstep(-.1,.9,I.x+.35*I.y))*uCity;
  if(I.z<-.02){
-  float t=(-9.-w.z)/I.z;
+  float t=(uStand.y-.8-w.z)/I.z;
   if(t>0.){
-   float x=w.x+I.x*t+.3,y=w.y+I.y*t,b=.14+t*.075,in_=smoothstep(4.9+b,4.7-b,abs(x));
+   float x=(w.x+I.x*t-uStand.x)/uStand.z+.3,y=(I.y*t)/uStand.z-2.7,b=.14+t*.075,in_=smoothstep(4.9+b,4.7-b,abs(x));
    vec3 k=vec3(1.,.62,.26)*4.4*uPower*smoothstep(-.9-b,-.5+b,y)*smoothstep(1.4+b,.9-b,y);
    k+=mix(vec3(.9,.10,.06),vec3(1.,.93,.8),step(.5,fract(x/.86+.25)))*uPower*1.1*smoothstep(1.3-b,1.5+b,y)*smoothstep(2.05+b,1.95-b,y);
    k+=vec3(1.,.76,.44)*uPower*4.4*smoothstep(1.9-b,2.2+b,y)*smoothstep(3.3+b,3.-b,y);
    k+=vec3(1.,.30,.05)*uRods*5.*g1(y-1.35,.12+b)*smoothstep(3.6+b,3.2,abs(x));
    m+=k*in_;
   }
-  float t2=(-9.8-w.z)/I.z;
-  if(t2>0.){float x=w.x+I.x*t2-5.9,y=w.y+I.y*t2;m+=uGo*7.*g1(x,.22+t2*.045)*g1(y-1.6,1.6+t2*.12);}
+  float t2=(uGoAt.z-w.z)/I.z;
+  if(t2>0.){float x=w.x+I.x*t2-uGoAt.x,y=w.y+I.y*t2;m+=uGo*7.*g1(x,.22+t2*.045)*g1(y-uGoAt.y,1.6+t2*.12);}
   // Bedroom windows across the square. Somebody cannot sleep either.
   float t3=(-46.-w.z)/I.z;vec2 f=vec2(w.x+I.x*t3,w.y+I.y*t3),ci=floor(f/vec2(3.4,4.6)),cf=fract(f/vec2(3.4,4.6));
   vec2 cb=1.-smoothstep(vec2(.10,.12),vec2(.42,.50),abs(cf-.5));float on=step(.84,h(ci+3.))*cb.x*cb.y*smoothstep(1.,5.,f.y)*step(f.y,34.);
-  m+=mix(vec3(1.,.66,.30),vec3(.55,.75,1.),step(.7,h(ci+9.)))*on*1.3;
+  m+=mix(vec3(1.,.66,.30),vec3(.55,.75,1.),step(.7,h(ci+9.)))*on*1.3*uCity;
   // Street lamps hang on wires over the middle of the street.
   float t4=(-18.-w.z)/I.z;if(t4>0.){float y=w.y+I.y*t4,b=.35+t4*.03;vec2 z=vec2(w.x+I.x*t4,0.);
-   m+=vec3(.62,.80,1.)*4.5*(g1(z.x+13.,b)+g1(z.x-14.,b))*(g1(y-11.,1.6+t4*.1)+.6*g1(y-4.5,1.2+t4*.06));}
+   m+=vec3(.62,.80,1.)*4.5*uCity*(g1(z.x+13.,b)+g1(z.x-14.,b))*(g1(y-11.,1.6+t4*.1)+.6*g1(y-4.5,1.2+t4*.06));}
  }
  vec3 cr=uCar+vec3(0.,.25,0.)-w;vec3 cn=normalize(cr);float az=dot(normalize(I.xz),normalize(cn.xz)),el=I.y-cn.y;
  m+=vec3(1.,.94,.82)*uCarOn*7.*pow(max(0.,az),260.)*exp(-el*el*9.)*step(0.,dot(-cr.xz,uDir.xz));

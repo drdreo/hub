@@ -12,16 +12,20 @@ import {
     Mesh,
     MeshBasicMaterial,
     MeshStandardMaterial,
-    SpotLight
+    SpotLight,
+    type Texture
 } from "three";
 import { MAX_PLAYERS } from "../../game/engine.ts";
+import { BEATS } from "../../moments/beats.ts";
+import { ease } from "../../stage/clock.ts";
 import { calm, clamp, fonts, mix, reflections, rng, smooth } from "../kit.ts";
 import type { Look, Mood, Place, Site } from "../place.ts";
 import { room } from "./room.ts";
 import { BPM, music, type Music } from "./sound.ts";
 import { lit, single, turntable } from "./table.ts";
 
-const TRAIN = 6.5;
+const TRAIN = 6.5,
+    TYPE = "40px 'Saira Stencil One'";
 
 export default function club(): Place {
     const root = new Group(),
@@ -30,6 +34,7 @@ export default function club(): Place {
             fog: { color: new Color("#0d0a08"), near: 4, far: 34 },
             environment: null,
             environmentIntensity: 0.5,
+            steady: true,
             bloom: 0.5,
             bloomThreshold: 1,
             vignette: 0.42
@@ -46,12 +51,15 @@ export default function club(): Place {
         song: Music | null = null,
         /** Set by a turned down count, falls back to 0. */ back = 0,
         up = 1,
+        /** Speed of the arm when it is knocked off the record. */ hop = 0,
+        air = 0,
         needle = 5.5,
         spin = 0,
         beats = 0,
         train = -1,
         /** Seconds until the next train. */ wait = 14 + r() * 10,
-        seats = "";
+        seats = "",
+        gone = false;
 
     const vinyl = new MeshStandardMaterial({ vertexColors: true, roughness: 0.4 });
     const arrange = (site: Site) => {
@@ -61,15 +69,41 @@ export default function club(): Place {
         seats = now;
         table.settle(at.map(p => Math.atan2(p.x, -p.z)));
     };
+    const reprint = async (site: Site) => {
+        // Nothing to do when the typeface never came, or when everybody has left.
+        for (let i = 0; !(await document.fonts.load(TYPE).catch(() => [])).length; i++) {
+            if (gone || i > 9) return;
+            await new Promise(r => setTimeout(r, 2000));
+        }
+        const done = new Map<Texture, Texture>(),
+            all = new Set<MeshStandardMaterial>();
+        root.traverse(o => {
+            const m = (o as Mesh).material as MeshStandardMaterial | undefined;
+            if (m?.map?.userData["again"]) all.add(m);
+        });
+        for (const m of all) {
+            const old = m.map!,
+                make = old.userData["again"] as () => Promise<Texture>;
+            if (!done.has(old)) done.set(old, await make());
+            await site.breathe();
+            m.map = done.get(old)!;
+        }
+        for (const [old, now] of done) {
+            old.dispose();
+            if (gone) now.dispose();
+        }
+    };
     return {
         root,
         look,
+        dispose: () => void (gone = true),
         view: { phone: 46, desk: 36 },
-        dice: { die: "bone", skin: "#80706a", felt: "#8d9a2c" },
+        dice: { die: "enamel", skin: "#80706a", felt: "#8d9a2c" },
+        wear: { cup: [0.6, 0.43, 0.2], die: [0.62, 0.48, 0.3], stays: 0.75, dry: 12 },
         seats: [new InstancedMesh(single(), vinyl, MAX_PLAYERS)],
         async build(site) {
             // Bricks need no typeface, so they are laid while it is on its way.
-            const letters = fonts("family=Saira+Stencil+One", ["40px 'Saira Stencil One'"]);
+            const letters = fonts("family=Saira+Stencil+One", [TYPE]);
             look.environment = reflections(site, s => {
                 const wall = (
                     w: number,
@@ -102,12 +136,17 @@ export default function club(): Place {
             await site.breathe();
             arch = room(site, metal, black);
             await arch.shell();
-            await letters;
+            // A slow line must not hold up the table. The letters are printed again when they arrive.
+            const late = await Promise.race([
+                letters.then(() => false),
+                new Promise<boolean>(done => setTimeout(() => done(true), 600))
+            ]);
             table = turntable(site, metal, black);
             await table.build();
             await site.breathe();
             await arch.furnish();
             root.add(table.root, arch.root);
+            if (late) void letters.then(() => reprint(site));
 
             key.position.set(-3.2, 12, 4.2);
             key.castShadow = true;
@@ -124,9 +163,10 @@ export default function club(): Place {
             root.add(key, key.target, left, left.target, right, right.target, fill);
         },
         sync(v) {
-            back = 0;
+            back = hop = air = 0;
+            lit.twist.value = lit.flash.value = 0;
             train = -1;
-            needle = v.phase === "playing" && v.total ? mix(4.86, 4, v.total / 15) : 5.5;
+            needle = v.phase === "playing" && v.total ? mix(4.86, 4.38, v.total / 15) : 5.5;
             up = v.phase === "playing" && v.total ? 0 : 1;
         },
         update(dt, t, m: Mood, site) {
@@ -139,7 +179,10 @@ export default function club(): Place {
             const beat = beats % 1,
                 alive = clamp(on * 1.4) * (1 - m.dark),
                 push = Math.exp(-beat * 5.5) * Math.min(1, beat * 30);
-            song?.tune(clamp(0.04 + (n / 15) ** 1.5 * 0.96), m.dark > 0.02 || on < 0.2 ? 0 : 1);
+            song?.tune(
+                clamp(0.04 + (n / 15) ** 1.5 * 0.96),
+                m.dark > 0.02 || on < 0.2 || back > 0.55 ? 0 : 1
+            );
 
             // A train every half minute or so.
             if (train >= 0) {
@@ -169,11 +212,20 @@ export default function club(): Place {
             back = Math.max(0, back - dt * 0.7);
             const rest = n < 0.5 || back > 0.25 || m.dark > 0.5,
                 goal =
-                    rest && m.dark < 0.5 ? 5.55 : mix(4.86, 4, clamp(n / 15)) - smooth(15, 16, n) * 0.4;
+                    rest && m.dark < 0.5
+                        ? 5.55
+                        : mix(4.86, 4.38, clamp(n / 15)) - smooth(15, 16, n) * 0.4;
             needle += (goal - needle) * Math.min(1, dt * 6);
             up += ((rest ? 1 : 0) - up) * Math.min(1, dt * (rest ? 14 : 7));
+            // Knocked off: it flies up, comes down, bounces once in the air and stays there.
+            hop += ((0 - air) * 170 - hop * 11) * Math.min(dt, 0.033);
+            air += hop * Math.min(dt, 0.033);
             const jump = calm ? 0 : (wild * push * 0.012 + over * Math.sin(t * 60) * 0.0015) * (1 - up);
-            table.needle(needle + (calm ? 0 : Math.sin(t * 3.49) * 0.012), up, jump);
+            table.needle(
+                needle + (calm ? 0 : Math.sin(t * 3.49) * 0.012),
+                up,
+                jump + Math.max(air, -0.12 * up)
+            );
             table.fader(n);
 
             // In time the dots hardly move. The hotter it gets, the faster they run. Turned down, they run home.
@@ -188,7 +240,8 @@ export default function club(): Place {
                 t: calm ? 0 : t,
                 power: on,
                 dark: m.dark,
-                kick: push * alive * (calm ? 0.03 : 0.1 + 0.1 * (n / 15)),
+                // The hand on the record is a shove in the cones too.
+                kick: calm ? push * alive * 0.03 : push * alive * (0.1 + 0.1 * (n / 15)) + air * 0.8,
                 level: m.dark > 0.5 ? 0 : n + 0.5 + push * alive * (calm ? 0 : 0.7),
                 train,
                 long: TRAIN,
@@ -203,7 +256,7 @@ export default function club(): Place {
             key.angle = mix(0.62, 0.36, f);
             key.intensity = 620 * on * mix(1, 1.25, f);
             const swing = (i: number) => arch.swings[i]!;
-            left.target.position.set(-1.8 + swing(0).x * 12, 0, 0.4 + swing(0).z * 12);
+            left.target.position.set(-2.3 + swing(0).x * 12, 0, 0.4 + swing(0).z * 12);
             right.target.position.set(1.9 + swing(2).x * 12, 0, 0.6 + swing(2).z * 12);
             left.intensity = 260 * on * (1 - f * 0.4);
             right.intensity = 300 * on * (1 + wild * 0.5) * (1 - f * 0.4);
@@ -214,9 +267,18 @@ export default function club(): Place {
             if (scene.environment === look.environment) scene.environmentIntensity = 0.06 + 0.44 * on;
         },
         on: {
-            owed() {
+            async owed(_, ctx) {
+                // The life goes down on the table, and a hand goes down on the record.
+                await ctx.clock.wait(BEATS.slam);
                 back = 1;
                 song?.scratch();
+                if (calm) return;
+                hop = 3.4;
+                void ctx.clock.tween(420, k => (lit.flash.value = (1 - k) ** 2));
+                // A whole turn back, so the print ends the right way up. Then the grip slips a little.
+                await ctx.clock.tween(560, k => (lit.twist.value = -Math.PI * 2 * k), ease.inOut);
+                await ctx.clock.tween(260, k => (lit.twist.value = Math.sin(k * Math.PI) * 0.12));
+                lit.twist.value = 0;
             }
         },
         sound(ac, out) {

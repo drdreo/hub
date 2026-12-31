@@ -18,6 +18,21 @@ import { numerals, RING, slot } from "../ring.ts";
 export const FONT = "'Lilita One', 'Arial Black', Impact, sans-serif";
 const font = (px: number) => `400 ${px}px ${FONT}`;
 
+/** As big as 14 and 15 can be in whatever typeface we got. */
+const fit = (g: CanvasRenderingContext2D) => {
+    g.font = font(100);
+    return Math.min(1.02, 1.36 / ((g.measureText("14").width / 100) * 1.32));
+};
+/** The same pen, but it draws round the letters instead of filling them. */
+const outlined = (g: CanvasRenderingContext2D) =>
+    new Proxy(g, {
+        get(o, k) {
+            if (k === "fillText") return o.strokeText.bind(o);
+            const v: unknown = Reflect.get(o, k, o);
+            return typeof v === "function" ? (v.bind(o) as unknown) : v;
+        },
+        set: (o, k, v) => Reflect.set(o, k, v, o)
+    });
 function canvas(px: number, draw: (g: CanvasRenderingContext2D) => void) {
     const c = Object.assign(document.createElement("canvas"), { width: px, height: px }),
         g = c.getContext("2d", { willReadFrequently: true })!;
@@ -46,7 +61,7 @@ function plate(px: number) {
             // Ten to fifteen are enamel plates, burnt on in oxblood. You see from afar where it gets hot.
             for (let n = 10; n <= 15; n++) {
                 slot(g, n, C, U, 0.035);
-                g.fillStyle = "#620210";
+                g.fillStyle = "#35060a";
                 g.fill();
                 g.lineWidth = 0.035 * U;
                 g.strokeStyle = "#2a0605";
@@ -57,12 +72,15 @@ function plate(px: number) {
             g.lineWidth = 0.03 * U;
             for (let n = 0; n <= 9; n++) {
                 slot(g, n, C, U, 0.035);
+                // Polished paler than the rest, or black on steel would drown.
+                g.fillStyle = "#a9b4ba";
+                g.fill();
                 g.stroke();
             }
             g.fillStyle = "#0e1012";
             numerals(g, C, U, font, 0, 9, 1.04);
             g.fillStyle = "#fbeed0";
-            numerals(g, C, U, font, 10, 15, 1.02);
+            numerals(g, C, U, font, 10, 15, fit(g));
             // What is left of a hundred cans and one love story.
             g.strokeStyle = "rgba(40,34,26,.2)";
             for (const [x, y, a] of [
@@ -156,9 +174,14 @@ function sauce(px: number) {
         num = canvas(px, g => {
             g.fillStyle = g.strokeStyle = "#fff";
             g.lineJoin = "round";
-            g.lineWidth = 0.05 * U;
+            // Half strength round the big ones: a dark edge between cream and ketchup.
+            g.save();
+            g.globalAlpha = 0.5;
+            g.lineWidth = 0.13 * U;
+            numerals(outlined(g), C, U, font, 10, 15, fit(g));
+            g.restore();
             numerals(g, C, U, font, 0, 9, 1.04);
-            numerals(g, C, U, font, 10, 15, 1.02);
+            numerals(g, C, U, font, 10, 15, fit(g));
         }).getImageData(0, 0, px, px).data,
         h = new Float32Array(px * px),
         d = new Uint8Array(px * px * 4);
@@ -204,9 +227,19 @@ export interface Steel {
         go: { value: Vector3 };
         car: { value: Vector3 };
         carOn: { value: number };
+        city: { value: number };
+        stand: { value: Vector3 };
+        /** Middle of the cup, and how high its rim is. Its shadow is long when the taxi looks at us. */ cup: {
+            value: Vector3;
+        };
+        die: { value: Vector3 };
     };
 }
-export async function steel(px: number, breathe: () => Promise<void>): Promise<Steel> {
+export async function steel(
+    px: number,
+    breathe: () => Promise<void>,
+    shared: Pick<Steel["u"], "city" | "stand">
+): Promise<Steel> {
     const map: Texture = plate(px);
     await breathe();
     const goo: Texture = sauce(px);
@@ -220,7 +253,10 @@ export async function steel(px: number, breathe: () => Promise<void>): Promise<S
             rods: { value: 1 },
             go: { value: new Vector3() },
             car: { value: new Vector3(20, -2, -20) },
-            carOn: { value: 0 }
+            carOn: { value: 0 },
+            ...shared,
+            cup: { value: new Vector3(0, 0, 0) },
+            die: { value: new Vector3(0, 0, 0) }
         },
         material = new MeshStandardMaterial({
             map,
@@ -239,7 +275,11 @@ export async function steel(px: number, breathe: () => Promise<void>): Promise<S
             uRods: u.rods,
             uGo: u.go,
             uCar: u.car,
-            uCarOn: u.carOn
+            uCarOn: u.carOn,
+            uCity: u.city,
+            uStand: u.stand,
+            uCup: u.cup,
+            uDie: u.die
         });
         s.vertexShader = s.vertexShader
             .replace("#include <common>", "#include <common>\nvarying vec3 vW;")
@@ -248,9 +288,12 @@ export async function steel(px: number, breathe: () => Promise<void>): Promise<S
             .replace(
                 "#include <common>",
                 `#include <common>
-varying vec3 vW;uniform sampler2D goo;uniform float uN,uSmear,uReach,uPower,uHeat,uRods,uCarOn;uniform vec3 uGo,uCar;
-float sOn,sBad,sNum,sScratch,sPlate;vec2 sSlope;
+varying vec3 vW;uniform sampler2D goo;uniform float uN,uSmear,uReach,uPower,uHeat,uRods,uCarOn,uCity;uniform vec3 uGo,uCar,uStand,uCup,uDie;
+float sOn,sBad,sEdge,sGrow,sNum,sScratch,sPlate;vec2 sSlope;
 // Brushed in circles: light only shines back where the scratch lies across it.
+// How much of a small lamp L still gets past an upright thing: o = middle and height, r = its radius.
+float past(vec3 L,vec3 o,float r){vec2 d=L.xz-vW.xz;float n=dot(d,d),t=clamp(dot(o.xy-vW.xz,d)/n,0.,1.);
+float gap=length(vW.xz+d*t-o.xy);return 1.-(1.-smoothstep(r*.86,r*1.12,gap))*smoothstep(.02,.05,t)*(1.-smoothstep(o.z*.85,o.z*1.1,L.y*t));}
 float hair(vec3 L,vec3 V,vec3 T,float w){float d=dot(T,normalize(L+V));return exp(-d*d/w);}`
             )
             .replace(
@@ -258,25 +301,30 @@ float hair(vec3 L,vec3 V,vec3 T,float w){float d=dot(T,normalize(L+V));return ex
                 `vec4 tx=texture2D(map,vMapUv);sScratch=tx.a;vec3 base=tx.rgb;
 float a=mod(atan(vW.z,vW.x)-${RING.from.toFixed(5)}+${(RING.step / 2).toFixed(5)},6.2831853),sl=a/${RING.step.toFixed(5)};
 vec4 go=texture2D(goo,vMapUv);
-float i_=floor(sl);sBad=step(9.5,i_)*step(i_,15.5);sNum=go.a;sPlate=sBad*step(4.05-.5*i_/15.,length(vW.xz))*step(length(vW.xz),4.81);
+float i_=floor(sl);sBad=step(9.5,i_)*step(i_,15.5);sNum=smoothstep(.62,.9,go.a);sEdge=smoothstep(.15,.42,go.a)*(1.-sNum);sPlate=sBad*step(4.05-.5*i_/15.,length(vW.xz))*step(length(vW.xz),4.81);
 float front=uN+1.-sl,grow=smoothstep(-.02,.22,front)*step(1.,sl)*step(sl,16.);
-float th=go.b*grow;sOn=smoothstep(.1,.24,th)*step(.01,uN);
+float th=go.b*grow;sOn=smoothstep(.1,.24,th)*step(.01,uN);sGrow=grow*step(.01,uN);
 sSlope=(go.rg-.5)*2.;
 vec3 must=mix(vec3(.40,.15,.003),vec3(.80,.40,.010),smoothstep(.2,.95,th));
-vec3 ketch=mix(vec3(.16,.002,.001),vec3(.50,.010,.004),smoothstep(.2,.95,th));
+vec3 ketch=mix(vec3(.17,.003,.002),vec3(.25,.006,.004),smoothstep(.2,.95,th));
 // Wiped off with a napkin, but not by anybody who cleans for a living.
 float film=uSmear*go.b*(.35+.65*fract(sin(floor(length(vW.xz)*26.)*41.7)*917.3))*step(1.,sl)*step(sl,uReach+1.)*(1.-sNum);
 base=mix(base,mix(vec3(.55,.29,.03),vec3(.38,.03,.015),sBad),film*.75);
 // The sauce darkens the steel where it touches it.
 base*=1.-.55*smoothstep(.0,.12,th)*(1.-sOn);
 float keep=sNum;sOn*=1.-keep;
+// Thin sauce between the beads, so the number never stands on two colours.
+base=mix(base,vec3(.21,.004,.003),sPlate*sGrow*(1.-sNum));
+// The far side lies right under the lamp: a bit deeper there, so that all six come out the same red.
+ketch*=mix(.8,1.,smoothstep(-3.4,1.6,vW.z));
 base=mix(base,mix(must,ketch,sBad),sOn);
+base=mix(base,vec3(.016,.001,.001),sEdge*sBad*sGrow);sOn*=1.-sEdge*sBad;
 base*=mix(1.,.45,sNum*(1.-sBad));
 diffuseColor.rgb*=base;`
             )
             .replace(
                 "#include <roughnessmap_fragment>",
-                `float roughnessFactor=mix(roughness+(sScratch-.5)*.16,.30,max(sOn,sPlate*.6));`
+                `float roughnessFactor=mix(roughness+(sScratch-.5)*.16,mix(.30,.16,sBad),max(sOn,sPlate*.6));`
             )
             .replace(
                 "#include <metalnessmap_fragment>",
@@ -290,7 +338,7 @@ diffuseColor.rgb*=base;`
                 "#include <lights_fragment_end>",
                 `#include <lights_fragment_end>
 reflectedLight.indirectSpecular*=1.-.9*sNum*(1.-sBad);
-reflectedLight.indirectSpecular*=1.-.65*sPlate*(1.-sOn);reflectedLight.directSpecular*=1.-.6*sPlate*(1.-sOn);
+reflectedLight.indirectSpecular*=1.-.65*sPlate*(1.-sOn);reflectedLight.indirectSpecular*=1.-.95*sOn*sBad;reflectedLight.directSpecular*=1.-.6*sPlate*(1.-sOn);reflectedLight.directSpecular*=1.-.86*sOn*sBad;
 {float bare=(1.-sOn)*metalnessFactor/max(metalness,.01);
 vec3 Vw=normalize(cameraPosition-vW);float rr=length(vW.xz);
 vec3 T=normalize(vec3(-vW.z,0.,vW.x)/(rr+.02)+vec3(0.,(sScratch-.5)*.05,0.));
@@ -300,18 +348,24 @@ float g=.25+1.3*sScratch;
 float mid=smoothstep(.0,1.3,rr);
 vec3 sh=vec3(0.);
 // Two heating rods and the long window of the stand on the far side: warm fans.
-sh+=vec3(1.,.40,.11)*uRods*.62*(hair(vec3(-2.6,3.,-9.)-vW,Vw,T,.0032)+hair(vec3(2.6,3.,-9.)-vW,Vw,T,.0032));
-sh+=vec3(1.,.93,.80)*uPower*.62*hair(vec3(-.3,5.,-10.)-vW,Vw,T,.0042);
-// The street behind us: cold, and it does not care about our power cut.
-sh+=vec3(.36,.58,.86)*.34*hair(vec3(11.,9.,5.)-vW,Vw,T,.0050);
+sh+=vec3(1.,.40,.11)*uRods*.62*(hair(vec3(uStand.x-2.6*uStand.z,3.,uStand.y-.8)-vW,Vw,T,.0032)+hair(vec3(uStand.x+2.6*uStand.z,3.,uStand.y-.8)-vW,Vw,T,.0032));
+sh+=vec3(1.,.93,.80)*uPower*.62*hair(vec3(uStand.x-.3,5.,uStand.y-1.8)-vW,Vw,T,.0042);
+// The street behind us: cold.
+sh+=vec3(.36,.58,.86)*.34*uCity*hair(vec3(11.,9.,5.)-vW,Vw,T,.0050);
 sh+=uGo*.10*hair(vec3(7.5,3.,-11.)-vW,Vw,T,.0016)*smoothstep(1.5,5.,rr);
-sh+=vec3(1.,.93,.78)*uCarOn*2.*hair(uCar-vW,Vw,T,.0045);
+float dark_=min(past(uCar,uCup,1.22),past(uCar,uDie,.5));
+vec3 beam=vec3(1.,.93,.78)*uCarOn*dark_;
+reflectedLight.directSpecular+=beam*1.9*hair(uCar-vW,Vw,T,.0075)*g*bare;
 reflectedLight.directDiffuse*=mix(vec3(1.),vec3(.40,.60,.88),bare*(1.-sNum));
 reflectedLight.directSpecular*=mix(vec3(1.),vec3(.45,.5,.58),bare);
+// The taxi may light the sauce, but not make it glow into the numbers.
+reflectedLight.directDiffuse*=1.-uCarOn*sOn*mix(.3,.88,sBad);reflectedLight.directSpecular*=1.-uCarOn*sOn*mix(.45,.95,sBad);
 float ink=sNum*(1.-sBad);reflectedLight.directSpecular*=1.-.9*ink;reflectedLight.indirectDiffuse*=1.-.6*ink;
 reflectedLight.directSpecular+=sh*g*bare*mix(.75,1.,mid)*mix(.22,1.,lit);
 // Enough of its own to be read while the light is down.
-reflectedLight.directDiffuse+=diffuseColor.rgb*sOn*mix(.10,.34+.25*uHeat,sBad);}`
+reflectedLight.directDiffuse+=diffuseColor.rgb*sOn*.10*uPower;
+reflectedLight.directDiffuse+=diffuseColor.rgb*sNum*sBad*sGrow*.32*uPower;
+reflectedLight.directDiffuse+=beam*diffuseColor.rgb*(1.-.9*ink)*mix(1.25,.12,max(sOn,sPlate*(1.-sNum)))*(.7+.6*sScratch);}`
             );
     };
     return { material, u };

@@ -26,7 +26,8 @@ export const LIT = {
     red: 4,
     amber: 5,
     green: 6,
-    /** Not on our fuse. */ own: 7
+    /** Not on our fuse. */ own: 7,
+    /** The same, but to be read. */ read: 8
 };
 /** Places on the printed sheet: x, y, width, height of 1024. */
 const SHEET = {
@@ -42,6 +43,9 @@ const SHEET = {
     roof: [0, 812, 600, 200],
     dash: [640, 484, 380, 100]
 } satisfies Record<string, [number, number, number, number]>;
+
+/** From where to where the box with the dead tube goes, 0..1. The width of the letters decides. */
+let dead: [number, number] = [0.58, 0.66];
 
 function sheet(): Texture {
     return picture(1024, 1024, g => {
@@ -65,25 +69,34 @@ function sheet(): Texture {
         g.fillStyle = "#fff";
         g.fillRect(0, 0, 1024, 1024);
         at("sign", (w, h) => {
-            g.fillStyle = "#fff3d4";
+            // Every letter is a box with a tube of its own. You see the joints, so a dark one is a dead tube.
+            g.fillStyle = "#17191b";
             g.fillRect(0, 0, w, h);
-            // Three sheets of plastic, screwed on. Flies inside.
-            g.strokeStyle = "rgba(90,60,20,.35)";
-            g.lineWidth = 3;
-            for (const x of [w / 3, (w / 3) * 2]) line(x, h);
-            g.fillStyle = "rgba(60,40,20,.5)";
-            for (let i = 0; i < 40; i++) g.fillRect(r() * w, h - 4 - r() * r() * 18, 2 + r() * 3, 2);
             g.textAlign = "center";
             g.textBaseline = "middle";
             g.fillStyle = "#a80c06";
             g.font = `400 126px ${FONT}`;
-            const t = "WÜRSTELSTAND",
-                k = Math.min(1, (w - 40) / g.measureText(t).width);
-            g.save();
-            g.translate(w / 2, h / 2 + 9);
-            g.scale(k * 1.0, 0.98);
-            g.fillText(t, 0, 0);
-            g.restore();
+            const letters = [..."WÜRSTELSTAND"],
+                wide = letters.map(c => g.measureText(c).width + 16),
+                k = w / wide.reduce((a, b) => a + b);
+            let x = 0;
+            letters.forEach((c, i) => {
+                const bw = wide[i]! * k;
+                if (i === 7) dead = [x / w, (x + bw) / w];
+                g.fillStyle = "#fff3d4";
+                g.beginPath();
+                g.roundRect(x + 3, 5, bw - 6, h - 10, 9);
+                g.fill();
+                g.fillStyle = "#a80c06";
+                g.save();
+                g.translate(x + bw / 2, h / 2 + 8);
+                g.scale(k, 0.92);
+                g.fillText(c, 0, 0);
+                g.restore();
+                x += bw;
+            });
+            g.fillStyle = "rgba(60,40,20,.5)";
+            for (let i = 0; i < 40; i++) g.fillRect(r() * w, h - 9 - r() * r() * 18, 2 + r() * 3, 2);
         });
         at("menu", (w, h) => {
             g.fillStyle = "#fdf6e0";
@@ -355,6 +368,8 @@ export interface Current {
     rods: { value: number };
     lamp: { value: Vector3 };
     blink: { value: number };
+    /** The light of the whole street. */ city: { value: number };
+    /** Where the stand stands: x, front, size. */ stand: { value: Vector3 };
 }
 export function material(u: Current) {
     return new ShaderMaterial({
@@ -364,29 +379,34 @@ export function material(u: Current) {
             uBad: u.bad,
             uRods: u.rods,
             uLamp: u.lamp,
-            uBlink: u.blink
+            uBlink: u.blink,
+            uCity: u.city,
+            uStand: u.stand
         },
         vertexShader: `attribute vec3 color;attribute vec2 m;varying vec3 w,n,c;varying vec2 k,v;
 void main(){v=uv;c=color;k=m;vec4 q=modelMatrix*vec4(position,1.);w=q.xyz;n=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*q;}`,
-        fragmentShader: `varying vec3 w,n,c;varying vec2 k,v;uniform sampler2D map;uniform float uPower,uBad,uRods,uBlink;uniform vec3 uLamp;
+        fragmentShader: `varying vec3 w,n,c;varying vec2 k,v;uniform sampler2D map;uniform float uPower,uBad,uRods,uBlink,uCity;uniform vec3 uLamp,uStand;
 void main(){
+ // Its own lamps are counted from the stand, wherever that is.
+ vec3 at=vec3((w.x-uStand.x)/uStand.z,(w.y+2.7)/uStand.z-2.7,(w.z-uStand.y)/uStand.z-8.2);
  vec3 a=c*texture2D(map,v).rgb,N=normalize(n),V=normalize(cameraPosition-w);float g=k.x,e=k.y;
  // The night: cold from above, a street lamp from the right.
  vec3 l=vec3(.050,.075,.115)*(.55+.45*N.y)*2.2;vec3 S=normalize(vec3(.55,.62,.56));
- l+=vec3(.13,.19,.27)*max(0.,dot(N,S));
+ l+=vec3(.13,.19,.27)*max(0.,dot(N,S));l*=uCity;
  // Lamps under the awning, over the table.
- vec3 A=vec3(clamp(w.x,-3.,3.),8.,-2.5)-w;float da=dot(A,A);A/=sqrt(da);
- float front=smoothstep(-12.6,-8.6,w.z)*step(abs(w.x),7.);
+ vec3 A=vec3(clamp(at.x,-3.,3.),8.,-2.5)-at;float da=dot(A,A);A/=sqrt(da);
+ float front=smoothstep(-12.6,-8.6,at.z)*step(abs(at.x),7.);
  l+=vec3(1.,.72,.42)*uPower*front*max(0.,dot(N,A))*62./(20.+da);
  vec3 s=vec3(1.,.75,.45)*uPower*front*pow(max(0.,dot(N,normalize(A+V))),mix(10.,90.,g))*g*.8;
  // Fluorescent tube inside, along the whole window.
- if(w.y<1.7&&w.z>-12.4&&abs(w.x)<5.){vec3 T=vec3(clamp(w.x,-4.,4.),1.55,-10.1)-w;float dt=dot(T,T);T/=sqrt(dt);
+ if(at.y<1.7&&at.z>-12.4&&abs(at.x)<5.){vec3 T=vec3(clamp(at.x,-4.,4.),1.55,-10.1)-at;float dt=dot(T,T);T/=sqrt(dt);
   l+=vec3(1.,.93,.76)*uPower*(max(0.,dot(N,T))*.85+.15)*5.2/(1.1+dt);
   s+=vec3(1.,.95,.82)*uPower*pow(max(0.,dot(N,normalize(T+V))),mix(12.,120.,g))*g*1.6;
-  l+=vec3(1.,.28,.05)*uRods*.5*max(0.,dot(N,normalize(vec3(clamp(w.x,-3.4,3.4),1.25,-7.9)-w)))/(.4+dot(w.yz-vec2(1.25,-7.9),w.yz-vec2(1.25,-7.9)));}
+  l+=vec3(1.,.28,.05)*uRods*.9*max(0.,dot(N,normalize(vec3(clamp(at.x,-3.4,3.4),1.25,-7.9)-at)))/(.4+dot(at.yz-vec2(1.25,-7.9),at.yz-vec2(1.25,-7.9)));}
  vec3 o=a*l+s*mix(vec3(1.),a,.4);
- if(e>6.5)o=a*2.6;
- else if(e>5.5)o=a*(.10+3.4*uLamp.z);else if(e>4.5)o=a*(.10+3.4*uLamp.y);else if(e>3.5)o=a*(.10+3.4*uLamp.x);
+ if(e>7.5)o=a*1.15;
+ else if(e>6.5)o=a*2.6;
+ else if(e>5.5)o=a*(.10*uCity+3.4*uLamp.z);else if(e>4.5)o=a*(.10*uCity+3.4*uLamp.y);else if(e>3.5)o=a*(.06*uCity+1.25*uLamp.x);
  else if(e>2.5)o=a*(.2+4.*uBlink);
  else if(e>1.8)o=a*.12+mix(vec3(.8,.03,.002),vec3(1.,.20,.022),uRods)*uRods*uRods*1.9;
  else if(e>1.2)o=o*.35+a*uPower*uBad*.95;
@@ -464,7 +484,7 @@ export function stand() {
     add(box(8.7, 1.22, 0.34, X + 0.1, 2.66, -9.1), { c: "#3b4044", gloss: 0.5 });
     {
         // Cut in three, so that the S can fail on its own.
-        const cuts = [0, 0.609, 0.674, 1];
+        const cuts = [0, ...dead, 1];
         for (let i = 0; i < 3; i++) {
             const a = cuts[i]!,
                 w = cuts[i + 1]! - a,
@@ -640,7 +660,7 @@ export function trafficLight(x: number, z: number) {
     });
     add(box(0.86, 2.3, 0.4, x, 1.6, z + 0.24), { c: "#14181a", gloss: 0.5 });
     const lamps: [number, number, string][] = [
-        [2.32, LIT.red, "#ff2a14"],
+        [2.32, LIT.red, "#ff1206"],
         [1.6, LIT.amber, "#ff9a0a"],
         [0.88, LIT.green, "#16e06a"]
     ];
@@ -725,7 +745,7 @@ export function square() {
 export function taxi() {
     const all: BufferGeometry[] = [],
         add = (g: BufferGeometry, o?: Parameters<typeof part>[1]) => void all.push(part(g, o)),
-        paint = { c: "#17191c", gloss: 1 },
+        paint = { c: "#d8d2c0", gloss: 1 },
         glass = { c: "#0a0f14", gloss: 1 };
     add(box(2.1, 0.62, 4.9, 0, 0.72, 0), paint);
     add(box(1.98, 0.3, 4.6, 0, 1.12, -0.05), paint);
@@ -745,13 +765,13 @@ export function taxi() {
         add(box(0.5, 0.2, 0.06, s * 0.72, 0.92, 2.46), { c: "#fff2d6", lit: LIT.own });
         add(box(0.42, 0.18, 0.06, s * 0.76, 0.98, -2.46), { c: "#c01208", lit: LIT.own });
     }
-    // It wants to turn right, and it means it.
-    add(box(0.14, 0.2, 0.3, -1.03, 0.92, 2.34), { c: "#ff8a0a", lit: LIT.blink });
-    add(box(0.14, 0.2, 0.3, -1.03, 0.98, -2.34), { c: "#ff8a0a", lit: LIT.blink });
+    // It wants to turn left, and it means it.
+    add(box(0.14, 0.2, 0.3, 1.03, 0.92, 2.34), { c: "#ff8a0a", lit: LIT.blink });
+    add(box(0.14, 0.2, 0.3, 1.03, 0.98, -2.34), { c: "#ff8a0a", lit: LIT.blink });
     for (const ry of [0, Math.PI]) {
-        const g = plate(0.95, 0.34, 0, 0, 0.12);
-        add(put(g, 0, 2.07, -0.3, 0, ry, 0), { cell: "taxi", lit: LIT.own });
+        const g = plate(1.5, 0.54, 0, 0, 0.14);
+        add(put(g, 0, 2.17, -0.3, 0, ry, 0), { cell: "taxi", lit: LIT.read });
     }
-    add(box(0.95, 0.34, 0.2, 0, 2.07, -0.3), { c: "#ffc21a", lit: LIT.own });
+    add(box(1.54, 0.58, 0.24, 0, 2.17, -0.3), { c: "#17120d", gloss: 0.5 });
     return merge(all);
 }

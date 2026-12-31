@@ -165,7 +165,15 @@ export function band(ac: BaseAudioContext, out: AudioNode): Band {
                     hiss(at + 0.018, 2100, 2.2, 0.032 * v, 0.004, 0.05, master);
                     tone(1450 + rnd() * 500, at, 0.008 * v, 0.06, master, 0.001);
                 }
-                glass(t + 3.7, 0.02, 2650);
+            } else if (what === "pour") {
+                // A thin thread into a glass that gets fuller: the note climbs.
+                for (let i = 0; i < 11; i++)
+                    hiss(t + 0.3 + i * 0.11, 900 + i * 95, 6, 0.028, 0.05, 0.12, master);
+            } else if (what === "watch") {
+                // Glass on polished stone, slower and slower, and a small knock at the end.
+                hiss(t + 0.25, 1250, 2.4, 0.026, 0.12, 1.9, master);
+                hiss(t + 0.25, 3400, 3, 0.008, 0.1, 1.4, master);
+                glass(t + 2.25, 0.018, 2650);
             } else if (what === "toast") glass(t + 0.8, 0.03, 2100);
         },
         power(to) {

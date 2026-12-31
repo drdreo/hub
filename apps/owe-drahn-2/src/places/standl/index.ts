@@ -14,6 +14,7 @@ import {
     Mesh,
     MeshBasicMaterial,
     MeshStandardMaterial,
+    type Object3D,
     SpotLight,
     Vector3
 } from "three";
@@ -39,7 +40,7 @@ import { steel, type Steel } from "./steel.ts";
 import { crates, napkin, Pigeon, sleet, steam, tray } from "./things.ts";
 
 /** How long the taxi takes, in seconds. */
-const RIDE = 13.5;
+const RIDE = 15;
 
 export default function standl(): Place {
     const root = new Group(),
@@ -65,7 +66,9 @@ export default function standl(): Place {
             bad: { value: 1 },
             rods: { value: 1 },
             lamp: { value: new Vector3(1, 0, 0) },
-            blink: { value: 0 }
+            blink: { value: 0 },
+            city: { value: 1 },
+            stand: { value: new Vector3(0, -8.2, 1) }
         },
         pigeon = new Pigeon(-4.1, GROUND, 5.0, 1.45),
         paper = napkin(),
@@ -74,6 +77,10 @@ export default function standl(): Place {
         ground: Floor,
         snow: ReturnType<typeof sleet>,
         cab: Mesh,
+        house: Mesh,
+        go: Mesh,
+        yard: Mesh,
+        /** Screen it is laid out for. */ fits = "",
         sounds: Bed | null = null,
         /** Seconds since the taxi came, or before it does. */ ride = -14,
         crossing = 0,
@@ -82,26 +89,70 @@ export default function standl(): Place {
         smear = 0,
         last = { x: 0, z: 0 };
     const seats = crates(),
+        /** Where the taxi waits. */ park = new Vector3(6, 0, -10.6),
         at = new Vector3(),
         dir = new Vector3();
 
-    /** Along the side street, stop, blink, right turn, gone behind the stand. */
+    /**
+     * Off the road, left onto the square, right beside the stand. Lights on the table. Nobody there to sell anything,
+     * so it backs out again and drives on.
+     */
     const drive = (s: number) => {
-        const stop = -25.5,
-            R = 5;
-        if (s < 4) return (at.set(14, 0, mix(-64, stop, 1 - (1 - s / 4) ** 2)), dir.set(0, 0, 1));
-        if (s < 6.2) return (at.set(14, 0, stop), dir.set(0, 0, 1));
-        // From there it accelerates: distance along the way.
-        const d = (s - 6.2) ** 2 * 1.15;
-        const z = stop + d;
-        if (z < -23) return (at.set(14, 0, z), dir.set(0, 0, 1));
-        const a = (z + 23) / R;
-        if (a < Math.PI / 2)
-            return (
-                at.set(14 - R + Math.cos(a) * R, 0, -23 + Math.sin(a) * R),
-                dir.set(-Math.sin(a), 0, Math.cos(a))
+        const R = 4,
+            z0 = -18,
+            quarter = (R * Math.PI) / 2,
+            /** From the road to where it waits. */ yard = quarter + park.z - (z0 + R),
+            road = 30,
+            back = clamp((s - 8.4) / 2.3),
+            d =
+                s < 8.4
+                    ? (road + yard) * (1 - (1 - clamp(s / 4.6)) ** 2)
+                    : road + yard * (1 - back * back * (3 - 2 * back));
+        if (s > 11) {
+            at.set(park.x + R - 2 * (s - 11) ** 2, 0, z0);
+            return dir.set(-1, 0, 0);
+        }
+        if (d < road) return (at.set(park.x + R + road - d, 0, z0), dir.set(-1, 0, 0));
+        const a = clamp((d - road) / quarter) * (Math.PI / 2),
+            rest = Math.max(0, d - road - quarter),
+            // The last metre turns in towards the table.
+            turn = 0.42 * smooth(0, yard - quarter, rest);
+        at.set(park.x + R - Math.sin(a) * R, 0, z0 + R - Math.cos(a) * R + rest);
+        return dir
+            .set(-Math.cos(a) - Math.sin(a) * Math.sin(turn), 0, Math.sin(a) * Math.cos(turn))
+            .normalize();
+    };
+    /** Short phones: the count card takes the left corner, so everything moves over and gets smaller. */
+    const arrange = (site: Site) => {
+        const { clientWidth: w, clientHeight: h } = site.stage.el,
+            key = `${w},${h}`;
+        if (key === fits) return;
+        fits = key;
+        const upright = w < h,
+            short = upright && h < 700,
+            k = short ? 0.75 : 1,
+            l = short ? 0.85 : 1;
+        now.stand.value.set(short ? 1.68 : 0, short ? -10.9 : -8.2, k);
+        const put = (m: Mesh, x: number, y: number, z: number) => {
+            m.scale.setScalar(k);
+            m.position.set(
+                now.stand.value.x + x * k,
+                GROUND + (y - GROUND) * k,
+                now.stand.value.y + (z + 8.2) * k
             );
-        return (at.set(14 - R - (a - Math.PI / 2) * R, 0, -18), dir.set(-1, 0, 0));
+        };
+        put(house, 0, 0, 0);
+        put(air.pot, 0, -0.12, -7.72);
+        go.scale.setScalar(l);
+        go.position.set(
+            short ? 5.02 : upright ? 5.1 : 5.85,
+            GROUND * (1 - l),
+            short ? -9 : upright ? -11.2 : -9.8
+        );
+        ground.u.goAt.value.set(go.position.x, GROUND + 4.3 * l, go.position.z);
+        yard.visible = !upright;
+        cab.scale.setScalar(upright ? 0.85 : 1);
+        park.set(short ? 6.45 : upright ? 6.15 : 7.6, 0, short ? -10.4 : -10.6);
     };
     const lights = (dt: number, t: number, m: Mood) => {
         crossing += dt;
@@ -113,8 +164,6 @@ export default function standl(): Place {
         if (m.dark > 0.4) r = 1;
         // From ten up the crossing gives up on us: amber, blinking, each at their own risk.
         else if (m.heat > 0.02) a = calm ? 1 : +(t % 1.1 < 0.6);
-        else if (ride > 1 && ride < 6.2) r = 1;
-        else if (ride >= 6.2 && ride < RIDE) g = 1;
         // The Austrian way: green blinks four times before it goes.
         else if (u < 7) g = 1;
         else if (u < 11) g = calm ? 1 : +((u - 7) % 1 > 0.5);
@@ -131,14 +180,18 @@ export default function standl(): Place {
         look,
         view: { phone: 44, desk: 34 },
         dice: { die: "enamel", skin: "#ffffff", felt: "#e8820e" },
+        wear: {
+            cup: [0.56, 0.55, 0.53],
+            die: [1.7, 1.7, 1.7],
+            stays: 0.4,
+            dry: 40,
+            film: [1.5, 1.53, 1.58]
+        },
         seats,
         async build(site: Site) {
             const { low } = site;
-            // The letters may come while the rest is being built. A slow line gets a plain typeface.
-            const letters = Promise.race([
-                fonts("family=Lilita+One", ["400 40px 'Lilita One'"]),
-                new Promise(r => setTimeout(r, 900))
-            ]);
+            // The letters come while the rest is being built.
+            const letters = fonts("family=Lilita+One", ["400 40px 'Lilita One'"]);
             look.environment = reflections(site, s => {
                 const box = (
                     c: string,
@@ -169,10 +222,10 @@ export default function standl(): Place {
                 box("#14171b", 1, 30, 30, 0, -7, 0);
             });
             await site.breathe();
-            ground = floor(low ? 512 : 1024, night);
+            ground = floor(low ? 512 : 1024, night, now);
             await site.breathe();
             await letters;
-            top = await steel(1024, site.breathe);
+            top = await steel(1024, site.breathe, now);
             const plate = new Mesh(
                 planar(new CircleGeometry(4.96, 96).rotateX(-Math.PI / 2), 5),
                 top.material
@@ -205,8 +258,10 @@ export default function standl(): Place {
                 );
             rim.castShadow = true;
             await site.breathe();
-            const mat = material(now),
-                house = new Mesh(merge([...stand(), ...trafficLight(5.85, -9.8), ...square()]), mat);
+            const mat = material(now);
+            house = new Mesh(merge(stand()), mat);
+            go = new Mesh(merge(trafficLight(0, 0)), mat);
+            yard = new Mesh(merge(square()), mat);
             await site.breathe();
             cab = new Mesh(taxi(), mat);
             cab.visible = false;
@@ -215,6 +270,8 @@ export default function standl(): Place {
             food.position.set(-0.74, 0, 4.2);
             food.scale.setScalar(0.92);
             food.rotation.y = 0.07;
+            air.plate.position.set(-0.85, 0.35, 4);
+            air.plate.rotation.x = -0.5;
             lamp.position.set(0.9, 12, -4.4);
             lamp.target.position.set(0, 0, 0.3);
             lamp.castShadow = true;
@@ -230,14 +287,18 @@ export default function standl(): Place {
                 rim,
                 ground.mesh,
                 house,
+                go,
+                yard,
                 cab,
                 snow.mesh,
-                air.mesh,
+                air.pot,
+                air.plate,
                 food,
                 paper,
                 pigeon.root
             );
             root.add(lamp, lamp.target, sky, street, beams, beams.target);
+            arrange(site);
             // For whoever cannot wait that long.
             site.shared["rare"] = (from = 0) => void (ride = from);
         },
@@ -252,20 +313,19 @@ export default function standl(): Place {
             settled(e) {
                 pigeon.wake(e.bust ? 1 : 0.55);
             },
-            async owed(e, ctx) {
+            owed(e) {
                 top.u.reach.value = e.from;
                 wiping = true;
                 flung = -1;
-                await ctx.clock.wait(200);
-                smear = 1;
             },
             async died(_, ctx) {
                 pigeon.flee();
-                await ctx.clock.wait(1500);
+                await ctx.clock.wait(950);
                 sounds?.start();
             }
         },
         update(dt, t, m, site) {
+            arrange(site);
             const p = m.power,
                 u = top.u,
                 f = ground.u;
@@ -295,19 +355,26 @@ export default function standl(): Place {
                 cab.position.set(at.x, GROUND, at.z);
                 cab.rotation.y = Math.atan2(dir.x, dir.z);
                 beam = smooth(0, 1.2, ride) * smooth(RIDE, RIDE - 1, ride);
-                now.blink.value = ride > 2.6 && ride < 9.8 && (calm || ride % 0.72 < 0.36) ? 1 : 0;
+                now.blink.value = ride > 2.2 && ride < 4.7 && (calm || ride % 0.72 < 0.36) ? 1 : 0;
                 const l = Math.hypot(at.x, at.z);
                 facing =
                     smooth(0.45, 0.97, (-at.x * dir.x - at.z * dir.z) / l) * beam * smooth(50, 26, l);
-                beams.position.set(at.x, 5, at.z);
+                // So low that it lights cards, cup and die, and hardly the table: that one knows about shadows.
+                beams.position.set(at.x, 0.9, at.z);
             }
-            beams.intensity = facing * 3.2;
+            beams.intensity = facing * 2.4;
             f.carOn.value = beam;
             f.car.value.set(at.x + dir.x * 2.5, GROUND + 0.9, at.z + dir.z * 2.5);
             f.dir.value.copy(dir);
             f.blink.value = now.blink.value * 0.5;
-            u.car.value.set(at.x, 2.2, at.z);
+            u.car.value.set(at.x + dir.x * 2.4, 2.6, at.z + dir.z * 2.4);
             u.carOn.value = facing;
+            if (facing) {
+                const cup = (site.shared["cup"] as { group: Object3D } | undefined)?.group.position,
+                    die = (site.shared["die"] as Object3D | undefined)?.position;
+                u.cup.value.set(cup?.x ?? 0, cup?.z ?? 0, cup ? Math.max(2.15, cup.y) : 0);
+                u.die.value.set(die?.x ?? 0, die?.z ?? 0, die ? die.y + 0.45 : 0);
+            }
 
             // ---- light ----
             const f_ = m.focus;
@@ -316,17 +383,21 @@ export default function standl(): Place {
             // From the front, so that the winner has a face.
             lamp.position.set(mix(0.9, -m.toward.x * 3.5, f_), 12, mix(-4.4, -m.toward.z * 3.5, f_));
             lamp.target.position.set(m.toward.x * 5.2 * f_, 0, mix(0.3, m.toward.z * 5.2, f_));
-            sky.intensity = 0.55 + 0.25 * p;
-            street.intensity = 1.25;
+            // The whole street hangs on the same fuse as the stand.
+            const city = (now.city.value = mix(1, 0.05, m.dark));
+            sky.intensity = (0.55 + 0.25 * p) * city;
+            street.intensity = 1.25 * city;
             const w = now.lamp.value;
-            f.go.value.setRGB(w.x + w.y, w.x * 0.1 + w.y * 0.42 + w.z * 0.85, w.z * 0.36);
-            u.go.value.set(w.x + w.y, w.x * 0.1 + w.y * 0.42 + w.z * 0.85, w.z * 0.36);
+            f.go.value.setRGB(w.x + w.y, w.x * 0.02 + w.y * 0.42 + w.z * 0.85, w.z * 0.36);
+            u.go.value.set(w.x + w.y, w.x * 0.02 + w.y * 0.42 + w.z * 0.85, w.z * 0.36);
             u.power.value = f.power.value = p;
             u.rods.value = f.rods.value = rods.value;
             u.heat.value = m.heat;
 
             // ---- the count ----
             u.n.value = clamp(m.count, 0, 15);
+            // The napkin only leaves something behind once it moves.
+            if (wiping && m.count < u.reach.value - 0.4) smear = 1;
             smear = Math.max(0, smear - dt * 0.3);
             u.smear.value = smear;
             if (wiping) {
@@ -370,8 +441,10 @@ export default function standl(): Place {
             air.u.t.value = calm ? 3 : t;
             air.u.much.value = 0.8 + 0.9 * m.heat;
             air.u.power.value = clamp(p);
+            air.u.rods.value = rods.value;
             snow.u.t.value = calm ? 1.3 : t;
             snow.u.power.value = clamp(p);
+            snow.u.city.value = city;
             snow.u.car.value = facing;
         },
         sound(ac, out) {

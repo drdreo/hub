@@ -40,9 +40,9 @@ float wide=n(vec2(s*2.6,3.)),fine=n(vec2(s*11.,8.)),hair=n(vec2(s*37.,1.)),milk=
 float k=clamp(wide*.62+fine*.24+hair*.1+(milk-.45)*.75,0.,1.);
 vec3 c=mix(vec3(.40,.105,.018),vec3(.90,.40,.085),smoothstep(.05,.42,k));
 c=mix(c,vec3(1.,.64,.25),smoothstep(.42,.95,k));
-float rust=smoothstep(.035,.0,abs(fbm(p*.8+q*2.+11.)-.5))*smoothstep(.35,.7,n(p*1.3+4.));
+float rust=(1.-smoothstep(.0,.035,abs(fbm(p*.8+q*2.+11.)-.5)))*smoothstep(.35,.7,n(p*1.3+4.));
 c*=1.-.5*rust*vec3(.55,.85,1.);
-float white=smoothstep(.03,.0,abs(fine-.5))*smoothstep(.5,.8,milk+.2);
+float white=(1.-smoothstep(.0,.03,abs(fine-.5)))*smoothstep(.5,.8,milk+.2);
 return c+white*vec3(.06,.07,.05);}
 /** Mahogany with the figure of a crotch cut: feathers from a middle line. */
 vec3 veneer(vec2 p){
@@ -242,16 +242,16 @@ float a=${RING.from.toFixed(6)}+i*step_;
 vec2 u=vec2(cos(a),sin(a)),q=vec2(dot(p,vec2(-u.y,u.x)),dot(p,u)-4.2);
 if(mod(i,2.)>.5)q.x=-q.x;
 vec3 pane=onyx(q*1.25+vec2(floor(i*.5)*3.7+2.,floor(i*.5)*5.1));
-if(i>9.5)pane=pow(pane,vec3(1.,1.5,1.7))*vec3(1.,.36,.2)+vec3(.03,0.,0.);
+if(i>9.5)pane=pow(max(pane,0.),vec3(1.,1.5,1.7))*vec3(1.,.36,.2)+vec3(.03,0.,0.);
 // Green marble, nearly black, so calm that a die is the only thing on it.
 float f=fbm(p*.7+3.),w=abs(fbm(p*.55+f*1.6+20.)-.5),w2=abs(fbm(p*1.5+f*2.+40.)-.5);
 vec3 mar=mix(vec3(.006,.016,.012),vec3(.011,.030,.022),smoothstep(.3,.7,fbm(p*2.2+f*3.)));
-mar+=vec3(.034,.060,.046)*(smoothstep(.016,0.,w)*.75*smoothstep(.4,.65,n(p*.8))+smoothstep(.012,0.,w2)*.3*smoothstep(.45,.7,n(p*1.1+9.)));
+mar+=vec3(.034,.060,.046)*((1.-smoothstep(0.,.016,w))*.75*smoothstep(.4,.65,n(p*.8))+(1.-smoothstep(0.,.012,w2))*.3*smoothstep(.45,.7,n(p*1.1+9.)));
 // Outside the ring the octagon is veneered in eight pieces.
 float o=atan(p.y,p.x)/.785398;vec2 z=vec2(fract(o)-.5,r);
 vec3 c=r>4.86?veneer(vec2(abs(z.x)*5.+floor(o+4.)*1.7,r*1.4)):mar;
 c=mix(c,pane,m.g);c=mix(c,vec3(.74,.50,.21),m.r);c=mix(c,vec3(.004),m.b);
-gl_FragColor=vec4(c,m.g);}`;
+gl_FragColor=vec4(max(c,0.),m.g);}`;
 /** g roughness, b metal, as three.js wants it. */
 export const TOP_GLOSS = `${PLACE}
 float ro=.2+.1*fbm(p*3.);ro=mix(ro,.12,m.g+m.b);ro=mix(ro,.3+.12*n(p*vec2(3.,60.)),m.r);
@@ -261,15 +261,15 @@ gl_FragColor=vec4(1.,ro,m.r*.92,1.);}`;
 /** A sheet of onyx, to be mirrored at its edges. */
 export const SHEET = `void main(){gl_FragColor=vec4(onyx(v*vec2(3.6,2.7)+vec2(31.,17.)),1.);}`;
 export const VENEER = `void main(){
-vec2 p=v*vec2(1.6,2.);float e=smoothstep(0.,.12,v.x)*smoothstep(1.,.88,v.x)*smoothstep(0.,.1,v.y)*smoothstep(1.,.9,v.y);
+vec2 p=v*vec2(1.6,2.);float e=smoothstep(0.,.12,v.x)*(1.-smoothstep(.88,1.,v.x))*smoothstep(0.,.1,v.y)*(1.-smoothstep(.9,1.,v.y));
 vec3 a=veneer(p+7.),b=veneer(vec2(1.6-p.x,2.-p.y)*.9+19.);gl_FragColor=vec4(mix(b,a,e),1.);}`;
 /** Eight by eight tiles, white and black, no two alike. */
 export const FLOOR = `void main(){
 vec2 t=v*8.,i=floor(t),f=t-i;float black=mod(i.x+i.y,2.);
 float a=h(i+3.)*6.28;mat2 m=mat2(cos(a),-sin(a),sin(a),cos(a));vec2 p=m*(f-.5)*1.6+i*7.7;
 float w=fbm(p*1.1),l=abs(fbm(p*1.2+w*2.4)-.5),l2=abs(fbm(p*2.7+w*1.7+9.)-.5);
-vec3 white=mix(vec3(.36,.35,.32),vec3(.22,.22,.21),smoothstep(.35,.7,w))-smoothstep(.03,0.,l)*vec3(.12,.115,.10)-smoothstep(.02,0.,l2)*.06;
-vec3 dark=vec3(.010,.013,.012)+smoothstep(.02,0.,l)*vec3(.10,.12,.11)*n(p*2.)+smoothstep(.012,0.,l2)*.03;
+vec3 white=mix(vec3(.36,.35,.32),vec3(.22,.22,.21),smoothstep(.35,.7,w))-(1.-smoothstep(0.,.03,l))*vec3(.12,.115,.10)-(1.-smoothstep(0.,.02,l2))*.06;
+vec3 dark=vec3(.010,.013,.012)+(1.-smoothstep(0.,.02,l))*vec3(.10,.12,.11)*n(p*2.)+(1.-smoothstep(0.,.012,l2))*.03;
 vec3 c=mix(white,dark,black)*(.86+.28*h(i+11.));
 float e=min(min(f.x,1.-f.x),min(f.y,1.-f.y));c*=mix(.35,1.,smoothstep(.006,.016,e));
-gl_FragColor=vec4(c,1.);}`;
+gl_FragColor=vec4(max(c,0.),1.);}`;

@@ -2,6 +2,7 @@
 import type { Color, Group, InstancedMesh, Texture } from "three";
 import type { ToneMappingMode } from "postprocessing";
 import type { Act, Ctx, View } from "../stage/act.ts";
+import type { Wear } from "./traces.ts";
 
 /** Colours of the controls, so that the buttons belong to the same place as the table. */
 export interface Colours {
@@ -28,6 +29,8 @@ export interface Look {
     fog: { color: Color; near: number; far: number } | null;
     environment: Texture | null;
     environmentIntensity?: number;
+    /** The house dims the reflections with the light. True: the place does that itself, every frame. */
+    steady?: boolean;
     bloom?: number;
     bloomThreshold?: number;
     vignette?: number;
@@ -63,6 +66,8 @@ export interface Place {
         /** Multiplies red leather. */ skin?: string;
         felt?: string;
     };
+    /** How the table takes the rings of the cup and the dents of the die. Without it: like plain wood. */
+    wear?: Wear;
     /** Room for 30 each. Origin where somebody sits, +Z towards the table. The house puts them round it. */
     seats?: InstancedMesh[];
     build(site: Site): void | Promise<void>;

@@ -160,24 +160,26 @@ export function bed(ac: BaseAudioContext, out: AudioNode): Bed {
             s.loop = true;
             f.type = "bandpass";
             f.Q.value = 0.5;
-            // Comes, brakes, waits for nobody, goes.
+            // Comes, brakes, waits for nobody, backs out, goes. The times are those of `drive`.
             f.frequency.setValueAtTime(420, t);
-            f.frequency.linearRampToValueAtTime(1300, t + 2.4);
-            f.frequency.linearRampToValueAtTime(300, t + 4);
-            f.frequency.setValueAtTime(300, t + 6.2);
-            f.frequency.linearRampToValueAtTime(1700, t + 9.2);
-            f.frequency.linearRampToValueAtTime(500, t + 13.3);
+            f.frequency.linearRampToValueAtTime(1300, t + 2);
+            f.frequency.linearRampToValueAtTime(300, t + 4.6);
+            f.frequency.setValueAtTime(300, t + 11);
+            f.frequency.linearRampToValueAtTime(1700, t + 12.8);
+            f.frequency.linearRampToValueAtTime(500, t + 15);
             g.gain.setValueAtTime(0, t);
-            g.gain.linearRampToValueAtTime(0.05, t + 2.2);
-            g.gain.linearRampToValueAtTime(0.004, t + 4);
-            g.gain.setValueAtTime(0.004, t + 6.2);
-            g.gain.linearRampToValueAtTime(0.085, t + 9.2);
-            g.gain.linearRampToValueAtTime(0, t + 13.3);
-            p.pan.setValueAtTime(0.6, t + 6);
-            p.pan.linearRampToValueAtTime(-0.7, t + 12.5);
+            g.gain.linearRampToValueAtTime(0.05, t + 1.8);
+            g.gain.linearRampToValueAtTime(0.004, t + 4.6);
+            g.gain.setValueAtTime(0.004, t + 8.4);
+            g.gain.linearRampToValueAtTime(0.016, t + 9.5);
+            g.gain.linearRampToValueAtTime(0.006, t + 10.8);
+            g.gain.linearRampToValueAtTime(0.085, t + 12.8);
+            g.gain.linearRampToValueAtTime(0, t + 15);
+            p.pan.setValueAtTime(0.6, t + 11);
+            p.pan.linearRampToValueAtTime(-0.7, t + 14.6);
             s.connect(f).connect(g).connect(p).connect(out);
             s.start(t);
-            s.stop(t + 13.4);
+            s.stop(t + 15.1);
             // A diesel, of course.
             for (const [hz, v] of [
                 [41, 0.05],
@@ -187,21 +189,23 @@ export function bed(ac: BaseAudioContext, out: AudioNode): Bed {
                     k = ac.createGain();
                 o.type = "triangle";
                 o.frequency.setValueAtTime(hz * 1.4, t);
-                o.frequency.linearRampToValueAtTime(hz, t + 4);
-                o.frequency.setValueAtTime(hz, t + 6.2);
-                o.frequency.linearRampToValueAtTime(hz * 1.7, t + 9);
+                o.frequency.linearRampToValueAtTime(hz, t + 4.6);
+                o.frequency.setValueAtTime(hz, t + 8.4);
+                o.frequency.linearRampToValueAtTime(hz * 1.2, t + 9.5);
+                o.frequency.linearRampToValueAtTime(hz, t + 10.8);
+                o.frequency.linearRampToValueAtTime(hz * 1.7, t + 12.8);
                 k.gain.setValueAtTime(0, t);
                 k.gain.linearRampToValueAtTime(v, t + 2.6);
-                k.gain.setValueAtTime(v, t + 9.2);
-                k.gain.linearRampToValueAtTime(0, t + 13.3);
+                k.gain.setValueAtTime(v, t + 12.6);
+                k.gain.linearRampToValueAtTime(0, t + 15);
                 o.connect(k).connect(p);
                 o.start(t);
-                o.stop(t + 13.4);
+                o.stop(t + 15.1);
                 all.push(o);
             }
             // And the indicator.
             for (let i = 0; i < 6; i++)
-                tone(t + 4.1 + i * 0.36, i % 2 ? 1500 : 1900, 1400, 0.02, 0.014);
+                tone(t + 2.2 + i * 0.36, i % 2 ? 1500 : 1900, 1400, 0.02, 0.014);
             all.push(s);
         },
         start() {

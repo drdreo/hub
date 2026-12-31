@@ -1,7 +1,7 @@
 /** Bottles, a coupe, a tumbler, ice, and what else stands about. */
 import {
+    BoxGeometry,
     BufferAttribute,
-    Color,
     DoubleSide,
     MeshStandardMaterial,
     ShaderMaterial,
@@ -9,33 +9,44 @@ import {
     type BufferGeometry
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { cyl, lathe, merge, mix, paint, put, rng } from "../kit.ts";
+import { cyl, lathe, merge, paint, put, rng } from "../kit.ts";
 import { WALL } from "./keeper.ts";
 
 /** Clear at the front, solid at the edge, as thin glass is. Highlights stay whole, however clear it is. */
 export const clear = () => {
     const m = new MeshStandardMaterial({
-        color: "#e9f1ea",
         roughness: 0.06,
         metalness: 0,
         transparent: true,
-        opacity: 0.07,
+        vertexColors: true,
         envMapIntensity: 2.6,
         side: DoubleSide,
         depthWrite: false
     });
     m.onBeforeCompile = s => {
-        s.fragmentShader = s.fragmentShader.replace(
+        s.vertexShader = `attribute float wet;varying float vWet;\n${s.vertexShader}`.replace(
+            "#include <begin_vertex>",
+            "#include <begin_vertex>\nvWet=wet;"
+        );
+        s.fragmentShader = `varying float vWet;\n${s.fragmentShader}`.replace(
             "#include <opaque_fragment>",
             `#include <opaque_fragment>
-float edge=1.-abs(dot(normalize(vViewPosition),normal));
+float edge=1.-min(1.,abs(dot(vViewPosition/max(1e-4,length(vViewPosition)),normal)));
 vec3 shine=reflectedLight.directSpecular+reflectedLight.indirectSpecular;
-float body=.03+edge*edge*edge*.7,bright=dot(shine,vec3(.333));
+float body=vWet>0.?min(vWet,1.):.03+edge*edge*edge*.7,bright=dot(shine,vec3(.333));
 gl_FragColor.a=clamp(body+bright,0.,1.);
-gl_FragColor.rgb=(shine+reflectedLight.indirectDiffuse*body+reflectedLight.directDiffuse*body)/max(.001,gl_FragColor.a);`
+gl_FragColor.rgb=max((shine+(reflectedLight.indirectDiffuse+reflectedLight.directDiffuse)*body)/max(.001,gl_FragColor.a),0.);`
         );
     };
     return m;
+};
+/** `k`: how much one sees of the drink itself. 0: it is glass. */
+const wet = (g: BufferGeometry, k: (r: number) => number, color = "#e9f1ea") => {
+    const p = g.getAttribute("position"),
+        a = new Float32Array(p.count);
+    for (let i = 0; i < a.length; i++) a[i] = k(Math.hypot(p.getX(i), p.getZ(i)));
+    g.setAttribute("wet", new BufferAttribute(a, 1));
+    return paint(g, color);
 };
 
 /** Everything that is lit through from behind: liquor. */
@@ -46,17 +57,17 @@ export const bottleMaterial = () =>
         vertexShader: `attribute float thick;varying vec3 c,n,e;varying float k,y;
 void main(){c=color;k=thick;y=position.y;vec4 w=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;e=-w.xyz;gl_Position=projectionMatrix*w;}`,
         fragmentShader: `varying vec3 c,n,e;varying float k,y;uniform float level,red,room;
-void main(){vec3 N=normalize(n),V=normalize(e);float f=max(0.,dot(N,V));
+void main(){vec3 N=n/max(1e-4,length(n)),V=e/max(1e-4,length(e));float f=clamp(dot(N,V),0.,1.);
 vec3 o;
 if(k>.5){// Light goes through the middle and gets lost in the walls. Above the liquor there is only glass.
-float full=smoothstep(.015,-.015,y-(k-10.)),core=smoothstep(.25,.95,f);
+float full=(1.-smoothstep(-.015,.015,y-(k-10.))),core=k>50.?.62+.38*f:smoothstep(.25,.95,f);
 vec3 q=mix(vec3(.34,.30,.2)+c*.25,c,full);
-o=q*mix(.10,1.,core*core)*level*vec3(1.75,1.35,.85);o*=1.-.55*smoothstep(.05,0.,abs(y-(k-10.)));
+o=q*mix(.10,1.,core*core)*level*vec3(1.75,1.35,.85);o*=1.-.55*(1.-smoothstep(0.,.05,abs(y-(k-10.))));
 o+=(q+.03)*vec3(1.7,.10,.03)*red*core;
 // The lamp on the post, all the way down the side.
 float s=dot(N.xz,normalize(vec2(-.62,.78)));o+=vec3(.95,.8,.56)*(smoothstep(.972,.992,s)*.34+smoothstep(.93,.96,dot(N.xz,normalize(vec2(.8,.6))))*.05)*level;}
 else{o=c*(.05+.34*max(0.,dot(N,normalize(vec3(-.5,.6,.6)))))*room+c*vec3(.30,.17,.07)*level*.4;}
-gl_FragColor=vec4(o,1.);}`
+gl_FragColor=vec4(max(o,0.),1.);}`
     });
 const thick = (g: BufferGeometry, k: number) => {
     g.setAttribute(
@@ -186,7 +197,7 @@ export function bottles() {
 }
 
 /** A coupe: a saucer on a stem. Its middle is at the origin. */
-export const coupe = () =>
+const saucer = () =>
     lathe(
         [
             [0, 0.02],
@@ -205,29 +216,34 @@ export const coupe = () =>
         ],
         40
     );
-export function martini() {
-    const drink = lathe(
-            [
-                [0, 0.715],
-                [0.22, 0.765],
-                [0.4, 0.9],
-                [0.44, 0.975],
-                [0, 0.975]
-            ],
-            32
-        ),
-        olive = new SphereGeometry(0.095, 16, 12);
-    return [
-        paint(drink, "#39422c"),
-        put(olive, 0.06, 0.99, 0.05, 0, 0, 0.5, "#5f7a22", 1.2, 1, 1),
-        put(new SphereGeometry(0.036, 10, 8), 0.15, 1.035, 0.05, 0, 0, 0, "#c02418"),
-        // A silver pick, leaning on the rim.
-        put(cyl(0.011, 0.011, 0.98, 6), 0.21, 1.075, 0.05, 0, 0, -1.2, "#d9d4c6")
-    ];
-}
+/** With a martini in it: next to nothing to see but its bright edge. */
+export const coupe = () =>
+    merge([
+        wet(saucer(), () => 0),
+        wet(
+            lathe(
+                [
+                    [0, 0.99],
+                    [0.3, 0.99],
+                    [0.415, 0.992],
+                    [0.43, 1],
+                    [0.452, 1.004]
+                ],
+                40
+            ),
+            r => (r > 0.42 ? 0.85 : 0.13),
+            "#f0e2b4"
+        )
+    ]);
+export const olive = () => [
+    put(new SphereGeometry(0.1, 16, 12), 0.06, 0.99, 0.05, 0, 0, 0.5, "#7d9a1e", 1.25, 1, 1),
+    put(new SphereGeometry(0.038, 10, 8), 0.17, 1.04, 0.05, 0, 0, 0, "#c02418"),
+    // A silver pick, leaning on the rim.
+    put(cyl(0.012, 0.012, 0.98, 6), 0.21, 1.075, 0.05, 0, 0, -1.2, "#d9d4c6")
+];
 /** Cut in eight, like everything here. */
-export const tumbler = () =>
-    lathe(
+export function tumbler() {
+    const g = lathe(
         [
             [0, 0.02],
             [0.33, 0],
@@ -238,37 +254,82 @@ export const tumbler = () =>
             [0, 0.1]
         ],
         8
-    );
+    ).toNonIndexed();
+    g.computeVertexNormals();
+    return wet(g, () => 0);
+}
 export const whisky = () => paint(cyl(0.355, 0.325, 0.3, 8), "#8a3a04").translate(0, 0.28, 0);
 export const ice = () => new RoundedBoxGeometry(0.3, 0.27, 0.29, 2, 0.05);
 
-/** A linen napkin, rolled and put through a ring. */
+/** A linen napkin, folded twice and pressed. The glass stands on it. */
 export function napkin() {
-    const g = lathe(
-            [
-                [0.02, -0.52],
-                [0.105, -0.55],
-                [0.12, -0.5],
-                [0.075, 0],
-                [0.13, 0.5],
-                [0.1, 0.56],
-                [0.03, 0.5]
-            ],
-            18
-        ),
-        p = g.getAttribute("position"),
-        c = new Float32Array(p.count * 3),
-        k = new Color();
-    for (let i = 0; i < p.count; i++) {
-        const a = Math.atan2(p.getX(i), p.getZ(i)),
-            // The end of the cloth winds round it.
-            turn = (((a / Math.PI / 2 + p.getY(i) * 0.6) % 1) + 1) % 1,
-            f = 1 + (turn - 0.5) * 0.22;
-        p.setXYZ(i, p.getX(i) * f, p.getY(i), p.getZ(i) * f);
-        k.set("#ece7da").multiplyScalar(mix(0.72, 1, turn));
-        c.set([k.r, k.g, k.b], i * 3);
+    const g: BufferGeometry[] = [];
+    // Four layers, none exactly on the next.
+    for (let i = 0; i < 4; i++)
+        g.push(
+            put(
+                new BoxGeometry(0.98, 0.012, 0.98),
+                (i % 2) * 0.012,
+                0.008 + i * 0.013,
+                i * -0.007,
+                0,
+                0.02 * (i % 3) - 0.02,
+                0,
+                i === 3 ? "#cfc8b8" : i % 2 ? "#8d8779" : "#b5ae9f"
+            )
+        );
+    // A line of thread along the hem.
+    for (const s of [-1, 1]) {
+        g.push(
+            put(new BoxGeometry(0.84, 0.003, 0.016), 0.012, 0.0545, s * 0.41 - 0.02, 0, 0, 0, "#2f5a41")
+        );
+        g.push(
+            put(
+                new BoxGeometry(0.016, 0.003, 0.84),
+                0.012 + s * 0.41,
+                0.0545,
+                -0.02,
+                0,
+                0,
+                0,
+                "#2f5a41"
+            )
+        );
     }
-    g.setAttribute("color", new BufferAttribute(c, 3));
-    g.computeVertexNormals();
-    return g.rotateX(Math.PI / 2);
+    return merge(g);
 }
+
+/** What the barkeeper sends along the counter. Lit from behind, like the bottles. */
+export const cocktail = () =>
+    thick(
+        paint(
+            lathe(
+                [
+                    [0, 0.01],
+                    [0.25, 0.01],
+                    [0.25, 0.03],
+                    [0.03, 0.05],
+                    [0.024, 0.48],
+                    [0.36, 0.94],
+                    [0.375, 0.94],
+                    [0.37, 0.95]
+                ],
+                28
+            ),
+            "#fff3d8"
+        ),
+        10
+    );
+/** A cone with its tip at the origin: made smaller, it is the same glass with less in it. */
+export const sip = () => {
+    const g = lathe(
+        [
+            [0, 0],
+            [0.325, 0.4],
+            [0.31, 0.405],
+            [0, 0.405]
+        ],
+        28
+    );
+    return thick(paint(g, "#ff2f1c"), 99);
+};

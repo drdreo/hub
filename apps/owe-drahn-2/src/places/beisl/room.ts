@@ -19,6 +19,30 @@ import { AT, WALL, WIN, BARS } from "./prints.ts";
 export const FLOOR = -2.7;
 type P3 = [number, number, number];
 
+/** A tube that gets thicker and thinner: bodies and angry tails. */
+const sausage = (pts: P3[], radii: number[], seg: number, sides: number) => {
+    const curve = new CatmullRomCurve3(pts.map(p => new Vector3(...p))),
+        g = new TubeGeometry(curve, seg, 1, sides),
+        p = g.getAttribute("position"),
+        c = new Vector3(),
+        v = new Vector3();
+    for (let i = 0; i <= seg; i++) {
+        curve.getPointAt(i / seg, c);
+        const at = (i / seg) * (radii.length - 1),
+            k = Math.min(radii.length - 2, Math.floor(at)),
+            // Round off both ends.
+            end = Math.sqrt(1 - Math.max(0, 1 - Math.min(i, seg - i) / 2.5) ** 2),
+            r = mix(radii[k]!, radii[k + 1]!, at - k) * Math.max(0.02, end);
+        for (let j = 0; j <= sides; j++) {
+            const n = i * (sides + 1) + j;
+            v.fromBufferAttribute(p, n).sub(c).multiplyScalar(r).add(c);
+            p.setXYZ(n, v.x, v.y, v.z);
+        }
+    }
+    g.computeVertexNormals();
+    return g;
+};
+
 const tube = (pts: P3[], r: number, seg: number, sides = 6, closed = false) =>
     new TubeGeometry(
         new CatmullRomCurve3(
@@ -685,7 +709,12 @@ export function room(low: boolean): Parts {
 
 /** The landlord's cat. He does what he wants, but he watches the game. Sits at the origin, looks to +Z. */
 export function cat() {
-    const fur = (g: BufferGeometry, white: (x: number, y: number, z: number) => number, k = 0) => {
+    const fur = (
+        g: BufferGeometry,
+        white: (x: number, y: number, z: number) => number,
+        k = 0,
+        side = false
+    ) => {
         // Ginger with darker rings, and a clean shirt.
         const p = g.getAttribute("position"),
             c = new Float32Array(p.count * 3);
@@ -693,7 +722,12 @@ export function cat() {
             const x = p.getX(i),
                 y = p.getY(i),
                 z = p.getZ(i),
-                s = smooth(0.1, 0.6, Math.sin(y * 21 + Math.sin(x * 9) * 0.8 + k)) * 0.62,
+                s =
+                    smooth(
+                        0.1,
+                        0.6,
+                        Math.sin((side ? x : y) * 21 + Math.sin((side ? y : x) * 9) * 0.8 + k)
+                    ) * 0.62,
                 w = white(x, y, z);
             c[i * 3] = mix(mix(0.5, 0.2, s), 0.66, w);
             c[i * 3 + 1] = mix(mix(0.17, 0.05, s), 0.56, w);
@@ -773,22 +807,150 @@ export function cat() {
         put(new SphereGeometry(0.045, 8, 6), 0, -0.02, 0.42, 0, 0, 0, "#b0564a")
     ];
     const eye = [-1, 1].flatMap(s => [
-        put(new SphereGeometry(0.075, 10, 8), s * 0.15, 0.07, 0.3, 0, s * 0.3, 0, "#c9d23a", 1, 1, 0.5),
+        put(
+            new SphereGeometry(0.08, 12, 8),
+            s * 0.15,
+            0.07,
+            0.288,
+            0,
+            s * 0.45,
+            0,
+            "#c9d23a",
+            1,
+            0.95,
+            0.34
+        ),
         put(
             new SphereGeometry(0.05, 8, 6),
-            s * 0.153,
+            s * 0.158,
             0.07,
-            0.33,
+            0.303,
             0,
-            s * 0.3,
+            s * 0.45,
             0,
             "#050504",
             0.42,
             1.2,
-            0.4
+            0.34
         )
     ]);
+    /** On all fours, side on. He gets up when it gets serious, and from thirteen he is twice as big. */
+    const up = (
+        spine: P3[],
+        fat: number[],
+        leg: number,
+        x: number,
+        tail: P3[],
+        brush: number[],
+        angry: boolean
+    ) => {
+        const g = [
+            fur(
+                sausage(spine, fat, 22, 14),
+                (_x, y) => smooth(spine[0]![1] - 0.12, spine[0]![1] - 0.26, y),
+                0,
+                true
+            ),
+            fur(sausage(tail, brush, 18, 9), none, 1)
+        ];
+        for (const [a, z] of [
+            [-x, 0.13],
+            [-x + 0.09, -0.13],
+            [x, 0.14],
+            [x - 0.1, -0.13]
+        ] as const) {
+            g.push(
+                fur(put(new CapsuleGeometry(0.085, leg - 0.17, 3, 9), a, leg / 2, z), (_x, y) =>
+                    smooth(0.26, 0.12, y)
+                )
+            );
+            g.push(
+                fur(
+                    put(
+                        new SphereGeometry(0.1, 9, 6),
+                        a - 0.04,
+                        0.06,
+                        z,
+                        0,
+                        0,
+                        0,
+                        undefined,
+                        1.3,
+                        0.62,
+                        1
+                    ),
+                    () => 1
+                )
+            );
+        }
+        if (angry) {
+            const c = new CatmullRomCurve3(spine.map(p => new Vector3(...p)));
+            for (let i = 0; i < 11; i++) {
+                const k = 0.1 + i * 0.08,
+                    p = c.getPointAt(k),
+                    t = c.getTangentAt(k),
+                    a = Math.atan2(t.y, t.x);
+                g.push(
+                    fur(
+                        put(
+                            new CylinderGeometry(0.004, 0.06, 0.24, 5),
+                            p.x - Math.sin(a) * 0.3,
+                            p.y + Math.cos(a) * 0.3,
+                            0,
+                            0,
+                            0,
+                            a - 0.25
+                        ),
+                        none,
+                        i
+                    )
+                );
+            }
+        }
+        return merge(g);
+    };
     return {
+        stand: up(
+            [
+                [-0.62, 0.9, 0],
+                [-0.3, 0.84, 0],
+                [0.15, 0.82, 0],
+                [0.62, 0.86, 0]
+            ],
+            [0.2, 0.27, 0.29, 0.24],
+            0.72,
+            0.45,
+            [
+                [0.55, 0.92, 0],
+                [0.82, 1.1, 0],
+                [0.86, 1.45, 0],
+                [0.72, 1.78, 0],
+                [0.82, 2, 0]
+            ],
+            [0.08, 0.08, 0.08, 0.07, 0.05],
+            false
+        ),
+        arch: up(
+            [
+                [-0.55, 0.82, 0],
+                [-0.32, 1.12, 0],
+                [0.02, 1.36, 0],
+                [0.34, 1.14, 0],
+                [0.5, 0.78, 0]
+            ],
+            [0.17, 0.25, 0.28, 0.26, 0.2],
+            0.86,
+            0.38,
+            [
+                [0.45, 0.92, 0],
+                [0.72, 1.12, 0],
+                [0.76, 1.55, 0],
+                [0.62, 2, 0],
+                [0.68, 2.3, 0]
+            ],
+            [0.09, 0.17, 0.22, 0.2, 0.05],
+            true
+        ),
         body: merge([
             fur(
                 body,
