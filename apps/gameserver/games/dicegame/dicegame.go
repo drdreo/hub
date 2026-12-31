@@ -151,7 +151,7 @@ func (g *DiceGame) CalculateScore(dice []int) (int, bool) {
 	// Check if all dice are used in valid combinations
 	valid := usedDiceCount == len(dice)
 
-	log.Info().Int("final_score", score).Bool("valid", valid).Msg("Final score calculation")
+	log.Debug().Int("final_score", score).Bool("valid", valid).Msg("Final score calculation")
 	return score, valid
 }
 
@@ -201,7 +201,6 @@ func removeRun(dice []int, start, end int) []int {
 }
 
 func (g *DiceGame) EndTurn(room interfaces.Room, state *GameState) {
-	log.Info().Str("currentPlayer", state.Players[state.CurrentTurn].Name).Msg("ending turn")
 	state.Busted = false
 	// Add turn score to player's total score
 	if player, exists := state.Players[state.CurrentTurn]; exists {
@@ -232,7 +231,7 @@ func (g *DiceGame) EndTurn(room interfaces.Room, state *GameState) {
 				next = player
 			}
 
-			log.Info().Msgf("Switching turn from %s to %s", state.CurrentTurn, next.ID)
+			log.Debug().Msg("switching turn")
 			state.CurrentTurn = next.ID
 			break
 		}

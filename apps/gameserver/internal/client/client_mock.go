@@ -30,7 +30,6 @@ func (m *ClientMock) Send(message *protocol.Response) error {
 
 	m.messages = append(m.messages, message)
 
-	log.Debug().Fields(message).Str("clientId", m.id).Msg("Send()")
 	return nil
 }
 

@@ -31,7 +31,6 @@ const Home = () => {
     // Request room list when connection is established
     useEffect(() => {
         if (connectionStatus === WebSocket.OPEN) {
-            console.log("Connection ready, requesting room list");
             dispatch(getRoomList());
         }
     }, [connectionStatus, dispatch]);
@@ -61,7 +60,6 @@ const Home = () => {
     // Navigate to game when successfully joined
     useEffect(() => {
         if (joinedRoom && roomId) {
-            console.log("Successfully joined room:", roomId);
             navigate(`/game/${roomId}`);
         }
     }, [joinedRoom, roomId, navigate]);
@@ -78,7 +76,6 @@ const Home = () => {
 
     const debouncedUpdateUsernameCallback = useCallback(
         debounce((uid, username) => {
-            console.log("Saving username:", username);
             firebase.userUpdate(uid, { username });
             // The database may have answered or the player signed out since the key press
             const { authUser } = store.getState().auth;

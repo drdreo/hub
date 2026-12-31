@@ -98,7 +98,6 @@ class FeedMessage extends Component {
                 msgContent = <GameOverMessage winner={message.winner} />;
                 break;
             case "SIDEBET_PROPOSED":
-                console.log("SIDEBET_PROPOSED", message);
                 msgContent = (
                     <SideBetProposedMessage
                         challenger={message.challenger}

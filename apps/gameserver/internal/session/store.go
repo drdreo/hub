@@ -90,8 +90,6 @@ func (s *Store) cleanupRoutine() {
 }
 
 func (s *Store) cleanup() {
-	log.Info().Msg("check expired sessions and cleanup")
-
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()

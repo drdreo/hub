@@ -6,6 +6,7 @@ import (
 	"gameserver/games/owe_drahn/utils"
 	"gameserver/internal/database/firestore"
 	"github.com/rs/zerolog/log"
+	"google.golang.org/grpc/status"
 
 	googlefirestore "cloud.google.com/go/firestore"
 )
@@ -34,10 +35,9 @@ func NewDatabaseService(db firestore.Database) *DatabaseService {
 
 // StoreGame stores a game in the database and updates player statistics
 func (s *DatabaseService) StoreGame(ctx context.Context, state models.DBGame) error {
-	log.Info().Msg("storing game state")
+	log.Debug().Msg("storing game state")
 	// Store the game
 	if err := s.db.Create(ctx, "games", state); err != nil {
-		log.Error().Err(err).Msg("failed to store game state")
 		return err
 	}
 
@@ -47,7 +47,8 @@ func (s *DatabaseService) StoreGame(ctx context.Context, state models.DBGame) er
 			continue
 		}
 		if err := s.updateUserStats(ctx, player, state); err != nil {
-			log.Error().Str("playerID", player.UID).Err(err).Msg("Failed to update player stats")
+			// Firestore errors can contain the full user document path.
+			log.Error().Str("code", status.Code(err).String()).Msg("failed to update player stats")
 		}
 	}
 
@@ -59,7 +60,7 @@ func (s *DatabaseService) GetUserStats(ctx context.Context, uid string) (*models
 	var user models.DBUser
 	err := s.db.Get(ctx, "users", uid, &user)
 	if err != nil {
-		log.Error().Msgf("Error getting player stats: %v", err)
+		log.Error().Str("code", status.Code(err).String()).Msg("failed to get player stats")
 		return nil, err
 	}
 
@@ -74,7 +75,6 @@ func (s *DatabaseService) updateUserStats(ctx context.Context, player *models.Fo
 	var user models.DBUser
 	err := s.db.Get(ctx, "users", uid, &user)
 	if err != nil {
-		log.Error().Str("uid", uid).Err(err).Msg("failed to get user document")
 		return err
 	}
 
@@ -84,9 +84,7 @@ func (s *DatabaseService) updateUserStats(ctx context.Context, player *models.Fo
 		{Path: "stats", Value: user.Stats},
 	}
 
-	log.Debug().Str("username", player.Username).Str("uid", uid).Msg("updating user stats ")
 	if err = s.db.Update(ctx, "users", uid, updates); err != nil {
-		log.Error().Err(err).Msg("failed to update user stats")
 		return err
 	}
 

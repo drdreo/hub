@@ -49,7 +49,12 @@ describe("seat token", () => {
             "reconnect",
             { clientId: "1", roomId: "room", token: "secret", takeOver: true }
         ]);
-        expect(JSON.stringify(log.mock.calls)).not.toContain("secret");
+        expect(log).not.toHaveBeenCalled();
+    });
+
+    it("keeps malformed message contents out of the console", () => {
+        connection.listeners.message({ data: "private-message-content" });
+        expect(console.error).toHaveBeenCalledWith("Error handling WebSocket message", "SyntaxError");
     });
 
     it("does not take the seat from another tab when it comes from the backup", () => {

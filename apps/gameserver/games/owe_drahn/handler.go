@@ -108,14 +108,14 @@ func (g *Game) OnClientLeave(client interfaces.Client, room interfaces.Room) {
 		return
 	}
 	if !state.Started {
-		log.Info().Str("clientID", client.ID()).Msg("game has not started yet. removing player")
+		log.Debug().Str("clientID", client.ID()).Msg("game has not started yet. removing player")
 		g.RemovePlayer(client.ID(), room)
 		g.startIfReady(room, state)
 	} else {
 		player.left = true
 		g.setAbsent(room, state, player)
 
-		log.Info().Str("clientID", client.ID()).Msg("Someone left")
+		log.Debug().Str("clientID", client.ID()).Msg("Someone left")
 		g.broadcastGameEvent(room, "playerLeft", interfaces.M{
 			"username": player.Name,
 		})
@@ -172,7 +172,7 @@ func (g *Game) OnClientReconnect(client interfaces.Client, room interfaces.Room,
 
 func (g *Game) HandleMessage(client interfaces.Client, room interfaces.Room, msgType string, payload []byte) error {
 	state := room.State().(*GameState)
-	log.Debug().Str("type", msgType).Bytes("payload", payload).Msg("handling message")
+	log.Debug().Str("type", msgType).Msg("handling message")
 
 	// Handle pre-game messages that don't require turn validation
 	switch msgType {

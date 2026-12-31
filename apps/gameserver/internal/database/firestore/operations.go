@@ -28,7 +28,7 @@ func (c *Client) Get(ctx context.Context, collection string, id string, dest any
 	doc, err := c.client.Collection(collection).Doc(id).Get(ctx)
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
-			return fmt.Errorf("document %s not found in collection %s", id, collection)
+			return status.Errorf(codes.NotFound, "document not found in collection %s", collection)
 		}
 		return fmt.Errorf("failed to get document %s from collection %s: %w", id, collection, err)
 	}
@@ -45,7 +45,7 @@ func (c *Client) Update(ctx context.Context, collection string, id string, updat
 	_, err := c.client.Collection(collection).Doc(id).Update(ctx, updates)
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
-			return fmt.Errorf("document %s not found in collection %s", id, collection)
+			return status.Errorf(codes.NotFound, "document not found in collection %s", collection)
 		}
 		return fmt.Errorf("failed to update document %s in collection %s: %w", id, collection, err)
 	}

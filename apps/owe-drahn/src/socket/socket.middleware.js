@@ -65,8 +65,6 @@ function handleJoinData(data) {
     setSessionData("token", data?.token);
 }
 
-const withoutToken = (key, value) => (key === "token" ? undefined : value);
-
 /**
  * Create socket middleware
  */
@@ -80,34 +78,25 @@ export function createSocketMiddleware() {
         });
 
         connectionManager.on("open", () => {
-            console.log("Socket connection opened");
             const state = store.getState();
 
             // Only attempt reconnection if we have stored session data
             if (state.socket.clientId && state.socket.roomId) {
-                console.log(
-                    "Attempting to reconnect with stored session:",
-                    state.socket.clientId,
-                    state.socket.roomId
-                );
                 store.dispatch(reconnect(state.socket.clientId, state.socket.roomId));
-            } else {
-                console.log("No stored session, waiting for join/handshake");
             }
         });
 
         connectionManager.on("message", event => {
             try {
                 const messages = JSON.parse(event.data);
-                console.log("Received messages:", JSON.parse(event.data, withoutToken));
 
                 // Handle multiple messages
                 messages.forEach(message => {
-                    console.log("message type:", message.type);
                     handleIncomingMessage(message, store);
                 });
             } catch (error) {
-                console.error("Error handling WebSocket message:", error);
+                // A JSON parse error can include part of the incoming message.
+                console.error("Error handling WebSocket message", error?.name);
             }
         });
 

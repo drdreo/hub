@@ -53,7 +53,7 @@ func (b *BotClient) Send(message *protocol.Response) error {
 
 	// For history keeping. Concerned about memory consumption
 	// b.messages = append(b.messages, message)
-	log.Debug().Fields(message).Str("clientId", b.id).Msgf("BotClient Receives(%s)", message.Type)
+	log.Debug().Str("clientId", b.id).Msgf("BotClient Receives(%s)", message.Type)
 
 	if message.Success == false {
 		log.Error().Str("err", message.Error).Str("clientId", b.id).Msg("bot received error")
@@ -66,7 +66,7 @@ func (b *BotClient) Send(message *protocol.Response) error {
 
 // SendMessage - sends a message FROM the bot
 func (b *BotClient) SendMessage(action string, data []byte) error {
-	log.Debug().Bytes("data", data).Str("clientId", b.id).Msgf("BotClient Sends(%s)", action)
+	log.Debug().Str("clientId", b.id).Msgf("BotClient Sends(%s)", action)
 
 	return b.gameRegistry.HandleMessage(b, action, data)
 }
@@ -104,7 +104,7 @@ func (b *BotClient) Close() {
 }
 
 func (b *BotClient) defaultMessageHandler(message *protocol.Response) {
-	log.Info().Str("botId", b.ID()).Msg("Default message handler (no action taken)")
+	log.Debug().Str("botId", b.ID()).Msg("Default message handler (no action taken)")
 }
 
 func (b *BotClient) SetMessageHandler(handler func(*protocol.Response)) {
