@@ -65,7 +65,8 @@ import {
     TAU,
     thread,
     wood
-} from "./kit.ts";
+} from "../../src/places/kit.ts";
+import { RING, seatSize } from "../../src/places/ring.ts";
 
 const SLOTS = 17,
     STEP = 0.27,
@@ -76,17 +77,6 @@ const SLOTS = 17,
 const riseAt = (c: number) => (c <= 15 ? c * STEP : 15 * STEP + (c - 15) * 1.55);
 
 const S3 = new Vector3();
-/** Seats shrink so that thirty fit round one table. */
-export const seatSize = (n: number) => (n > 8 ? Math.min(0.7, 19 / n) : n > 6 ? 0.78 : n > 4 ? 0.9 : 1);
-
-/** The still table: a ring that starts bottom left and climbs clockwise to bottom right, like a volume knob. */
-export const RING = {
-    from: (128 / 180) * Math.PI,
-    step: (284 / 180 / 15) * Math.PI,
-    out: 4.84,
-    /** Slots get deeper as it gets worse. */ inner: (n: number) => 4.02 - 0.5 * clamp(n / 15),
-    at: (n: number) => (128 / 180) * Math.PI + n * ((284 / 180 / 15) * Math.PI)
-};
 
 function tableTop(px: number, still = false) {
     const s = new Slab(px, px),
@@ -475,10 +465,7 @@ export function spindel(
         const { stage } = ctx,
             { scene } = stage,
             low = stage.quality === "low";
-        await fonts("family=Grenze+Gotisch:wght@700;900", [
-            "900 40px 'Grenze Gotisch'",
-            "700 40px 'Grenze Gotisch'"
-        ]);
+        await fonts("900 40px 'Grenze Gotisch'", "700 40px 'Grenze Gotisch'");
         stage.bloom.intensity = 0.55;
         stage.bloom.luminanceMaterial.threshold = 1.05;
         stage.vignette.darkness = 0.5;

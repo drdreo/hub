@@ -12,29 +12,32 @@ import {
     MeshStandardMaterial,
     PlaneGeometry,
     Quaternion,
-    SRGBColorSpace,
     TorusGeometry,
     Vector2,
     Vector3,
     type DirectionalLight
 } from "three";
-import { bustChance } from "../../src/game/engine.ts";
+import { bustChance, LIMIT } from "../../src/game/engine.ts";
+import { aside, type Project } from "../../src/moments/aside.ts";
+import { arrive, BEATS } from "../../src/moments/beats.ts";
 import type { Act, Ctx } from "../../src/stage/act.ts";
 import { ease } from "../../src/stage/clock.ts";
-import { STRIKES, strike } from "./audio.ts";
+import { Traces, type Wear } from "../../src/places/traces.ts";
+import { STRIKES, strike } from "../../src/stage/audio.ts";
 import { flat } from "./flat.ts";
-import { calm, framing, Hand, hint, Pawns, Playback, seatTurn, V } from "./kit.ts";
+import { calm, framing, Hand, Pawns, Playback, seatTurn, V } from "./kit.ts";
 import {
     bake,
+    BONE_PAINT,
     canvas,
     clamp,
     contactShadow,
     dieGeometry,
     dieMaterial,
     Dust,
+    ENAMEL_PAINT,
     fbm,
     light,
-    Marks,
     mix,
     OAK_PAINT,
     smooth,
@@ -121,22 +124,6 @@ export const larchWorld = (): Act => ({
     }
 });
 
-/** The ring a wet cup leaves on scrubbed wood. */
-function ringTexture() {
-    const [c, g] = canvas(256, 256),
-        r = mulberry(3);
-    for (let i = 0; i < 260; i++) {
-        const a = (i / 260) * 6.283;
-        g.strokeStyle = `rgba(74,38,18,${0.25 + r() * 0.5})`;
-        g.lineWidth = 2 + r() * 5;
-        g.beginPath();
-        g.arc(128, 128, 116 + r() * 3, a, a + 0.05 + r() * 0.06);
-        g.stroke();
-    }
-    const t = new CanvasTexture(c);
-    t.colorSpace = SRGBColorSpace;
-    return t;
-}
 function blobTexture() {
     const [c, g] = canvas(128, 128),
         m = g.createRadialGradient(64, 64, 20, 64, 64, 64);
@@ -264,7 +251,13 @@ export interface CupHost {
     /** How far out it stands and rolls. Smaller leaves the rim of the table free. */ reach?: number;
     /** 0..1: how much the camera follows a risky roll. */ push?: number;
     /** The host frames the table. */ framed?: boolean;
-    hint?: string;
+}
+/** What other acts may do with the cup. In `shared.cup`, treat as optional. */
+export interface CupHandle {
+    group: Group;
+    /** Shakes itself once, to show how it is done. Ends early when somebody really takes it. */
+    demo(ms: number): Promise<void>;
+    /** Somebody holds it, or it is on the move. */ taken(): boolean;
 }
 export function cupDice(o: CupHost = {}): Act {
     const reach = o.reach ?? 3.35,
@@ -277,16 +270,24 @@ export function cupDice(o: CupHost = {}): Act {
         if (o.dim) o.dim(i / FULL);
         else key.intensity = i;
     };
+    /** The light over a while, unless something else happens to the table meanwhile. */
+    const fade = (ctx: Ctx, ms: number, from: number, to: number) => {
+        const my = run;
+        return ctx.clock.tween(ms, k => my === run && glow(mix(from, to, k)));
+    };
     const joy = { value: 0 },
         die = new Group(),
         cup = new Group();
     let hand: Hand,
         pawns: Pawns,
         dust: Dust,
-        rings: Marks,
+        traces: Traces,
         shade: ReturnType<typeof contactShadow>,
         blob: Mesh<PlaneGeometry, MeshBasicMaterial>,
-        help: (hide: boolean) => void,
+        /** Showing off, or jumping after a tap: seconds since it began and how long it takes. */
+        demo: { t: number; s: number; done: () => void } | null = null,
+        hop: { t: number; s: number } | null = null,
+        tapped = -9,
         frame: () => void,
         /** The die rides along in the cup. */ inside = true,
         play: Playback | null = null,
@@ -311,6 +312,9 @@ export function cupDice(o: CupHost = {}): Act {
         } | null = null,
         power = 0,
         busy = false;
+    /** Leans it to the side, as seen on the screen. */
+    const tilt = (q: Quaternion, a: number) =>
+        q.premultiply(new Quaternion().setFromAxisAngle(V(0, 0, 1), a));
     const upright = (yaw = 0) => new Quaternion().setFromAxisAngle(UP, yaw).multiply(HALF);
     /** Standing on its foot by a seat, ready to grab. The origin is the mouth, so it is up in the air. */
     const parked = (ctx: Ctx, id: string) =>
@@ -328,7 +332,7 @@ export function cupDice(o: CupHost = {}): Act {
             0.2 + p * 0.16,
             MOUTH
         );
-        rings.add(at.x, at.z, Math.random() * 6, MOUTH * 2.2, MOUTH * 2.2);
+        traces.cup(at, MOUTH, p);
         pawns.jolt(at, 1.6 + p * 2.6);
         if (!calm) {
             ctx.rig.punch(V(0, -(0.16 + p * 0.3), 0));
@@ -341,11 +345,51 @@ export function cupDice(o: CupHost = {}): Act {
         const p = clamp((h.j - 1) / 20),
             out = at.clone().sub(spot).setY(0);
         strike(h.wall ? STRIKES.leather : STRIKES.rattle, 0.15 + p * 0.6, at.x / 6);
+        if (!h.wall && p > 0.12) traces.nick(at, p);
         if (calm) return;
         if (h.wall) nudgeV.addScaledVector(out.normalize(), 0.7 + p * 3);
         rockV.add(V(out.z, 0, -out.x).multiplyScalar(0.8 + p * 2.6));
         if (mine) navigator.vibrate?.(Math.round(3 + p * 10));
     };
+    /** The nearest free spot from which it hides nothing of the die, now and when the camera is back home. */
+    function beside(ctx: Ctx, bust: boolean) {
+        const { camera, el } = ctx.stage,
+            up = bust ? 2.7 : TALL;
+        if (!o.reach) {
+            const s = spot.clone().add(V(spot.x > 0.6 ? -2.5 : 2.5, 0, -0.5)),
+                l = Math.hypot(s.x, s.z) / (reach + 0.35);
+            return (l > 1 ? s.divideScalar(l) : s).setY(up);
+        }
+        const see =
+                (cam: typeof camera): Project =>
+                (x, y, z) => {
+                    const v = V(x, y, z).project(cam);
+                    return {
+                        x: ((v.x + 1) / 2) * el.clientWidth,
+                        y: ((1 - v.y) / 2) * el.clientHeight
+                    };
+                },
+            // Where the camera goes after the close-up. The rig keeps a phone further away than asked for.
+            { pos, look, home: rest } = ctx.rig,
+            far = camera.position.distanceTo(look) / pos.distanceTo(look),
+            home = camera.clone();
+        home.position.copy(rest.look).addScaledVector(rest.pos.clone().sub(rest.look), far);
+        home.fov = rest.fov ?? home.fov;
+        home.lookAt(rest.look);
+        home.updateProjectionMatrix();
+        home.updateMatrixWorld();
+        const s = aside({
+            die: { x: die.position.x, z: die.position.z },
+            views: [see(camera), see(home)],
+            reach,
+            r: MOUTH + 0.05,
+            low: bust ? 2.3 : 0,
+            high: bust ? 2.7 + TALL : TALL,
+            // My own life die.
+            keep: [{ x: 1.62, z: 4.12 }]
+        });
+        return V(s.x, up, s.z);
+    }
     async function roll(id: string, e: Roll, ctx: Ctx) {
         busy = true;
         const my = ++run,
@@ -357,6 +401,8 @@ export function cupDice(o: CupHost = {}): Act {
             held = !!hand.hold,
             s = cupSpot(e.throw);
         const dead = () => my !== run;
+        // Somebody was very quick after a death: the light has to come back all the same.
+        if (level < FULL) void fade(ctx, 200, level, FULL);
         spot = V(s[0], 0, s[1])
             .multiplyScalar(shrink ** 1.6)
             .applyQuaternion(turn);
@@ -419,7 +465,7 @@ export function cupDice(o: CupHost = {}): Act {
                 beats.breath + beats.peek * 0.6,
                 ease.inOut
             );
-            void ctx.clock.tween(beats.breath, k => glow(mix(FULL, FULL * (1 - 0.45 * r), k)));
+            void fade(ctx, beats.breath, FULL, FULL * (1 - 0.45 * r));
         }
         // Held breath. The thrower may take the cup and lift at their own pace, up to the deadline.
         const b = (breath = { id, lift: 0, y0: 0, from: 0, sent: 0, open: r > 0 }),
@@ -449,27 +495,22 @@ export function cupDice(o: CupHost = {}): Act {
         die.position.add(spot);
         die.quaternion.multiply(label);
         die.quaternion.copy(flat(die.quaternion));
+        // The edge that lies flattest says how it is turned.
+        const side = [V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)]
+            .map(v => v.applyQuaternion(die.quaternion))
+            .sort((x, y) => Math.abs(x.y) - Math.abs(y.y))[0]!;
+        traces.print(die.position, -Math.atan2(side.z, side.x), S, 7 - e.die, hard);
         play = null;
         // And off.
         const a0 = base.p.clone(),
             aq = base.q.clone(),
-            // Beside the die as the camera sees it, never in front of it.
-            stand = (
-                o.reach
-                    ? // In front and to the side: a cup is tall, and behind the die it would cover the rim.
-                      V(spot.x > 0.2 ? -0.72 : 0.72, 0, 0.42).multiplyScalar(reach)
-                    : spot.clone().add(V(spot.x > 0.6 ? -2.5 : 2.5, 0, -0.5))
-            ).setY(e.bust ? 2.7 : TALL),
-            l = Math.hypot(stand.x, stand.z);
-        const far2 = o.reach ? reach - 0.1 : reach + 0.35;
-        if (l > far2) stand.setX((stand.x * far2) / l).setZ((stand.z * far2) / l);
+            stand = beside(ctx, e.bust);
         strike(STRIKES.whoosh, 0.35);
         const open = new Quaternion().setFromAxisAngle(axis, -1.3).multiply(down),
             endQ = e.bust
                 ? new Quaternion().setFromAxisAngle(axis, -0.55).multiply(down)
                 : upright(e.throw.spin);
-        if (r > 0)
-            void ctx.clock.tween(260, k => glow(mix(FULL * (1 - 0.45 * r), e.bust ? 2.2 : FULL, k)));
+        if (r > 0) void fade(ctx, 260, FULL * (1 - 0.45 * r), e.bust ? 2.2 : FULL);
         const flight = ctx.clock.tween(
             beats.lift + 130,
             k => {
@@ -495,6 +536,9 @@ export function cupDice(o: CupHost = {}): Act {
             r = bustChance(e.before);
         if (e.bust) await lid(ctx);
         else if (e.die === 3) await free(ctx);
+        // On fifteen the camera holds its breath as well, until the bell is quiet.
+        else if (e.before + e.die === LIMIT && o.reach)
+            await ctx.clock.wait(arrive(e.before, LIMIT) + BEATS.fifteen);
         else await ctx.clock.wait(210 + r * 260);
         if (my === run && r > 0) void ctx.rig.release(600);
     }
@@ -504,7 +548,7 @@ export function cupDice(o: CupHost = {}): Act {
             q0 = base.q.clone(),
             p0 = base.p.clone(),
             up = spot.clone().setY(3.3);
-        await ctx.clock.wait(330);
+        await ctx.clock.wait(BEATS.lid - 230);
         if (my !== run) return;
         await ctx.clock.tween(130, k => {
             if (my !== run) return;
@@ -516,14 +560,11 @@ export function cupDice(o: CupHost = {}): Act {
         thump(ctx, spot, 1, false);
         strike(STRIKES.crack, 0.7, spot.x / 6);
         dust.chips(spot.clone().setY(0.05), 26, 6, 0.09, SHAVE);
-        const i = level;
-        void ctx.clock
-            .tween(70, k => glow(mix(i, 0.7, k)))
-            .then(async () => {
-                await ctx.clock.wait(650);
-                await ctx.clock.tween(900, k => glow(mix(0.7, FULL, k)));
-            });
-        await ctx.clock.wait(180);
+        void fade(ctx, 70, level, 0.7).then(async () => {
+            await ctx.clock.wait(450);
+            if (my === run) await fade(ctx, 600, 0.7, FULL);
+        });
+        await ctx.clock.wait(100);
     }
     /** A free 3: the die hops for joy and the cup takes a bow. */
     async function free(ctx: Ctx) {
@@ -555,6 +596,8 @@ export function cupDice(o: CupHost = {}): Act {
     /** The die drops into the cup and both go to whoever is next. */
     function goTo(ctx: Ctx, id: string, ms = 420) {
         busy = false;
+        // Pushed over here by hand already.
+        if (inside && !carry && base.p.distanceTo(parked(ctx, id)) < 0.8) return;
         carry = { from: base.p.clone(), q: base.q.clone(), to: parked(ctx, id), t: 0, ms };
         if (!inside) {
             const p0 = die.position.clone(),
@@ -576,6 +619,75 @@ export function cupDice(o: CupHost = {}): Act {
                 });
         }
     }
+    /** Straight across the table on its foot, at whoever has to go now, and into the edge in front of them. */
+    async function shove(ctx: Ctx, id: string) {
+        if (!inside) return goTo(ctx, id, BEATS.bump);
+        const my = run,
+            from = base.p.clone().setY(TALL),
+            to = parked(ctx, id),
+            still = () => my === run && !hand.hold,
+            way = to.clone().sub(from),
+            far = way.length(),
+            dir = way.clone().normalize(),
+            tip = new Quaternion(),
+            axis = V(dir.z, 0, -dir.x),
+            stand = (at: Vector3, lean: number) => {
+                base.p.copy(at);
+                base.q.copy(upright()).premultiply(tip.setFromAxisAngle(axis, lean));
+            };
+        carry = null;
+        strike(STRIKES.scrape, clamp(0.45 + far * 0.1), from.x / 6);
+        await ctx.clock.tween(
+            BEATS.bump,
+            k => still() && stand(from.clone().lerp(to, k), calm ? 0 : -0.1 * Math.sin(k * Math.PI)),
+            // A short run-up, then it flies until the edge stops it.
+            k => (k < 0.2 ? 2.5 * k * k : 0.1 + (k - 0.2) * 1.125)
+        );
+        if (!still()) return;
+        strike(STRIKES.leather, 0.9, to.x / 6);
+        strike(STRIKES.slam, 0.55, to.x / 6);
+        strike(STRIKES.rattle, 0.6, to.x / 6, 0.06);
+        dust.ring(to.clone().setY(0.03), 14, 3, 0.22, 0.45, new Color("#e4cfa6"), 0.16, BASE);
+        const mine = id === ctx.me();
+        if (!calm) {
+            ctx.rig.punch(dir.clone().multiplyScalar(mine ? -0.5 : -0.18));
+            if (mine) ctx.rig.shake(0.3);
+        }
+        const past = to.clone().addScaledVector(dir, 0.34);
+        void ctx.clock.tween(
+            300,
+            k => {
+                if (!still() || busy || carry) return;
+                const s = Math.sin(Math.min(1, k * 1.25) * Math.PI) * (1 - k * 0.5);
+                stand(to.clone().lerp(past, s), calm ? 0 : 0.16 * s);
+            },
+            ease.linear
+        );
+    }
+    /** Somebody touched it: it jumps, and you hear that there is a die in it. */
+    function jump() {
+        if (busy || carry || hop) return;
+        hop = { t: 0, s: 0.42 };
+        const pan = base.p.x / 6;
+        strike(STRIKES.leather, 0.3, pan);
+        strike(STRIKES.rattle, 0.6, pan);
+        strike(STRIKES.rattle, 0.4, pan, 0.12);
+        strike(STRIKES.rattle, 0.5, pan, 0.3);
+        strike(STRIKES.leather, 0.35, pan, 0.3);
+    }
+    const stopDemo = () => {
+        demo?.done();
+        demo = null;
+    };
+    const handle: CupHandle = {
+        group: cup,
+        demo: ms =>
+            new Promise(done => {
+                stopDemo();
+                demo = { t: 0, s: ms / 1000, done };
+            }),
+        taken: () => busy || !!hand.hold || !!carry || !inside
+    };
     return {
         name: "dice-cup",
         init(ctx) {
@@ -587,7 +699,21 @@ export function cupDice(o: CupHost = {}): Act {
             body.castShadow = body.receiveShadow = true;
             die.add(body);
             die.quaternion.setFromEuler(new Euler(0, 0.4, 0));
-            cup.add(cupModel(high));
+            const model = cupModel(high),
+                [skin, felt] = model.children as Mesh<LatheGeometry, MeshStandardMaterial>[];
+            cup.add(model);
+            // Every place has its own table, and the die has to stand out on it.
+            const paints = { oak: OAK_PAINT, bone: BONE_PAINT, enamel: ENAMEL_PAINT };
+            ctx.shared.dressDice = (
+                d: { die: keyof typeof paints; skin?: string; felt?: string },
+                wear?: Wear
+            ) => {
+                traces.dress(wear);
+                body.material.dispose();
+                body.material = dieMaterial(S, paints[d.die], { joy }, 0.15);
+                skin!.material.color.set(d.skin ?? "#ffffff");
+                felt!.material.color.set(d.felt ?? "#1f5a45");
+            };
             base.p.set(0, TALL, 0);
             base.q.copy(upright());
             shade = contactShadow(S, 0.9, "#1a0b04");
@@ -603,10 +729,11 @@ export function cupDice(o: CupHost = {}): Act {
             blob.position.y = 0.008;
             blob.renderOrder = 2;
             dust = new Dust(high ? 420 : 180, ctx.stage);
-            rings = new Marks(high ? 40 : 24, ringTexture(), 0.6, 0.003, 5);
+            traces = new Traces(!high);
             pawns = new Pawns(ctx);
-            ctx.stage.scene.add(die, cup, shade.mesh, blob, dust.points, rings.mesh);
+            ctx.stage.scene.add(die, cup, shade.mesh, blob, dust.points, traces.root);
             ctx.shared.die = die;
+            ctx.shared.cup = handle;
             hand = new Hand(ctx, {
                 target: () => cup.position.clone().setY(cup.position.y - 0.9),
                 y: 1.6,
@@ -617,6 +744,17 @@ export function cupDice(o: CupHost = {}): Act {
                     strike(STRIKES.leather, 0.12);
                 },
                 drop: h => goTo(ctx, h.id, 220),
+                tap(h) {
+                    const again = h.mine && ctx.clock.t - tapped < 1.5;
+                    tapped = again ? -9 : ctx.clock.t;
+                    if (again) return true;
+                    // The hand had begun to pull.
+                    base.p.copy(parked(ctx, h.id));
+                    base.q.copy(upright());
+                    jump();
+                    return false;
+                },
+                poke: () => inside && !hand.hold && jump(),
                 read(tr, h) {
                     const now = tr.pts[tr.pts.length - 1]!,
                         old = tr.pts.find(p => tr.now - p.t < 0.1) ?? now,
@@ -679,16 +817,14 @@ export function cupDice(o: CupHost = {}): Act {
             });
             frame = o.framed ? () => undefined : framing(ctx);
             frame();
-            help = hint(ctx, o.hint ?? "Grab the cup. Shake. Let go.", hand, () =>
-                cup.position.clone().add(o.reach ? V(0, 0.5, -1.9) : V(0, -TALL - 0.2, 0.9))
-            );
         },
         sync(view, ctx) {
             run++;
             busy = false;
             play?.stop();
             play = null;
-            carry = breath = null;
+            carry = breath = hop = null;
+            stopDemo();
             inside = true;
             hand.cancel();
             joy.value = 0;
@@ -699,8 +835,8 @@ export function cupDice(o: CupHost = {}): Act {
         on: {
             rolled: (e, ctx) => roll(e.id, e, ctx),
             settled: (e, ctx) => settled(e, ctx),
-            started: () => rings.clear(),
             reset: () => void (busy = false),
+            chose: (e, ctx) => shove(ctx, e.target),
             turn: (e, ctx) => goTo(ctx, e.id)
         },
         signal(from, kind, data: any, ctx) {
@@ -712,7 +848,10 @@ export function cupDice(o: CupHost = {}): Act {
             frame();
             hand.locked = busy;
             hand.update(dt, t);
+            traces.tick(t);
             const h = hand.hold;
+            if (demo && (h || busy)) stopDemo();
+            if (h || busy) hop = null;
             if (h) {
                 // The hand holds it by the belly: it lags behind and swings.
                 const goal = h.at.clone().setY(h.at.y + 1.25),
@@ -764,6 +903,39 @@ export function cupDice(o: CupHost = {}): Act {
             }
             cup.position.copy(base.p).add(nudge);
             cup.quaternion.copy(base.q);
+            if (hop) {
+                hop.t += dt;
+                const k = hop.t / hop.s,
+                    // One real jump and a small one after it.
+                    y =
+                        k < 0.7
+                            ? Math.sin((k / 0.7) * Math.PI)
+                            : 0.25 * Math.sin(((k - 0.7) / 0.3) * Math.PI);
+                if (k >= 1) hop = null;
+                else if (!calm) {
+                    cup.position.y += y * 0.55;
+                    tilt(cup.quaternion, Math.sin(k * 14) * 0.13 * (1 - k));
+                    rattle.set(Math.sin(k * 31), 1, Math.cos(k * 27)).multiplyScalar(0.5 * y);
+                }
+            }
+            if (demo) {
+                demo.t += dt;
+                const k = demo.t / demo.s;
+                if (k >= 1) stopDemo();
+                else {
+                    // Up, three shakes, down again.
+                    const up = smooth(0, 0.2, k) * (1 - smooth(0.82, 1, k)),
+                        swing =
+                            Math.sin(demo.t * 17) * smooth(0.18, 0.3, k) * (1 - smooth(0.68, 0.8, k));
+                    cup.position.y += up * 0.9;
+                    cup.position.x += swing * 0.42;
+                    tilt(cup.quaternion, -swing * 0.24);
+                    if (Math.abs(swing) > 0.5 && Math.random() < dt * 22) {
+                        strike(STRIKES.rattle, 0.4, cup.position.x / 6);
+                        rattle.set(Math.random() - 0.5, Math.random(), Math.random() - 0.5);
+                    }
+                }
+            }
             const lean = rock.length();
             if (lean > 1e-4 && !inside)
                 cup.quaternion.premultiply(
@@ -806,7 +978,6 @@ export function cupDice(o: CupHost = {}): Act {
             shade.update(die);
             dust.update(dt);
             pawns.update(dt);
-            help(busy);
         }
     };
 }

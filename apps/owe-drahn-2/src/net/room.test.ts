@@ -129,3 +129,170 @@ it("asks everybody again after a new stake", () => {
     room.message("b", { t: "stake", amount: 50 });
     expect(room.state.players.map(p => p.ready)).toEqual([false, true, false]);
 });
+
+/** Everybody but the last one dies. */
+const finish = () => {
+    while (room.state.phase === "playing") {
+        room.state.total = 15;
+        room.message(room.state.turn!, { t: "roll" });
+    }
+};
+const ready = (...ids: string[]) => ids.forEach(id => room.message(id, { t: "ready", ready: true }));
+const events = () => {
+    const m = sent.at(-1)!.msg;
+    return m.t === "update" ? m.events : [];
+};
+
+it("starts the next round as soon as all are in, and does not reset it later", () => {
+    start("a", "b");
+    finish();
+    ready("a");
+    expect(room.state.phase).toBe("over");
+    ready("b");
+    expect(events().map(e => e.type)).toEqual(["readied", "started", "turn"]);
+    expect([room.state.round, room.timers.reset]).toEqual([2, null]);
+});
+it("needs only the person at a table with bots", () => {
+    room.connect("a", "a");
+    room.message("a", { t: "addBot" });
+    ready("a");
+    finish();
+    expect(room.state.players.map(p => p.ready)).toEqual([false, true]);
+    ready("a");
+    expect([room.state.phase, room.state.round]).toEqual(["playing", 2]);
+});
+it("keeps who is in when the time after a round is up", () => {
+    start("a", "b", "c");
+    finish();
+    ready("a", "c");
+    next();
+    expect(room.state.phase).toBe("lobby");
+    expect(room.state.players.map(p => p.ready)).toEqual([true, false, true]);
+    ready("b");
+    expect([room.state.phase, room.state.round]).toEqual(["playing", 2]);
+});
+it("neither waits for whoever is away after a round nor throws them out", () => {
+    start("a", "b", "c");
+    room.disconnect("a");
+    finish();
+    ready("b", "c");
+    expect([room.state.phase, room.state.round]).toEqual(["playing", 2]);
+    expect(seat("a")).toMatchObject({ connected: false, lives: 6 });
+
+    finish();
+    now += RoomCore.LOBBY_GRACE_MS - 1; // their time in a lobby would nearly be up
+    room.timers.reset = now;
+    room.tick();
+    expect(room.state.phase).toBe("lobby");
+    now += RoomCore.LOBBY_GRACE_MS - 1;
+    room.tick();
+    expect(seat("a")).toMatchObject({ connected: false, ready: true });
+    ready("b", "c");
+    expect([room.state.phase, room.state.round, room.state.players.length]).toEqual(["playing", 3, 3]);
+});
+it("tells the screens who slept through their turn", () => {
+    start("a", "b");
+    expect(room.timers.turn! - room.timers.from).toBe(30_000);
+    next();
+    expect(events()[0]).toMatchObject({ type: "rolled", id: "a", slept: true });
+    room.message("b", { t: "roll" });
+    expect(events()[0]).not.toHaveProperty("slept");
+    room.state.total = 14;
+    next();
+    expect(events()[0]).toMatchObject({ type: "owed", id: "a", slept: true });
+    expect(room.timers.turn! - room.timers.from).toBe(5000);
+    const at = room.timers.turn;
+    room.disconnect("a");
+    room.connect("a", "a");
+    expect(room.timers.turn).toBe(at); // coming back does not make it longer
+    next();
+    expect(events()[0]).toMatchObject({ type: "chose", id: "a", slept: true });
+    expect(room.timers.turn! - room.timers.from).toBe(30_000);
+    room.disconnect("b");
+    next();
+    expect(events()[0]).not.toHaveProperty("slept");
+});
+it("lets bots hurry while nothing can happen, and hesitate from 10 up", () => {
+    const times = (s: object) =>
+        [0, 1].map(luck => RoomCore.botTime({ ...room.state, ...s }, () => luck));
+    expect(times({ total: 9 })).toEqual([300, 700]);
+    expect(times({ total: 10 })).toEqual([1000, 2500]);
+    expect(times({ total: 0, choosing: true })).toEqual([1000, 2500]);
+});
+it("waits as long as the screens need", () => {
+    start("a", "b", "c");
+    const beat = () => room.timers.from - now;
+    room.message("a", { t: "roll" });
+    expect(beat()).toBe(1900);
+    room.state.total = 9;
+    room.message("b", { t: "roll" });
+    expect(beat()).toBe(3300);
+    room.state.total = 14;
+    room.message("c", { t: "roll" });
+    expect(beat()).toBe(3800);
+    room.message("a", { t: "roll" });
+    expect(beat()).toBe(5300);
+    room.state.total = 12;
+    room.message("b", { t: "owe" });
+    expect(beat()).toBe(1400);
+    room.message("b", { t: "choose", target: "c" });
+    expect(beat()).toBe(1200);
+});
+
+/** Bets as somebody outside keeps them. */
+const keeper = () => {
+    const k = { open: true, until: null as number | null, late: 0 };
+    room.bets = {
+        asking: () => k.open,
+        tooLate: () => {
+            k.open = false;
+            k.late++;
+        },
+        held: until => (k.until = until)
+    };
+    return k;
+};
+it("starts as soon as the last bet is answered, when all are ready", () => {
+    const k = keeper();
+    for (const id of ["a", "b"]) room.connect(id, id);
+    ready("a");
+    expect(k.until).toBeNull();
+    ready("b");
+    expect([room.state.phase, k.until]).toEqual(["lobby", now + 8000]);
+    k.open = false;
+    room.goOn();
+    expect([room.state.phase, k.until, k.late]).toEqual(["playing", null, 0]);
+});
+it("starts without an answer after 8 seconds", () => {
+    const k = keeper();
+    for (const id of ["a", "b"]) room.connect(id, id);
+    ready("a", "b");
+    next();
+    expect([room.state.phase, k.until, k.late, now]).toEqual(["playing", null, 1, 9000]);
+});
+it("no longer waits for an answer when somebody is not ready any more", () => {
+    const k = keeper();
+    for (const id of ["a", "b"]) room.connect(id, id);
+    ready("a", "b");
+    room.message("a", { t: "ready", ready: false });
+    expect([room.state.phase, k.until, wake]).toEqual(["lobby", null, null]);
+});
+it("lets bots hurry when only they are alive, but never faster than the screens", () => {
+    room.connect("me", "me");
+    for (let i = 0; i < 3; i++) {
+        room.message("me", { t: "addBot" });
+        room.state.players.at(-1)!.id = `b${i}`; // the rng is not random here
+    }
+    ready("me");
+    room.state.total = 15;
+    room.message("me", { t: "roll" });
+    expect(room.timers.from - now).toBe(5300);
+    const pause = (total: number) => {
+        room.state.total = total;
+        next();
+        return [room.timers.from - now, room.timers.turn! - room.timers.from];
+    };
+    expect(pause(1)).toEqual([1900, 75]);
+    expect(pause(10)).toEqual([3300, 250]);
+    expect(pause(15)).toEqual([1400, 250]); // turned down
+});

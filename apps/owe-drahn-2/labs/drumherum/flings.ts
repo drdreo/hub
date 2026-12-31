@@ -1,8 +1,9 @@
 import { Vector3 } from "three";
 import type { Act, Ctx } from "../../src/stage/act.ts";
+import { STRIKES, strike } from "../../src/stage/audio.ts";
 import { ease } from "../../src/stage/clock.ts";
 import { lookColour } from "./faces.tsx";
-import { calm } from "./shared.tsx";
+import { buzz, calm } from "./shared.tsx";
 
 /** What you can say, and what it means. */
 export const SAY: Record<string, readonly [string, string]> = {
@@ -60,7 +61,19 @@ interface Fling {
     tilt: number;
     landed: boolean;
     lane: number;
+    /** How far it slid from where it hit, to leave the count and the cup in sight. */ slid: Point;
 }
+/** What each thing sounds like when it hits. A remark is a fist on the table. */
+const HITS: Record<Thing | "say", (pan: number) => void> = {
+    tomato: pan => strike(STRIKES.splat, 0.9, pan),
+    knodl: pan => strike(STRIKES.thud, 1, pan),
+    rose: pan => strike(STRIKES.rustle, 0.8, pan),
+    say: pan => {
+        strike(STRIKES.wood, 0.9, pan);
+        strike(STRIKES.thud, 0.45, pan);
+    }
+};
+const KEEP = ".zs-count, .pl-count, .pl-sheet, [data-keep]";
 const FLY = 0.62,
     STAY = 2.1;
 
@@ -79,6 +92,55 @@ export function flings(
             x: ((v.x + 1) / 2) * el.clientWidth,
             y: Math.min(floor(), ((1 - v.y) / 2) * el.clientHeight)
         };
+    };
+    /** Where it hits: the picture on somebody's mat, and for me the front edge of the table. */
+    const aim = (id: string, ctx: Ctx, lane: number): Point => {
+        const { el, camera } = ctx.stage,
+            mats = ctx.shared.mats as
+                { at(id: string): Vector3 | null; hop(id: string, power?: number): void } | undefined;
+        if (id === ctx.me()) v.set([-1.5, 1.4, -0.2, 2.6][lane]!, -0.2, 5.3);
+        else v.copy(mats?.at(id) ?? ctx.seat(id).pos.setY(1.1));
+        v.project(camera);
+        return { x: ((v.x + 1) / 2) * el.clientWidth, y: ((1 - v.y) / 2) * el.clientHeight };
+    };
+    /** The cup on the screen, roughly. */
+    const cupBox = (ctx: Ctx) => {
+        const at = (ctx.shared.cup as { group: { position: Vector3 } } | undefined)?.group.position;
+        if (!at) return null;
+        const { el, camera } = ctx.stage,
+            [x, y] = [-1.3, 1.3].map(dx =>
+                v
+                    .set(at.x + dx, at.y - (dx > 0 ? 2.1 : 0), at.z)
+                    .project(camera)
+                    .toArray()
+            ) as unknown as [number[], number[]],
+            px = (n: number) => ((n + 1) / 2) * el.clientWidth,
+            py = (n: number) => ((1 - n) / 2) * el.clientHeight;
+        return { left: px(x[0]!), right: px(y[0]!), top: py(x[1]!) - 12, bottom: py(y[1]!) + 8 };
+    };
+    /** The smallest step aside after which it covers nothing that matters. */
+    const makeRoom = (f: Fling, p: Point, W: number, ctx: Ctx): Point => {
+        const w = f.el.offsetWidth / 2 + 5,
+            h = f.el.offsetHeight / 2 + 5,
+            never = [...document.querySelectorAll(KEEP)].map(e => e.getBoundingClientRect()),
+            cup = cupBox(ctx),
+            over = (r: Box, x: number, y: number) =>
+                (Math.max(0, Math.min(r.right, x + w) - Math.max(r.left, x - w)) *
+                    Math.max(0, Math.min(r.bottom, y + h) - Math.max(r.top, y - h))) /
+                (4 * w * h);
+        let best = { x: 0, y: 0 },
+            least = Infinity;
+        for (let dx = -140; dx <= 140; dx += 20)
+            for (let dy = -100; dy <= 100; dy += 20) {
+                const [x, y] = [p.x + dx, p.y + dy];
+                if ((dx || dy) && (x < w || x > W - w || y < h || y > floor() + 24 - h)) continue;
+                const cost =
+                    never.reduce((n, r) => n + over(r, x, y), 0) * 900 +
+                    (cup ? over(cup, x, y) * 260 : 0) +
+                    Math.hypot(dx, dy * 1.3);
+                if (cost < least) [least, best] = [cost, { x: dx, y: dy }];
+            }
+        return best;
     };
     const drop = (f: Fling) => {
         f.el.remove();
@@ -106,9 +168,14 @@ export function flings(
                 el.style.setProperty("--look", lookColour(who.look));
                 el.dataset["cut"] = String(n % 3);
             } else el.innerHTML = THINGS[thing!].air;
+            el.style.opacity = "0";
             layer.append(el);
             const target = to && to !== from && players.some(p => p.id === to) ? to : null;
-            const taken = live.filter(f => !f.thing && f.to === target && (target || f.from === from));
+            const taken = live.filter(f => !f.thing && f.to === target && (target || f.from === from)),
+                lane = thing ? n % 4 : ([0, 1, 2].find(l => !taken.some(f => f.lane === l)) ?? 0);
+            // No room left: the new one goes over the oldest.
+            if (say) for (const f of taken) if (f.lane === lane) drop(f);
+            strike(STRIKES.whoosh, thing ? 0.4 : 0.2, ctx.seat(from).pos.x / 6);
             live.push({
                 el,
                 from,
@@ -117,7 +184,8 @@ export function flings(
                 thing,
                 tilt: ((n++ * 47) % 13) - 6,
                 landed: false,
-                lane: [0, 1, 2, 3].find(l => !taken.some(f => f.lane === l)) ?? 0
+                lane,
+                slid: { x: 0, y: 0 }
             });
             if (live.length > 7) drop(live[0]!);
         },
@@ -132,22 +200,31 @@ export function flings(
                     continue;
                 }
                 const a = point(f.from, ctx),
-                    // Words settle above the name tag, vegetables hit the body.
-                    b = f.to ? point(f.to, ctx, f.thing ? 1.1 : 2.1) : { x: a.x, y: a.y - 40 },
+                    b = f.to ? aim(f.to, ctx, f.lane) : { x: a.x, y: a.y - 40 },
                     k = Math.min(1, age / fly),
                     e = ease.inOut(k) * 0.5 + k * 0.5;
                 let x = a.x + (b.x - a.x) * e,
                     y = a.y + (b.y - a.y) * e - Math.sin(k * Math.PI) * 90,
                     s = 0.5 + 0.5 * k,
                     r = f.tilt;
+                const hits = k >= 1 && !f.landed;
                 if (f.thing) r += (1 - k) * 540;
                 else {
                     r += (1 - k) * (b.x > a.x ? -28 : 28);
-                    y -= k * (f.to ? 78 + f.lane * 50 : 34 + f.lane * 46);
+                    // On me they lie side by side, everywhere else they pile up.
+                    if (f.to !== ctx.me()) y -= k * (f.to ? f.lane * 38 : 34 + f.lane * 46);
                 }
-                if (k >= 1 && !f.landed) {
+                if (hits) {
                     f.landed = true;
                     if (f.thing) f.el.innerHTML = THINGS[f.thing].hit;
+                    HITS[f.thing ?? "say"](((b.x / W) * 2 - 1) * 0.7);
+                    if (f.to && f.thing !== "rose")
+                        (ctx.shared.mats as { hop?(id: string, p: number): void } | undefined)?.hop?.(
+                            f.to,
+                            f.thing ? 2.6 : 1.4
+                        );
+                    if (f.to && f.to === ctx.me())
+                        buzz(f.thing === "rose" ? 15 : f.thing ? [30, 30, 70] : 35);
                 }
                 const since = age - fly;
                 if (since > 0) {
@@ -156,15 +233,20 @@ export function flings(
                     if (f.thing === "knodl")
                         y -= Math.abs(Math.sin(since * 7)) * 40 * Math.exp(-since * 3);
                 }
-                const half = f.el.offsetWidth / 2 + 6;
+                const half = f.el.offsetWidth / 2 + 6,
+                    tall = f.el.offsetHeight / 2 + 6;
                 x = Math.min(W - half, Math.max(half, x));
-                y = Math.max(f.el.offsetHeight / 2 + 6, y);
+                y = Math.min(floor() + 24 - tall, Math.max(tall, y));
+                if (hits) f.slid = makeRoom(f, { x, y }, W, ctx);
+                x += f.slid.x;
+                y += f.slid.y;
                 f.el.style.opacity = String(Math.min(1, (fly + STAY - age) * 5));
                 f.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) rotate(${r}deg) scale(${s})`;
             }
         }
     };
 }
+type Box = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
 export interface Point {
     x: number;
     y: number;

@@ -19,7 +19,7 @@ import { bustChance, type GameEvent } from "../../src/game/engine.ts";
 import type { Act, Ctx } from "../../src/stage/act.ts";
 import { ease } from "../../src/stage/clock.ts";
 import { flat } from "./flat.ts";
-import { STRIKES, strike } from "./audio.ts";
+import { STRIKES, strike } from "../../src/stage/audio.ts";
 import { calm, framing, Hand, hint, mayThrow, Pawns, Playback, restSpot, seatTurn, V } from "./kit.ts";
 import {
     bake,

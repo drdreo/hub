@@ -168,9 +168,104 @@ function record() {
     lobby.act({ type: "ready", id: "p0", ready: true });
     lobby.act({ type: "ready", id: "p2", ready: true });
 
+    /** Three people right after their first round. */
+    const over = () => {
+        const t = round("p0", "p1", "p2"),
+            say = (id: string, ready = true, hold?: boolean) =>
+                t.act({ type: "ready", id, ready, hold }),
+            line = (id: string, connected: boolean, hold?: boolean) =>
+                t.act({ type: "connection", id, connected, hold });
+        t.until(s => s.phase === "over", true);
+        return { ...t, say, line };
+    };
+    // Straight into the next round. A yes can be taken back, the stake stays, and nobody sits down in between.
+    const straight = over();
+    straight.say("p0");
+    straight.say("p1");
+    straight.say("p0", false);
+    straight.act({ type: "stake", id: "p1" });
+    straight.act({ type: "join", id: "late", name: "Late" });
+    straight.say("p2");
+    straight.say("p0");
+    straight.until(s => s.phase === "over", true);
+
+    // Whoever is away plays along. The last one missing can also drop or leave.
+    const away = over();
+    away.line("p1", false);
+    away.say("p0");
+    away.say("p2");
+    away.until(s => s.phase === "over", true);
+    away.say("p2");
+    away.line("p0", false);
+    away.line("p0", true);
+    const drops = over();
+    drops.say("p0");
+    drops.say("p2");
+    drops.line("p1", false);
+    const leaves = over();
+    leaves.say("p0");
+    leaves.say("p2");
+    leaves.act({ type: "leave", id: "p1" });
+
+    // Nobody plays against people who are all away. In the lobby one of them comes back, and it starts.
+    const lonely = over();
+    lonely.line("p1", false);
+    lonely.line("p2", false);
+    lonely.say("p0");
+    lonely.act({ type: "reset" });
+    lonely.line("p2", true);
+    // Not everybody wanted another round in time, so the lobby waits for the rest.
+    const late = over();
+    late.say("p1");
+    late.act({ type: "reset" });
+    late.say("p0");
+    late.say("p2");
+
+    // Bots are ready at once, but do not go on without people.
+    const mixed = table();
+    mixed.act({ type: "join", id: "p0", name: "Resi" });
+    mixed.act({ type: "ready", id: "p0", ready: true });
+    mixed.act({ type: "join", id: "b0", name: "Sepp", bot: true });
+    while (mixed.state().phase === "playing") mixed.act({ type: "roll", id: mixed.state().turn! });
+    mixed.act({ type: "ready", id: "p0", ready: true });
+    mixed.act({ type: "leave", id: "p0" });
+    const machines = table();
+    machines.act({ type: "join", id: "p0", name: "Resi" });
+    for (const id of ["b0", "b1"]) machines.act({ type: "join", id, name: id, bot: true });
+    machines.act({ type: "ready", id: "p0", ready: true });
+    while (machines.state().phase === "playing")
+        machines.act({ type: "roll", id: machines.state().turn! });
+    machines.act({ type: "leave", id: "p0" });
+    machines.act({ type: "reset" });
+
+    // Somebody waits for a seat: through the lobby, with everybody who is in or away still ready.
+    const queue = over();
+    queue.line("p1", false, true);
+    queue.say("p0", true, true);
+    queue.say("p2", true, true);
+    queue.act({ type: "reset", hold: true });
+    queue.act({ type: "join", id: "late", name: "Late" });
+    queue.say("late");
+    // They left before there was a seat.
+    const nobody = over();
+    for (const id of ["p0", "p1", "p2"]) nobody.say(id, true, true);
+    nobody.act({ type: "reset" });
+
+    // Everybody is ready, but something else has to happen first. Then it goes on, unless somebody changed their mind.
+    const held = table();
+    for (const id of ["p0", "p1"]) held.act({ type: "join", id, name: id });
+    held.act({ type: "go" });
+    held.act({ type: "ready", id: "p0", ready: true, hold: true });
+    held.act({ type: "go" });
+    held.act({ type: "ready", id: "p1", ready: true, hold: true });
+    held.act({ type: "join", id: "b0", name: "Sepp", bot: true, hold: true });
+    held.act({ type: "go" });
+    held.act({ type: "go" });
+
     const lobbies = [names, faces, joined, left, bots],
-        special = [again, dead, walked, line, full, lobby];
-    return [...games, ...[...lobbies, ...special].map(t => t.log)];
+        special = [again, dead, walked, line, full, lobby],
+        rematches = [straight, away, drops, leaves, lonely, late, mixed, machines, queue, nobody, held];
+    return [...games, ...[...lobbies, ...special, ...rematches].map(t => t.log)];
 }
 
 it("matches the games the Go server is tested against", () => {

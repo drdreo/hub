@@ -8,8 +8,13 @@ import (
 	"gameserver/games/tell_it/models"
 	"gameserver/internal/interfaces"
 	"gameserver/internal/protocol"
+	"time"
+
 	"github.com/rs/zerolog/log"
 )
+
+// kickDelay is how long the connection of a kicked player stays open to tell them
+const kickDelay = 250 * time.Millisecond
 
 type GameConfig struct {
 	Stage interfaces.Environment
@@ -18,6 +23,7 @@ type GameConfig struct {
 func NewGame(dbService database.Database) *Game {
 	return &Game{
 		dbService: dbService,
+		AwayTime:  awayTime,
 	}
 }
 
@@ -43,7 +49,7 @@ func (g *Game) InitializeRoom(ctx context.Context, room interfaces.Room, options
 	config := models.RoomConfig{
 		SpectatorsAllowed: true,
 		IsPublic:          true,
-		MinUsers:          2,
+		MinUsers:          minPlayers,
 		MaxUsers:          maxPlayers,
 		AFKDelay:          30000, // 30 seconds
 	}
@@ -53,6 +59,7 @@ func (g *Game) InitializeRoom(ctx context.Context, room interfaces.Room, options
 			log.Warn().Err(err).Msg("Failed to parse room config, using defaults")
 		}
 	}
+	config.MinUsers = max(config.MinUsers, minPlayers)
 
 	state := GameState{
 		RoomName:     room.ID(),
@@ -73,6 +80,7 @@ func (g *Game) InitializeRoom(ctx context.Context, room interfaces.Room, options
 
 func (g *Game) OnClientJoin(client interfaces.Client, room interfaces.Room, options interfaces.CreateRoomOptions) {
 	state := room.State().(*GameState)
+	client.Send(placeUpdate(state)) // also for somebody who only watches
 
 	// Without a seat they only watch, like in the other games
 	if g.countActiveUsers(state) >= maxPlayers {
@@ -82,23 +90,28 @@ func (g *Game) OnClientJoin(client interfaces.Client, room interfaces.Room, opti
 
 	// Add user to the game
 	g.AddUser(client.ID(), options.PlayerName, state)
+	g.GetUser(client.ID(), state).Look = parseLook(options.Options)
 
 	room.SetState(state)
+	if g.passOn(state) {
+		g.SendStoryUpdatesToOwners(state, room)
+	}
 	// Broadcast updated user list to all clients
 	g.SendUsersUpdate(state, room)
+	g.recountVotes(state, room) // the vote of somebody who left counts again
 }
 
 func (g *Game) OnClientLeave(client interfaces.Client, room interfaces.Room) {
-	g.markGone(client, room)
+	g.markGone(client, room, true)
 }
 
 // OnClientDisconnect handles a dropped connection. The player can come back with OnClientReconnect.
 func (g *Game) OnClientDisconnect(client interfaces.Client, room interfaces.Room) {
-	g.markGone(client, room)
+	g.markGone(client, room, false)
 }
 
 // markGone keeps the seat of a player who left, but nobody waits for their vote
-func (g *Game) markGone(client interfaces.Client, room interfaces.Room) {
+func (g *Game) markGone(client interfaces.Client, room interfaces.Room, left bool) {
 	state := room.State().(*GameState)
 
 	user := g.GetUser(client.ID(), state)
@@ -107,8 +120,17 @@ func (g *Game) markGone(client interfaces.Client, room interfaces.Room) {
 	}
 
 	user.Disconnected = true
+	user.awaySince = time.Now()
+	user.left = left
+	moved := g.passOn(state)
+	if !left {
+		g.passOnAfterAwayTime(state, room)
+	}
 	room.SetState(state)
 
+	if moved {
+		g.SendStoryUpdatesToOwners(state, room)
+	}
 	g.SendUsersUpdate(state, room)
 	g.recountVotes(state, room)
 }
@@ -122,9 +144,13 @@ func (g *Game) OnClientReconnect(client interfaces.Client, room interfaces.Room,
 		return err
 	}
 
+	moved := g.passOn(state)
 	room.SetState(state)
 
 	g.handleRequestUpdate(client, state, room)
+	if moved {
+		g.SendStoryUpdatesToOwners(state, room)
+	}
 	g.SendUsersUpdate(state, room)
 	g.recountVotes(state, room)
 
@@ -142,6 +168,8 @@ func (g *Game) HandleMessage(client interfaces.Client, room interfaces.Room, msg
 	switch msgType {
 	case "start":
 		g.handleStart(client, state, room)
+	case "set_place":
+		g.handleSetPlace(client, state, room, data)
 	case "submit_text":
 		g.handleSubmitText(client, state, room, data)
 	case "vote_finish":
@@ -166,8 +194,9 @@ func (g *Game) handleStart(client interfaces.Client, state *GameState, room inte
 		return
 	}
 
-	if len(state.Users) < state.Config.MinUsers {
-		log.Warn().Str("room", room.ID()).Int("users", len(state.Users)).Msg("Not enough users to start")
+	if active := g.countActiveUsers(state); active < state.Config.MinUsers {
+		log.Warn().Str("room", room.ID()).Int("users", active).Msg("Not enough users to start")
+		client.Send(protocol.NewErrorResponse("start", "not enough players"))
 		return
 	}
 
@@ -182,6 +211,22 @@ func (g *Game) handleStart(client interfaces.Client, state *GameState, room inte
 	room.Broadcast(msg)
 }
 
+func (g *Game) handleSetPlace(client interfaces.Client, state *GameState, room interfaces.Room, payload json.RawMessage) {
+	var data struct {
+		Place *string `json:"place"` // an empty place is a choice, a missing one a mistake
+	}
+	if err := json.Unmarshal(payload, &data); err != nil || data.Place == nil {
+		log.Warn().Err(err).Str("room", room.ID()).Msg("Failed to parse set_place payload")
+		client.Send(protocol.NewErrorResponse("set_place", "place is missing"))
+		return
+	}
+
+	if err := g.SetPlace(client.ID(), *data.Place, state, room); err != nil {
+		log.Warn().Err(err).Str("room", room.ID()).Msg("Failed to set the place")
+		client.Send(protocol.NewErrorResponse("set_place", err.Error()))
+	}
+}
+
 func (g *Game) handleSubmitText(client interfaces.Client, state *GameState, room interfaces.Room, payload json.RawMessage) {
 	var data struct {
 		Text string `json:"text"`
@@ -189,6 +234,12 @@ func (g *Game) handleSubmitText(client interfaces.Client, state *GameState, room
 
 	if err := json.Unmarshal(payload, &data); err != nil {
 		log.Error().Err(err).Msg("Failed to parse submit_text payload")
+		return
+	}
+
+	if state.GameStatus != GameStatusStarted {
+		log.Warn().Str("room", room.ID()).Str("status", state.GameStatus.String()).Msg("No running game to write for")
+		client.Send(protocol.NewErrorResponse("submit_text", "no game is running"))
 		return
 	}
 
@@ -211,6 +262,12 @@ func (g *Game) handleVoteFinish(client interfaces.Client, state *GameState, room
 }
 
 func (g *Game) handleVoteRestart(client interfaces.Client, state *GameState, room interfaces.Room) {
+	if state.GameStatus != GameStatusEnded {
+		log.Warn().Str("room", room.ID()).Str("status", state.GameStatus.String()).Msg("No ended game to restart")
+		client.Send(protocol.NewErrorResponse("vote_restart", "the game has not ended"))
+		return
+	}
+
 	g.VoteRestart(client.ID(), state, room)
 }
 
@@ -251,18 +308,25 @@ func (g *Game) handleVoteKick(client interfaces.Client, state *GameState, room i
 		log.Info().Str("room", room.ID()).Msg("User kicked by vote")
 
 		g.RemoveUser(data.KickUserID, state)
+		moved := state.GameStatus == GameStatusStarted && g.handOut(targetUser.StoryQueue, state)
 
 		kickMsg := protocol.NewSuccessResponse("user_kicked", interfaces.M{
 			"kickedUser": targetUser.Name,
 		})
 		room.Broadcast(kickMsg)
 
-		// Disconnect the client
-		clients := room.Clients()
-		if kickClient, ok := clients[data.KickUserID]; ok {
-			kickClient.Close()
+		// Closing drops what is not sent yet, so wait until they were told
+		if kicked, ok := room.Clients()[data.KickUserID]; ok {
+			room.After(kickDelay, func() {
+				if kicked.Room() == room {
+					kicked.Close()
+				}
+			})
 		}
 
+		if moved {
+			g.SendStoryUpdatesToOwners(state, room)
+		}
 		g.SendUsersUpdate(state, room)
 		g.recountVotes(state, room)
 		return
@@ -288,6 +352,7 @@ func (g *Game) handleRequestStories(client interfaces.Client, state *GameState, 
 func (g *Game) handleRequestUpdate(client interfaces.Client, state *GameState, room interfaces.Room) {
 	// Send current game state to the client
 	g.SendUsersUpdate(state, room)
+	client.Send(placeUpdate(state))
 
 	// Send game status
 	msg := protocol.NewSuccessResponse("game_status", interfaces.M{

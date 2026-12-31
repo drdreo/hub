@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -39,6 +40,24 @@ type Extras struct {
 	Stake int            `json:"stake"` // chips everyone puts in per round, the last one alive takes the lot
 	Chips map[string]int `json:"chips"` // running balance per seat, over all rounds
 	Bets  []Bet          `json:"bets"`
+	Antes int            `json:"antes"` // how many put their stake in this round. Some may have left since.
+	Place string         `json:"place"` // where the screens let this table play, "" = they pick by its name
+	// Who came too late for this round or found the table full. They play as soon as there is a seat.
+	Watching []Watcher `json:"watching"`
+	Wait     *Wait     `json:"wait"` // what the next round waits for, if there is a limit to it
+}
+
+// Watcher has no seat yet. The look is the one they want. If it is taken by then, they get another one.
+type Watcher struct {
+	Name string `json:"name"`
+	Look int    `json:"look"`
+}
+
+// Wait is either for the answer to a bet, or after a round for everybody to be ready. Then the lobby comes back.
+type Wait struct {
+	For   string    `json:"for"`  // answer | ready
+	Left  int64     `json:"left"` // ms, when this is sent
+	until time.Time // no part of the message: the clocks of the screens are different
 }
 
 // moment is what the chips look like once the screens have played the event at index At.
@@ -47,15 +66,22 @@ type moment struct {
 	Extras Extras `json:"extras"`
 }
 
-func newExtras() Extras { return Extras{Stake: startStake, Chips: map[string]int{}, Bets: []Bet{}} }
+func newExtras() Extras {
+	return Extras{Stake: startStake, Chips: map[string]int{}, Bets: []Bet{}, Watching: []Watcher{}}
+}
 
 func (x Extras) clone() Extras {
-	x.Chips, x.Bets = maps.Clone(x.Chips), slices.Clone(x.Bets)
+	x.Chips, x.Bets, x.Watching = maps.Clone(x.Chips), slices.Clone(x.Bets), slices.Clone(x.Watching)
+	if x.Wait != nil {
+		w := *x.Wait
+		w.Left = max(0, time.Until(w.until).Milliseconds())
+		x.Wait = &w
+	}
 	return x
 }
 
-// settle pays what the events of one action decided. `playing` tells whether a round was running before it.
-func (t *table) settle(ev []Event, playing bool) []moment {
+// settle pays what the events of one action decided. `before` is the phase the table was in.
+func (t *table) settle(ev []Event, before string) []moment {
 	var out []moment
 	for i, e := range ev {
 		id, _ := e["id"].(string)
@@ -65,15 +91,16 @@ func (t *table) settle(ev []Event, playing bool) []moment {
 			for _, p := range t.state.Players {
 				t.ante = append(t.ante, p.ID)
 			}
-			// Nobody said yes in time.
-			if !t.void(func(b Bet) bool { return b.Status == "open" }) {
-				continue
+			t.extras.Antes, t.extras.Wait = len(t.ante), nil
+			if before == "over" { // straight into the next round, so nothing cleared the old bets
+				t.extras.Bets = []Bet{}
 			}
+			t.voidOpen()
 		case "died":
 			t.fall(id)
 		case "left":
 			// Walking out of a round is not a way out of a bet.
-			if playing {
+			if before == "playing" {
 				t.fall(id)
 			}
 			t.void(func(b Bet) bool { return b.has(id) })
@@ -88,8 +115,9 @@ func (t *table) settle(ev []Event, playing bool) []moment {
 			// Whoever walked out has left their stake on the table.
 			t.extras.Chips[winner] += t.extras.Stake * (len(t.ante) - 1)
 			t.void(func(Bet) bool { return true })
+			t.extras.Wait = &Wait{For: "ready", until: t.resetAt}
 		case "reset":
-			t.extras.Bets = []Bet{}
+			t.extras.Bets, t.extras.Wait = []Bet{}, nil
 		default:
 			continue
 		}
@@ -120,15 +148,21 @@ func (t *table) fall(dead string) {
 	}
 }
 
-// void calls bets off, and reports whether there were any.
-func (t *table) void(which func(Bet) bool) bool {
-	any := false
+// void calls bets off.
+func (t *table) void(which func(Bet) bool) {
 	for i := range t.extras.Bets {
 		if b := &t.extras.Bets[i]; b.live() && which(*b) {
-			b.Status, any = "void", true
+			b.Status = "void"
 		}
 	}
-	return any
+}
+
+// voidOpen calls off what nobody answered in time.
+func (t *table) voidOpen() { t.void(func(b Bet) bool { return b.Status == "open" }) }
+
+// asking tells whether somebody still has to answer a bet.
+func (t *table) asking() bool {
+	return slices.ContainsFunc(t.extras.Bets, func(b Bet) bool { return b.Status == "open" })
 }
 
 var errBetsClosed = errors.New("Bets are made before the round starts.")
@@ -141,6 +175,18 @@ func (t *table) setStake(n int) error {
 		return errors.New("Not a stake we play for.")
 	}
 	t.extras.Stake = n
+	return nil
+}
+
+// setPlace keeps what somebody picked. Which places exist is up to the screens, so a new one needs no new server.
+func (t *table) setPlace(id string) error {
+	switch {
+	case t.state.Phase != "lobby":
+		return errors.New("The round is already running.")
+	case len(id) > 16 || strings.Trim(id, "abcdefghijklmnopqrstuvwxyz") != "":
+		return errors.New("No such place.")
+	}
+	t.extras.Place = id
 	return nil
 }
 

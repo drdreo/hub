@@ -1,4 +1,5 @@
 /** Shared workshop for the three worlds: noise, procedural materials, screw geometry, framing, count easing. */
+import "../fonts/fonts.css";
 import {
     BufferAttribute,
     BufferGeometry,
@@ -22,8 +23,9 @@ import {
     type Texture
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import type { Ctx } from "../../src/stage/act.ts";
-import type { Shot } from "../../src/stage/rig.ts";
+import type { Mesh } from "three";
+import type { Ctx } from "../stage/act.ts";
+import type { Shot } from "../stage/rig.ts";
 
 export const TAU = Math.PI * 2;
 export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -418,33 +420,39 @@ export function picture(w: number, h: number, draw: (g: CanvasRenderingContext2D
     return t;
 }
 
+/** A picture of the table seen from above, for a `planar` disc: its bottom edge is the one towards the player. */
+export function fromAbove(px: number, draw: (g: CanvasRenderingContext2D) => void) {
+    const t = picture(px, px, draw);
+    t.flipY = false;
+    return t;
+}
+
 /** Reflections from a tiny throwaway set, so brass and glass mirror this room and not a stock studio. */
 export function reflections(ctx: Ctx, build: (s: Scene) => void): Texture {
     const s = new Scene();
     build(s);
     const p = new PMREMGenerator(ctx.stage.renderer),
-        t = p.fromScene(s, 0.02).texture;
+        target = p.fromScene(s, 0.02);
     p.dispose();
-    return t;
+    s.traverse(o => {
+        const { geometry, material } = o as Partial<Mesh>;
+        geometry?.dispose();
+        for (const m of [material ?? []].flat()) m.dispose();
+    });
+    // three frees a target only when the target itself is disposed, and the place keeps nothing but its texture.
+    target.texture.addEventListener("dispose", () => target.dispose());
+    return target.texture;
 }
 
-/** Google Fonts with a deadline: a slow network must not hold the table. */
-export async function fonts(css: string, faces: string[]) {
-    document.head.append(
-        Object.assign(document.createElement("link"), {
-            rel: "stylesheet",
-            href: `https://fonts.googleapis.com/css2?${css}&display=swap`
-        })
-    );
-    const link = document.head.lastElementChild as HTMLLinkElement;
-    const loaded = new Promise<void>(r => ((link.onload = () => r()), (link.onerror = () => r())));
-    await Promise.race([
-        loaded
-            .then(() => Promise.all(faces.map(f => document.fonts.load(f, "0123456789Aß"))))
-            .catch(() => {}),
-        new Promise(r => setTimeout(r, 2500))
+/** Waits for typefaces from fonts.css, with a deadline: a slow network must not hold the table. */
+export const fonts = (...faces: string[]) =>
+    Promise.race([
+        Promise.all(faces.map(f => document.fonts.load(f, "0123456789Aß"))).then(
+            () => {},
+            () => {}
+        ),
+        new Promise<void>(r => setTimeout(r, 2500))
     ]);
-}
 
 export interface Frame {
     /** Degrees above the table. */ elev: number;

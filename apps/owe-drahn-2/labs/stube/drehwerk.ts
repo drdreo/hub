@@ -3,6 +3,7 @@
  * crank that winds it up. Each count clicks the ratchet round and pushes up one more pin, so the count stands
  * around the table as a fence. Owe drahn lifts the pawl and the whole thing whirrs back down.
  */
+import { fonts } from "./google.ts";
 import { ToneMappingMode } from "postprocessing";
 import {
     BoxGeometry,
@@ -37,7 +38,6 @@ import {
     clamp,
     cyl,
     fbm,
-    fonts,
     Framer,
     lathe,
     M4,
@@ -53,7 +53,7 @@ import {
     smooth,
     Swing,
     TAU
-} from "./kit.ts";
+} from "../../src/places/kit.ts";
 
 const STEP = (20 * Math.PI) / 180,
     /** Angle of the zero: front left, then clockwise past the back to 15 at the front right. */

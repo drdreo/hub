@@ -36,6 +36,7 @@ export class Stage {
     });
     readonly vignette = new VignetteEffect({ darkness: 0.55, offset: 0.28 });
     readonly tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
+    /** Something hides the whole picture, so nobody needs to paint it. */ covered = false;
     private extra: Effect[] = [];
     private passes: EffectPass[] = [];
     constructor(
@@ -58,7 +59,12 @@ export class Stage {
         r.domElement.style.cssText =
             "position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none";
         el.append(r.domElement);
-        this.composer = new EffectComposer(r, { frameBufferType: HalfFloatType });
+        // Phones draw fewer pixels than they have, so stairs would show on every edge. Their chips smooth them almost for
+        // free while they draw; the extra pass that computers get would cost them more.
+        this.composer = new EffectComposer(r, {
+            frameBufferType: HalfFloatType,
+            multisampling: this.quality === "low" ? 4 : 0
+        });
         this.composer.addPass(new RenderPass(this.scene, this.camera));
         this.rebuild();
         new ResizeObserver(() => this.resize()).observe(el);

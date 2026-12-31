@@ -1,0 +1,1513 @@
+/*
+ * The controls in play. Printed matter: flat colours of the place, thick ink, square corners.
+ * --bg, --fg and --line are the colours of the slip you hold. On your turn it is turned over and they swap.
+ */
+.pl {
+    --ink: var(--p-ink, #1a1210);
+    --page: var(--p-page, #f0b323);
+    --pale: var(--p-pale, #ffe6a6);
+    --hot: var(--p-hot, #a01f12);
+    --bg: var(--page);
+    --fg: var(--ink);
+    --line: var(--ink);
+    --big: "Grenze Gotisch", "Iowan Old Style", Georgia, serif;
+    --text: Grenze, "Iowan Old Style", Georgia, serif;
+    --safe-l: max(12px, env(safe-area-inset-left));
+    --safe-r: max(12px, env(safe-area-inset-right));
+    --safe-b: max(12px, env(safe-area-inset-bottom));
+    --mat: 128px;
+    position: absolute;
+    inset: 0;
+    isolation: isolate;
+    overflow: hidden;
+    pointer-events: none;
+    color: var(--ink);
+    font: 500 17px/1.15 var(--text);
+    font-variant-numeric: lining-nums;
+}
+.pl.mine {
+    --bg: var(--ink);
+    --fg: var(--pale);
+    --line: var(--page);
+}
+.pl :is(button, h2, p, ol, ul, li) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.pl button {
+    box-sizing: border-box;
+    border: 0;
+    border-radius: 3px;
+    background: none;
+    color: inherit;
+    font: 900 21px/1 var(--big);
+    pointer-events: auto;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: #0000;
+    user-select: none;
+}
+.pl small {
+    font: 500 16px/1.1 var(--text);
+}
+/* Seen on any ground: a pale ring with an edge of ink. */
+.pl :focus-visible {
+    outline: 3px solid #fffaf0;
+    outline-offset: 1px;
+    box-shadow: 0 0 0 7px var(--p-ink, #1a1210);
+    z-index: 2;
+}
+.pl kbd {
+    display: inline-block;
+    padding: 2px 6px 3px;
+    border: 1.5px solid currentColor;
+    border-radius: 4px;
+    font: 700 15px/1 var(--text);
+    vertical-align: middle;
+}
+.pl-ears {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+/* The count */
+.pl-count {
+    position: absolute;
+    z-index: 1;
+    left: max(6px, env(safe-area-inset-left));
+    top: max(6px, env(safe-area-inset-top));
+    width: var(--mat);
+    height: calc(var(--mat) * 116 / 128 + 14px);
+}
+.pl-count > svg {
+    display: block;
+    width: 100%;
+    overflow: visible;
+    transform: rotate(-3deg);
+}
+.pl-count .mat {
+    fill: var(--pale);
+    stroke: var(--ink);
+    stroke-width: 3.5;
+    stroke-linejoin: round;
+}
+.pl-count .line {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1.5;
+}
+.pl-count .figure {
+    transform-box: view-box;
+    transform-origin: 50% 50%;
+}
+.pl-count text {
+    font: 900 140px/1 var(--big);
+    font-variant-numeric: lining-nums;
+    letter-spacing: -0.03em;
+    text-anchor: middle;
+    fill: var(--ink);
+}
+.pl-count.hot .mat {
+    fill: var(--hot);
+    stroke: var(--pale);
+    stroke-width: 3;
+}
+.pl-count.hot text {
+    fill: var(--pale);
+}
+.pl-count .pl-kills {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    padding: 3px;
+    border-radius: 6px;
+    background: var(--ink);
+    transform: translateX(-50%);
+}
+
+/* Dice, big and small */
+.pl-pips {
+    fill: #17130a;
+}
+.pl-pips rect {
+    fill: #fbf3df;
+    stroke: #17130a;
+    stroke-width: 2;
+}
+.pl-pips.n1 {
+    fill: #c4200f;
+}
+.pl-pips.n0 rect {
+    fill: #4a403a;
+}
+.pl-pips.n0 path {
+    stroke: #e8d9c8;
+    stroke-width: 3;
+    stroke-linecap: round;
+}
+.pl-kills {
+    display: inline-flex;
+    gap: 2px;
+    vertical-align: middle;
+}
+.pl-kills svg {
+    width: 22px;
+    height: 22px;
+}
+.pl-die {
+    --d: 24px;
+    display: inline-block;
+    flex: none;
+    width: var(--d);
+    height: var(--d);
+    perspective: 120px;
+    vertical-align: middle;
+}
+.pl-die > i {
+    display: block;
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+    transform: translateZ(calc(var(--d) / -2));
+}
+.pl-die svg {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+}
+.pl-die .front {
+    transform: translateZ(calc(var(--d) / 2));
+}
+.pl-die .top {
+    transform: rotateX(90deg) translateZ(calc(var(--d) / 2));
+}
+/* Turned down: the side with one pip less comes over the top, slowly enough to hurt. */
+.pl-die.down > i {
+    transform: translateZ(calc(var(--d) / -2)) rotateX(-90deg);
+    animation: pl-down 0.9s cubic-bezier(0.5, 0, 0.2, 1);
+}
+@keyframes pl-down {
+    0% {
+        transform: translateZ(calc(var(--d) / -2));
+    }
+    25% {
+        transform: scale3d(1.35, 1.35, 1.35) translateZ(calc(var(--d) / -2)) rotateX(8deg);
+    }
+    75% {
+        transform: scale3d(1.35, 1.35, 1.35) translateZ(calc(var(--d) / -2)) rotateX(-90deg);
+    }
+}
+.pl-bet {
+    flex: none;
+    box-sizing: border-box;
+    display: inline-grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border: 3px dashed var(--pale);
+    border-radius: 50%;
+    background: var(--hot);
+    color: var(--pale);
+    font: 900 15px/1 var(--big);
+    letter-spacing: -0.03em;
+    box-shadow: 0 0 0 2px var(--ink);
+}
+.pl-chip,
+.pl-lock,
+.pl-bot {
+    flex: none;
+    width: 18px;
+    height: 18px;
+}
+.pl-bot {
+    width: 16px;
+    height: 16px;
+}
+.pl-cup {
+    fill: var(--hot);
+    stroke: var(--ink);
+}
+.pl-cup .in {
+    fill: var(--ink);
+}
+.pl-beer {
+    flex: none;
+    width: 34px;
+    height: 36px;
+    overflow: visible;
+}
+.pl-beer .glass {
+    fill: #fffaf0;
+    stroke: var(--ink);
+    stroke-width: 3;
+}
+.pl-beer .halo {
+    fill: none;
+    stroke: var(--pale);
+    stroke-width: 7;
+}
+.pl-beer .rim {
+    stroke: var(--ink);
+    stroke-width: 3;
+}
+.pl-beer .beer {
+    fill: #dd8f14;
+    transition: all 0.25s linear;
+}
+.pl-beer .foam {
+    fill: #fffaf0;
+    stroke: var(--ink);
+    stroke-width: 1.5;
+}
+.pl-beer.last {
+    animation: pl-nervous 0.5s infinite alternate ease-in-out;
+}
+@keyframes pl-nervous {
+    from {
+        transform: rotate(-7deg);
+    }
+    to {
+        transform: rotate(7deg);
+    }
+}
+
+/* Names over the seats */
+.pl .pl-tag {
+    --type: 18px;
+    --room: 110px;
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    transition: opacity 0.2s;
+}
+/* The colour of their picture, because the plate cannot always hang right above it. */
+.pl-tag:not(.dead) .plate::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 4px;
+    border-right: 2px solid var(--ink);
+    background: var(--look);
+}
+/* A finger needs more than the plate. The picture below it counts too. */
+.pl-tag::after {
+    content: "";
+    position: absolute;
+    inset: -8px 0 -26px;
+}
+.pl-tag .plate {
+    position: relative;
+    box-sizing: border-box;
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    max-width: var(--room);
+    padding: 2px 4px 4px 9px;
+    border: 2.5px solid var(--ink);
+    border-radius: 3px;
+    background: var(--page);
+    color: var(--ink);
+    transform: rotate(calc(var(--tilt) * 1deg));
+}
+.pl-tag .n {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: clamp(15px, (var(--room) - 18px) / (var(--long) * 0.475), var(--type));
+    line-height: 1.12;
+    text-wrap: balance;
+}
+.pl-tag .s {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    vertical-align: middle;
+}
+.pl-tag .pl-die {
+    --d: 22px;
+}
+.pl .pl-tag.turn {
+    --type: 23px;
+    --room: 132px;
+    z-index: 2;
+}
+.pl-tag.turn .plate {
+    padding: 4px 9px 6px 25px;
+    background: var(--pale);
+    box-shadow: 0 0 0 2.5px var(--pale);
+}
+.pl-tag.turn .n {
+    font-size: clamp(15px, (var(--room) - 40px) / (var(--long) * 0.475), var(--type));
+}
+.pl-tag.turn .pl-die {
+    --d: 28px;
+}
+.pl-tag .pl-cup {
+    position: absolute;
+    left: -7px;
+    top: -9px;
+    width: 34px;
+    height: 34px;
+}
+.pl-tag .pl-beer {
+    position: absolute;
+    right: -10px;
+    top: -26px;
+}
+.pl-tag .knock {
+    padding: 2px 6px 3px;
+    background: var(--ink);
+    color: var(--pale);
+    font-size: 17px;
+}
+/* As narrow as the longest word, so a short name does not sit on a wide plate. */
+.pl:not(.desk) .pl-tag:is(.turn, :has(.pl-bet)) .n {
+    width: min-content;
+}
+/* Between the count and the first number there is not much room on a short phone. */
+@media (max-height: 700px) and (orientation: portrait) {
+    .pl .pl-tag {
+        --type: 17px;
+        --room: 104px;
+    }
+    .pl .pl-tag.turn {
+        --type: 21px;
+        --room: 121px;
+    }
+    .pl .pl-tag.turn .plate {
+        padding: 3px 7px 4px 21px;
+    }
+    .pl .pl-tag.turn .n {
+        font-size: clamp(15px, (var(--room) - 33px) / (var(--long) * 0.475), var(--type));
+    }
+    .pl .pl-tag.turn .pl-die {
+        --d: 25px;
+    }
+}
+/* Nothing left of them but the name on the wood. */
+.pl .pl-tag.dead {
+    z-index: 0;
+}
+.pl-tag.dead .plate {
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+}
+.pl-tag.dead .n {
+    padding: 2px 5px;
+    color: var(--pale);
+    font-size: 15px;
+    text-decoration: line-through 1.5px;
+    -webkit-text-stroke: 4px var(--ink);
+    paint-order: stroke fill;
+}
+.pl-tag.dead .s {
+    display: none;
+}
+/* Their phone is gone. The table plays for them until they are back. */
+.pl-tag.away:not(.dead) .plate {
+    border-style: dashed;
+}
+.st.close .pl-tag {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* The slip */
+.pl-panel {
+    position: absolute;
+    z-index: 3;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    pointer-events: auto;
+}
+.pl-core {
+    position: relative;
+    box-sizing: border-box;
+    display: grid;
+    grid-template: 28px 52px 82px / minmax(0, 1fr);
+    gap: 7px;
+    padding: 5px var(--safe-r) calc(var(--safe-b) + 4px) var(--safe-l);
+    background: var(--bg);
+    color: var(--fg);
+    transform-origin: 50% 100%;
+    animation: pl-turn 0.24s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+@keyframes pl-turn {
+    from {
+        transform: perspective(900px) rotateX(-86deg);
+    }
+}
+.pl-edge {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% - 1px);
+    width: 100%;
+    height: 14px;
+}
+.pl-edge path {
+    fill: var(--bg);
+    stroke: var(--line);
+    stroke-width: 3;
+}
+.pl-panel > .pl-edge {
+    --bg: var(--page);
+    --line: var(--ink);
+}
+.pl-news {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.pl-news p {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 26px;
+}
+.pl-news .call {
+    font: 900 27px/28px var(--big);
+}
+.pl-news .tip {
+    padding: 0 8px;
+    background: var(--hot);
+    color: var(--pale);
+}
+.pl-news span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font: 900 20px/1 var(--big);
+}
+.pl-news .pl-die {
+    --d: 26px;
+}
+.pl-news .pl-beer {
+    width: 44px;
+    height: 46px;
+    margin: -20px 2px 0 0;
+}
+.pl-row {
+    display: grid;
+    grid-template-columns: 54px minmax(0, 1fr) minmax(0, 1fr) 64px;
+    gap: 6px;
+}
+.pl .pl-row button {
+    border: 2.5px solid var(--ink);
+    background: var(--pale);
+    color: var(--ink);
+    white-space: nowrap;
+}
+.pl .pl-row button:active {
+    transform: translateY(2px);
+}
+.pl .pl-row [aria-disabled="true"] {
+    background: none;
+}
+.pl-row .thing svg {
+    display: block;
+    height: 42px;
+    margin: auto;
+}
+.pl .pl-row .more {
+    border-color: var(--line);
+    background: none;
+    color: var(--fg);
+}
+.pl .pl-row.own {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 64px;
+}
+.pl .pl-row.watch {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.pl .pl-row.over {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+}
+.pl-row.over p {
+    font: 900 22px/1 var(--big);
+}
+.pl-row .lives {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font: 900 24px/1 var(--big);
+}
+.pl-row .lives .pl-die {
+    --d: 46px;
+}
+.pl-row .lives .pl-bet {
+    width: 38px;
+    height: 38px;
+    font-size: 21px;
+}
+.pl .pl-row .money {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border-color: var(--line);
+    background: none;
+    color: var(--fg);
+}
+.pl-row .pl-chip {
+    width: 22px;
+    height: 22px;
+}
+.pl-act {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 9px;
+}
+.pl-act > .wide {
+    grid-column: 1 / -1;
+}
+.pl-act > * {
+    --deep: 5px;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 3px;
+    min-width: 0;
+    margin-bottom: var(--deep) !important;
+    text-align: center;
+}
+.pl-act b {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: 900 26px/1.08 var(--big);
+}
+.pl-act small {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    max-width: 100%;
+    white-space: nowrap;
+}
+/* Blocks of type: a face to press on, and a side as deep as the way down. */
+.pl .pl-act button {
+    padding: 0 6px;
+    transition:
+        transform 0.06s,
+        box-shadow 0.06s;
+}
+.pl .pl-act .roll {
+    background: var(--page);
+    color: var(--ink);
+    box-shadow:
+        inset 0 0 0 4px var(--page),
+        inset 0 0 0 5.5px var(--ink),
+        0 var(--deep) 0 color-mix(in srgb, var(--page) 55%, var(--ink));
+}
+.pl-act .roll:not(.wide) b {
+    font-size: 38px;
+    line-height: 0.95;
+}
+.pl .pl-act .owe {
+    background: var(--hot);
+    color: var(--pale);
+    box-shadow: 0 var(--deep) 0 color-mix(in srgb, var(--hot) 50%, var(--ink));
+}
+.pl-act .price {
+    justify-content: space-evenly;
+    width: 100%;
+    font-weight: 700;
+    font-size: 18px;
+}
+.pl-act .price span {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+}
+.pl-act .price .pl-die {
+    --d: 20px;
+}
+.pl .pl-act .locked {
+    background: none;
+    color: var(--fg);
+    border: 2px dashed currentColor;
+    box-shadow: none;
+}
+.pl .pl-act button:active:not(:disabled, .locked),
+.pl .pl-act button[data-asked] {
+    transform: translateY(calc(var(--deep) - 1px));
+    box-shadow:
+        inset 0 0 0 4px var(--page),
+        inset 0 0 0 5.5px var(--ink),
+        0 1px 0 var(--ink);
+}
+.pl .pl-act .owe:active:not(:disabled, .locked),
+.pl .pl-act .owe[data-asked] {
+    box-shadow: 0 1px 0 var(--ink);
+}
+.pl .pl-act button:disabled {
+    cursor: default;
+}
+.pl .pl-act .arm {
+    border: 3px solid var(--ink);
+    background: var(--pale);
+    box-shadow: 0 var(--deep) 0 var(--ink);
+}
+.pl .pl-act .arm[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--page);
+    transform: translateY(var(--deep));
+    box-shadow: none;
+}
+
+.pl .pl-act .go {
+    background: var(--ink);
+    color: var(--page);
+    box-shadow: 0 var(--deep) 0 color-mix(in srgb, var(--ink) 60%, var(--page));
+}
+.pl .pl-act .go[aria-pressed="true"] {
+    background: none;
+    color: var(--ink);
+    box-shadow: inset 0 0 0 2.5px var(--ink);
+}
+.pl .pl-act .arm small {
+    line-height: 1.05;
+    text-wrap: balance;
+    white-space: normal;
+}
+
+/* Only the dead get to say it out loud */
+.pl .pl-act .call {
+    grid-column: auto;
+    border: 3px solid var(--ink);
+    background: var(--pale);
+    box-shadow: 0 var(--deep) 0 var(--ink);
+}
+.pl-act:has(.call) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.pl-act .call b {
+    font-size: 30px;
+}
+.pl-act .call.dies b {
+    color: var(--hot);
+}
+.pl .pl-act .call[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--pale);
+    transform: translateY(var(--deep));
+    box-shadow: none;
+}
+.pl .pl-act .call[aria-pressed="true"] b {
+    color: inherit;
+}
+.pl .pl-act .call:disabled:not([aria-pressed="true"]) {
+    background: none;
+    border-style: dashed;
+    box-shadow: none;
+}
+.pl .pl-act .call:disabled:not([aria-pressed="true"]) .pl-kills {
+    opacity: 0.5;
+}
+
+/* The line is gone: nothing on the table is true any more */
+.pl.lost :is(.pl-tag, .pl-count, .pl-strip, .pl-roster) {
+    filter: grayscale(1);
+}
+body:has(.pl.lost) canvas {
+    filter: grayscale(1) brightness(0.55);
+}
+.pl .pl-missed {
+    position: absolute;
+    z-index: 4;
+    left: 50%;
+    top: 34%;
+    width: min(88%, 400px);
+    padding: 14px 16px 16px;
+    border: 3px solid var(--ink);
+    background: #fffaf0;
+    box-shadow: 6px 6px 0 var(--ink);
+    font: 700 19px/1.25 var(--text);
+    text-align: left;
+    transform: translate(-50%, -50%) rotate(-1.5deg);
+}
+
+/* The strip for a crowd */
+.pl-strip {
+    position: relative;
+    box-sizing: border-box;
+    display: flex;
+    align-items: end;
+    gap: 4px;
+    height: 80px;
+    padding: 0 var(--safe-r) 4px calc(var(--safe-l) - 4px);
+    overflow: auto hidden;
+    scrollbar-width: none;
+    background: var(--page);
+    border-bottom: 3px solid var(--ink);
+    overscroll-behavior-x: contain;
+}
+.pl .pl-strip button {
+    flex: none;
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    width: 54px;
+    height: 66px;
+    align-content: end;
+    color: var(--ink);
+}
+.pl-strip .f {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    border: 2px solid var(--ink);
+    border-radius: 5px;
+    background: var(--look);
+}
+.pl-strip .face {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+.pl-strip .pl-die {
+    --d: 23px;
+    position: absolute;
+    right: -10px;
+    bottom: -5px;
+}
+.pl-strip .pl-bot {
+    position: absolute;
+    left: -8px;
+    top: -6px;
+}
+.pl-strip .pl-bet {
+    position: absolute;
+    right: -11px;
+    top: -7px;
+    width: 24px;
+    height: 24px;
+}
+.pl-strip .pl-beer {
+    position: absolute;
+    left: -17px;
+    top: -4px;
+    width: 28px;
+    height: 30px;
+}
+.pl-strip .n {
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: center;
+    font: 700 15px/1.1 var(--text);
+}
+.pl .pl-strip .turn {
+    width: 74px;
+    height: 70px;
+    margin-right: 4px;
+    padding: 0 3px 3px;
+    border: 2.5px solid var(--ink);
+    background: var(--pale);
+}
+.pl-strip .turn .n {
+    font: 900 18px/1 var(--big);
+}
+.pl-strip .dead .f {
+    background: none;
+    border-style: dotted;
+}
+.pl-strip .dead .n {
+    text-decoration: line-through 2px;
+}
+.pl-strip .away:not(.dead) .f {
+    border-style: dashed;
+}
+
+/* What comes up when it is asked for */
+.pl-away {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: auto;
+}
+.pl-sheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    z-index: 2;
+    box-sizing: border-box;
+    padding: 10px var(--safe-r) 12px var(--safe-l);
+    background: var(--page);
+    border: solid var(--p-ink, #1a1210);
+    border-width: 4px 0;
+    color: var(--p-ink, #1a1210);
+    pointer-events: auto;
+    animation: pl-pull 0.2s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+@keyframes pl-pull {
+    from {
+        transform: translateY(36px);
+        opacity: 0;
+    }
+}
+.pl.stack .pl-more {
+    max-height: var(--above);
+    overflow: hidden auto;
+}
+.pl-sheet h2 {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    font: 900 25px/1.1 var(--big);
+    white-space: nowrap;
+}
+.pl-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 10px;
+}
+.pl .pl-tabs button {
+    min-height: 44px;
+    border: 2.5px solid var(--ink);
+}
+.pl .pl-tabs [aria-selected="true"] {
+    background: var(--ink);
+    color: var(--page);
+}
+.pl-say {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+}
+.pl-say h2 {
+    grid-column: 1 / -1;
+    overflow: hidden;
+}
+.pl .pl-say button {
+    height: 56px;
+    border: 2.5px solid var(--ink);
+    background: var(--pale);
+    white-space: nowrap;
+}
+.pl .pl-say button:active {
+    transform: translateY(2px);
+}
+.pl-say button b {
+    display: block;
+    font-size: 19px;
+}
+.pl-say button small {
+    font-size: 15px;
+}
+.pl-say .thing svg {
+    display: block;
+    height: 44px;
+    margin: auto;
+}
+.pl .pl-say.hoarse button {
+    background: none;
+}
+.pl-mute {
+    padding: 8px 0 !important;
+}
+
+/* Who goes next: the whole table */
+.pl .pl-victims {
+    position: fixed;
+    top: 0;
+    bottom: var(--core, 190px);
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 8px;
+    padding-top: max(8px, env(safe-area-inset-top));
+    padding-bottom: 10px;
+    border-width: 0 0 4px;
+}
+.pl-victims h2 {
+    align-items: center;
+    min-height: 44px;
+    font-size: 29px;
+}
+.pl-victims:not(.few) h2 small {
+    display: none;
+}
+.pl-victims .list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: var(--row, minmax(56px, 1fr));
+    gap: 6px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+}
+.pl .pl-victims button {
+    position: relative;
+    display: grid;
+    grid-template-columns: 50px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    padding: 0 2px 0 0;
+    border: 2.5px solid var(--ink);
+    background: var(--pale);
+    text-align: left;
+}
+.pl-victims .f {
+    align-self: stretch;
+    display: grid;
+    place-items: center;
+    min-height: 0;
+    border-right: 2.5px solid var(--ink);
+    background: var(--look);
+}
+.pl-victims .face {
+    width: 100%;
+    height: 100%;
+    max-height: 72px;
+}
+.pl-victims .n {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: clamp(15px, var(--fit, 93px) / (var(--long) * 0.53), 19px);
+    line-height: 1.02;
+}
+.pl-victims .f {
+    position: relative;
+}
+.pl-victims .pl-bot {
+    position: absolute;
+    left: 2px;
+    top: 2px;
+}
+/* The die sits on the edge of the picture, so the name gets the rest. */
+.pl-victims .pl-die {
+    --d: 28px;
+    position: absolute;
+    left: 34px;
+    bottom: 4px;
+}
+.pl .pl-victims button:active,
+.pl .pl-victims [aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--pale);
+}
+.pl .pl-victims.few {
+    top: auto;
+    padding-top: 6px;
+    border-top-width: 4px;
+}
+.pl-victims.few .list {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: 72px;
+}
+.pl .pl-victims.few button {
+    grid-template-columns: 76px minmax(0, 1fr) auto auto;
+    padding-right: 12px;
+}
+.pl-victims.few .n {
+    font-size: 25px;
+}
+.pl-victims.few .pl-die {
+    --d: 42px;
+    position: static;
+}
+/* Nothing floats above the question. */
+.st:has(.pl-victims) .zs-air,
+.st:has(.pl-victims:not(.few)) .pl-count {
+    visibility: hidden;
+}
+
+/*
+ * A phone on its side: one column at the right, from the count down to the buttons. The way out moves to the left, so
+ * it covers nothing.
+ */
+.pl.side {
+    --mat: 112px;
+    --col: calc(232px + env(safe-area-inset-right));
+}
+.pl:is(.side, .desk) .pl-panel {
+    left: auto;
+}
+.pl.side .pl-panel {
+    top: 0;
+    width: var(--col);
+}
+.pl.side .pl-core {
+    grid-template: 128px minmax(24px, 1fr) 46px 128px / minmax(0, 1fr);
+    height: 100%;
+    gap: 6px;
+    padding: 6px var(--safe-r) max(8px, env(safe-area-inset-bottom)) 14px;
+    border-left: 4px solid var(--line);
+    animation: none;
+}
+.pl.side .pl-edge {
+    display: none;
+}
+.pl.side .pl-count {
+    left: auto;
+    right: calc(var(--col) - 122px);
+    top: 5px;
+    z-index: 4;
+}
+.pl.side .pl-news {
+    grid-row: 1 / 3;
+    display: grid;
+    grid-template: 128px minmax(0, 1fr) / minmax(0, 1fr);
+    gap: 6px;
+    white-space: normal;
+}
+.pl.side .pl-news p {
+    grid-row: 2;
+    align-self: center;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: 16px;
+    line-height: 1.1;
+}
+.pl.side .pl-news .call {
+    font-size: 23px;
+    line-height: 1;
+}
+.pl.side .pl-news > :is(span, .pl-beer) {
+    grid-row: 1;
+    justify-self: end;
+    align-self: center;
+    flex-direction: column;
+    width: 78px;
+    text-align: center;
+}
+.pl.side .pl-news > .pl-beer {
+    width: 62px;
+    height: 66px;
+    margin: 0;
+}
+.pl.side .pl-news .pl-die {
+    --d: 44px;
+}
+.pl.side .pl-row {
+    grid-template-columns: 44px minmax(0, 1fr) 54px;
+    gap: 5px;
+}
+.pl.side .pl-row button {
+    font-size: 18px;
+}
+.pl.side .pl-row:not(.own, .watch, .over) button:nth-child(3) {
+    display: none;
+}
+.pl.side .pl-row .lives {
+    display: none;
+}
+.pl.side .pl-row .thing svg {
+    height: 34px;
+}
+.pl.side .pl-row:is(.own, .watch) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.pl.side .pl-act {
+    grid-template: minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr);
+    gap: 5px;
+}
+.pl.side .pl-act > .wide {
+    grid-row: 1 / 3;
+}
+.pl.side .pl-act .wide :is(b, small) {
+    white-space: normal;
+}
+.pl.side .pl-act > * {
+    --deep: 4px;
+    gap: 1px;
+}
+.pl.side .pl-act .owe:not(.locked) small:last-child {
+    display: none;
+}
+.pl.side .pl-act .roll:not(.wide) b {
+    font-size: 29px;
+}
+.pl.side .pl-act .owe b {
+    font-size: 23px;
+}
+.st:has(.pl.side) .st-out {
+    right: auto;
+    left: max(8px, env(safe-area-inset-left));
+}
+.pl:is(.side, .desk) .pl-sheet {
+    position: fixed;
+    border-width: 4px;
+    animation-name: pl-in;
+}
+@keyframes pl-in {
+    from {
+        transform: translateX(36px);
+        opacity: 0;
+    }
+}
+.pl.side .pl-more {
+    left: auto;
+    right: calc(var(--col) + 6px);
+    top: 6px;
+    bottom: 6px;
+    width: 380px;
+    max-width: calc(100% - var(--col) - 12px);
+    overflow: hidden auto;
+}
+.pl.side .pl-tabs {
+    margin-bottom: 6px;
+}
+.pl.side .pl-say button {
+    height: 50px;
+}
+.pl.side .pl-victims,
+.pl.side .pl-victims.few {
+    left: max(8px, env(safe-area-inset-left));
+    right: calc(var(--col) + 6px);
+    top: 6px;
+    bottom: 6px;
+    padding: 4px 10px 8px;
+    border-width: 4px;
+}
+.pl.side .pl-victims.few .list {
+    grid-auto-rows: minmax(56px, 1fr);
+}
+.st:has(.pl.side) .pl-count {
+    visibility: visible;
+}
+.st:has(.pl.side .pl-victims) .st-out,
+.st:has(.pl:is(.side, .stack) .pl-more) .st-out {
+    visibility: hidden;
+}
+
+.pl.side .pl-row.over {
+    grid-template-columns: minmax(0, 1fr);
+    grid-row: 3;
+    align-self: end;
+    gap: 2px;
+}
+.pl.side .pl-victims {
+    --fit: 130px;
+}
+/* A crowd stands at the edge, below the way out. */
+.pl.side > .pl-strip {
+    position: fixed;
+    left: 0;
+    top: 60px;
+    bottom: 0;
+    flex-direction: column;
+    align-items: center;
+    width: calc(66px + env(safe-area-inset-left));
+    height: auto;
+    padding: 6px 4px 6px max(4px, env(safe-area-inset-left));
+    overflow: hidden auto;
+    border: 0;
+    border-top: 3px solid var(--ink);
+    border-right: 3px solid var(--ink);
+}
+.pl.side > .pl-strip button {
+    width: 54px;
+    height: 48px;
+    align-content: center;
+}
+.pl.side > .pl-strip .turn {
+    height: 56px;
+    margin: 0 0 2px;
+    padding: 0;
+}
+.pl.side > .pl-strip .n {
+    display: none;
+}
+
+/* A computer: everybody at the left, the table in the middle, your hands at the right */
+.pl.desk {
+    --mat: 184px;
+    --col: 372px;
+    font-size: 18px;
+}
+.pl.desk .pl-panel {
+    right: 20px;
+    bottom: 20px;
+    width: var(--col);
+}
+.pl.desk .pl-core {
+    grid-template-rows: 30px 54px 96px;
+    padding: 6px 16px 14px;
+    border: solid var(--line);
+    border-width: 0 3px 3px;
+}
+.pl.desk .pl-count {
+    left: auto;
+    right: 112px;
+    bottom: 262px;
+    top: auto;
+}
+.pl.desk .pl-kills svg {
+    width: 26px;
+    height: 26px;
+}
+.pl.desk .pl-more {
+    right: calc(var(--col) + 28px);
+    left: auto;
+    bottom: 20px;
+    width: 400px;
+}
+.pl.desk .pl-victims,
+.pl.desk .pl-victims.few {
+    left: auto;
+    right: calc(var(--col) + 28px);
+    top: auto;
+    bottom: 20px;
+    width: min(560px, 100% - var(--col) - 56px);
+    max-height: calc(100% - 40px);
+    padding: 8px 14px 14px;
+}
+.pl.desk .pl-victims .list {
+    grid-auto-rows: 72px;
+}
+.pl.desk .pl-tag {
+    --type: 21px;
+    --room: 250px;
+}
+.pl.desk .pl-tag.turn {
+    --type: 26px;
+    --room: 310px;
+}
+.pl.desk .pl-act button {
+    position: relative;
+}
+.pl.desk .pl-act kbd {
+    position: absolute;
+    top: 9px;
+    right: 9px;
+    border: 0;
+    padding: 0;
+    opacity: 0.8;
+}
+.pl.desk .pl-act .owe kbd {
+    top: 5px;
+    right: 7px;
+}
+.pl.desk .pl-row button {
+    padding: 0 2px;
+    font-size: 20px;
+}
+.pl-roster {
+    position: absolute;
+    z-index: 2;
+    left: 20px;
+    top: 20px;
+    box-sizing: border-box;
+    width: 312px;
+    max-height: calc(100% - 40px);
+    overflow: hidden auto;
+    border: 3px solid var(--ink);
+    background: var(--page);
+    box-shadow: 0 0 0 2px var(--page);
+    pointer-events: auto;
+}
+.pl .pl-roster button {
+    display: grid;
+    grid-template-columns: 46px minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    min-height: 54px;
+    padding: 0 10px 0 0;
+    border-radius: 0;
+    text-align: left;
+}
+.pl-roster li + li {
+    border-top: 2px solid var(--ink);
+}
+.pl-roster .f {
+    align-self: stretch;
+    display: grid;
+    place-items: center;
+    border-right: 2px solid var(--ink);
+    background: var(--look);
+}
+.pl-roster .face {
+    display: block;
+    width: 42px;
+}
+.pl-roster .n {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    column-gap: 6px;
+    white-space: nowrap;
+}
+.pl-roster small {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.pl-roster .pl-chip {
+    width: 15px;
+    height: 15px;
+}
+.pl-roster .pl-die {
+    --d: 30px;
+}
+.pl-roster .pl-cup {
+    width: 36px;
+    height: 36px;
+}
+.pl .pl-roster .turn {
+    min-height: 68px;
+    background: var(--pale);
+    font-size: 22px;
+}
+.pl .pl-roster .dead {
+    min-height: 40px;
+    font-size: 18px;
+}
+.pl-roster .dead .f {
+    background: none;
+}
+.pl-roster .dead .face {
+    width: 34px;
+}
+.pl-roster .dead .n {
+    text-decoration: line-through 2px;
+}
+.pl-roster .dead small {
+    display: none;
+}
+.pl-roster > p {
+    display: grid;
+    gap: 2px;
+    padding: 8px 12px 10px;
+    border-top: 2px solid var(--ink);
+}
+.pl-roster > p b {
+    font: 900 20px/1 var(--big);
+}
+.pl-roster.many button {
+    min-height: 44px;
+}
+/* No room for three columns */
+@media (max-width: 1099px) {
+    .pl.desk .pl-roster {
+        display: none;
+    }
+}
+@media (max-height: 700px) {
+    .pl.desk {
+        --mat: 166px;
+    }
+}
+/* A tablet held upright is a big phone. */
+@media (min-width: 700px) and (orientation: portrait) {
+    .pl.stack {
+        --mat: 176px;
+        font-size: 21px;
+    }
+    .pl.stack .pl-core {
+        --safe-l: max(9vw, env(safe-area-inset-left));
+        --safe-r: max(9vw, env(safe-area-inset-right));
+        grid-template-rows: 36px 66px 112px;
+        gap: 10px;
+    }
+    .pl.stack button {
+        font-size: 26px;
+    }
+    .pl.stack .pl-news .call {
+        font-size: 36px;
+        line-height: 36px;
+    }
+    .pl.stack .pl-act b {
+        font-size: 36px;
+    }
+    .pl.stack .pl-act .roll:not(.wide) b {
+        font-size: 50px;
+    }
+    .pl.stack small {
+        font-size: 20px;
+    }
+    .pl.stack .pl-kills svg {
+        width: 30px;
+        height: 30px;
+    }
+    .pl.stack .pl-tag {
+        --type: 25px;
+        --room: 190px;
+    }
+    .pl.stack .pl-tag.turn {
+        --type: 31px;
+        --room: 240px;
+    }
+    .pl.stack .pl-tag .pl-die {
+        --d: 30px;
+    }
+    .pl.stack .pl-victims {
+        padding: 12px 24px 16px;
+    }
+    .pl.stack .pl-victims h2 {
+        font-size: 44px;
+    }
+    .pl.stack .pl-victims button {
+        grid-template-columns: 112px minmax(0, 1fr) auto;
+        gap: 26px;
+    }
+    .pl.stack .pl-victims .face {
+        max-height: 116px;
+    }
+    .pl.stack .pl-victims .n {
+        --fit: 400px;
+        font-size: 30px;
+    }
+    .pl.stack .pl-victims:not(.few) .pl-die {
+        --d: 40px;
+        left: 90px;
+    }
+    .pl.stack .pl-strip {
+        height: 110px;
+        gap: 12px;
+        padding-left: 20px;
+    }
+    .pl.stack .pl-strip button {
+        width: 76px;
+        height: 92px;
+    }
+    .pl.stack .pl-strip .turn {
+        width: 108px;
+        height: 98px;
+    }
+    .pl.stack .pl-strip .f {
+        width: 58px;
+        height: 58px;
+    }
+    .pl.stack .pl-strip .n {
+        font-size: 20px;
+    }
+    .pl.stack .pl-strip .pl-die {
+        --d: 30px;
+    }
+    .pl.stack .pl-row {
+        grid-template-columns: 80px minmax(0, 1fr) minmax(0, 1fr) 100px;
+    }
+    .pl.stack .pl-row.own {
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 100px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .pl *,
+    .pl {
+        animation: none !important;
+        transition: none !important;
+    }
+}

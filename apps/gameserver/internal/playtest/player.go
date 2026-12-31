@@ -178,6 +178,9 @@ func (p *Player) join(roomID string) error {
 	if strategies[p.game].useToken {
 		data["useToken"] = true
 	}
+	if options := strategies[p.game].joinOptions; options != nil {
+		data["options"] = options
+	}
 	if roomID != "" {
 		data["roomId"] = roomID
 	}

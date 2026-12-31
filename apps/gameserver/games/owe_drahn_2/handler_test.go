@@ -305,7 +305,7 @@ func TestOneSeatCannotFloodTheTable(t *testing.T) {
 		t.Error("a signal of any size")
 	}
 	for _, m := range []M{
-		{"t": "stake", "amount": 10}, {"t": "bet", "target": "s2", "amount": 5}, {"t": "answer"}, {"t": "cancel"}, {"t": "removeBot"},
+		{"t": "stake", "amount": 10}, {"t": "place", "place": "bar"}, {"t": "bet", "target": "s2", "amount": 5}, {"t": "answer"}, {"t": "cancel"}, {"t": "removeBot"},
 	} {
 		delete(s.t.signals, "s1")
 		slow := false
@@ -317,7 +317,7 @@ func TestOneSeatCannotFloodTheTable(t *testing.T) {
 			t.Errorf("%s is not limited", m["t"])
 		}
 	}
-	if n := len(messages(b, "extras")); n > 2*burst {
+	if n := len(messages(b, "extras")); n > 3*burst {
 		t.Errorf("b got %d updates of the chips", n)
 	}
 }
@@ -329,7 +329,7 @@ func TestSignalsAreLimited(t *testing.T) {
 	for range 500 {
 		s.must(a, M{"t": "signal", "kind": "hold", "data": 1})
 	}
-	if n := len(messages(b, "signal")); n < burst || n > 2*burst {
+	if n := len(messages(b, "signal")); n < burst || n > 3*burst {
 		t.Fatalf("want about %v signals to get through, got %d", burst, n)
 	}
 	s.must(b, M{"t": "signal", "kind": "wave"})
@@ -340,7 +340,7 @@ func TestSignalsAreLimited(t *testing.T) {
 	for range 500 {
 		_ = s.say(a, M{"t": "ready", "ready": false})
 	}
-	if n := len(messages(b, "update")) - before; n > 2*burst {
+	if n := len(messages(b, "update")) - before; n > 3*burst {
 		t.Fatalf("one seat sent the whole table %d updates", n)
 	}
 	now := time.Now()

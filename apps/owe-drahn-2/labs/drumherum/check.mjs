@@ -17,7 +17,16 @@ const browser = await chromium.launch({
     executablePath:
         process.env.CHROMIUM ?? (process.platform === "linux" ? "/usr/bin/chromium" : undefined),
     channel: process.platform === "linux" ? undefined : "chrome",
-    args: ["--no-sandbox", "--enable-unsafe-swiftshader", "--use-gl=angle", "--use-angle=swiftshader"]
+    // Software rendering is slow, so use the graphics card where there is one.
+    args:
+        process.platform === "darwin"
+            ? ["--use-angle=metal"]
+            : [
+                  "--no-sandbox",
+                  "--enable-unsafe-swiftshader",
+                  "--use-gl=angle",
+                  "--use-angle=swiftshader"
+              ]
 });
 let bad = 0;
 const ok = (yes, what) => {
@@ -120,8 +129,11 @@ if (!only || only === "c") {
     await button(/^Trau di!/).click();
     ok(await p.locator(".zs-fling.say").first().isVisible(), "a remark flies");
     await p.waitForTimeout(800);
-    await button("Throw a Tomato").click();
+    await button(/^Throw a tomato/i)
+        .first()
+        .click();
     ok((await p.locator(".zs-fling.toss").count()) > 0, "so does a tomato");
+    await p.getByRole("button", { name: "more", exact: true }).click();
     await p.getByRole("tab", { name: "Bet" }).click();
     await p.getByRole("radio", { name: "Sepp" }).click();
     await button("Outlive Sepp").click();
@@ -147,7 +159,9 @@ if (!only || only === "c") {
             if (s.phase === "over") break;
             if (s.dead && bet && !backed && s.phase === "playing") {
                 // The dead only watch.
-                await p.evaluate(() => document.querySelector("#zs-tab-bet").click());
+                await p.evaluate(() => document.querySelector(".pl-row .more").click());
+                await p.waitForTimeout(80);
+                await p.evaluate(() => document.querySelector("#pl-tab-bet").click());
                 await p.waitForTimeout(80);
                 ok(!(await p.locator(".zs-slip .go").count()), "the dead cannot bet");
                 backed = true;
@@ -157,7 +171,7 @@ if (!only || only === "c") {
         }
         return backed;
     };
-    await p.locator('.zs-act [data-act="ready"]').click();
+    await p.locator('.pl-act [data-act="ready"]').click();
     await round(true);
     await p.locator(".zs-paper").waitFor({ timeout: 15000 });
     await p.waitForTimeout(900);
@@ -171,10 +185,13 @@ if (!only || only === "c") {
     console.log("      ", at.head, at.awards, `my bets: ${at.duels}`);
     ok(at.sum === 4 && at.awards.length > 0, "the paper has stories and the chips are counted");
     ok(
-        at.duels.every(s => s !== "open" && s !== "on"),
+        at.duels.every(s => s !== "on"),
         "every bet between two is settled once the round is over"
     );
-    await button(/^Revanche/).click();
+    // A bot may already want to bet on the next round, and that waits for an answer.
+    const offer = p.getByRole("alertdialog", { name: "A bet for you" });
+    if (await offer.isVisible()) await offer.getByRole("button", { name: "Na" }).click();
+    await p.locator(".zs-paper .go").click();
     await p.waitForFunction(
         () => lab.d.view.value.round === 2 && lab.d.view.value.phase === "playing",
         null,
@@ -264,9 +281,10 @@ for (const [w, h] of only && only !== "a"
     await button("Make a table").click();
     await p.waitForTimeout(700);
     await shot("3-alone");
-    await p.getByRole("button", { name: "Copy link" }).click();
+    await button("Show the QR code big").click();
+    await button("Copy link").click();
     const link = await p.evaluate(() => navigator.clipboard.readText());
-    ok(/room=[a-z]+-[a-z]+$/.test(link), `the link is sayable: ${link}`);
+    ok(/room=[a-z]+-[a-z]+&by=/.test(link), `the link is sayable, and says who sent it: ${link}`);
     await p.locator(".zu-seat").nth(3).waitFor({ timeout: 15000 });
     await p.waitForTimeout(500);
     await shot("4-friends");
@@ -302,7 +320,7 @@ for (const [w, h] of only && only !== "a"
     await fits("invited");
     await button("Sit down").click();
     await p
-        .getByRole("button", { name: /free. Put a bot/ })
+        .getByRole("button", { name: /Put a bot/ })
         .first()
         .click();
     await p.getByRole("button", { name: /^Send .* home/ }).click();
@@ -311,14 +329,25 @@ for (const [w, h] of only && only !== "a"
         await p.getByRole("button", { name: /^Kathi/ }).isVisible(),
         "removing a bot leaves the friends alone"
     );
+    await button(/Change the stake/).click();
     await button("Raise the stake").click();
     await button("Raise the stake").click();
+    await button("Done").click();
     ok(await p.getByText("25 chips each").isVisible(), "the stake goes up");
     await button("Show the QR code big").click();
     await p.waitForTimeout(200);
     await shot("8-qr");
     await p.keyboard.press("Escape");
     await ctx.close();
+}
+if (!only || only === "a") {
+    // The round can be on before the page has drawn the lobby.
+    const p = await browser.newPage({ viewport: { width: 390, height: 780 } });
+    await p.goto(`${base}/labs/stammtisch/?auto&quick&bots=3&low`);
+    await p.waitForFunction(() => window.lab?.d.view.value.phase === "playing");
+    await p.waitForTimeout(6500);
+    ok(await p.locator(".zu").isHidden(), "the cloth is not in the way of a round that starts at once");
+    await p.close();
 }
 await browser.close();
 console.log(bad ? `${bad} problems` : "all good");

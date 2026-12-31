@@ -23,10 +23,12 @@ func TestPlaythrough(t *testing.T) {
 	oweDrahn := owe_drahn.NewGame(owedrahndb.NewMemory())
 	oweDrahn.AwayTime = 50 * time.Millisecond
 	oweDrahn.PlayDelay = 20 * time.Millisecond
+	tellIt := tell_it.NewGame(nil)
+	tellIt.AwayTime = 50 * time.Millisecond
 	srv := startTestServer(t,
 		diceGame,
 		oweDrahn,
-		tell_it.NewGame(nil),
+		tellIt,
 		tictactoe.NewTicTacToe(),
 	)
 	const (
@@ -50,6 +52,8 @@ func TestPlaythrough(t *testing.T) {
 		{"owedrahn with a player who leaves", playerWon, playtest.Options{Game: "owedrahn", Players: 3, LeaveAfter: 3}},
 		{"tellit", stories, playtest.Options{Game: "tellit", Players: 3}},
 		{"tellit with a reconnect", stories, playtest.Options{Game: "tellit", Players: 3, ReconnectAfter: 3}},
+		{"tellit with a player who vanishes", stories, playtest.Options{Game: "tellit", Players: 3, VanishAfter: 3}},
+		{"tellit with a player who leaves", stories, playtest.Options{Game: "tellit", Players: 3, LeaveAfter: 3}},
 		{"tictactoe", symbolWon, playtest.Options{Game: "tictactoe"}},
 		{"tictactoe with a reconnect", symbolWon, playtest.Options{Game: "tictactoe", ReconnectAfter: 2}},
 	}

@@ -58,6 +58,8 @@ type Action struct {
 	Ready     bool   `json:"ready"`
 	Target    string `json:"target"`
 	Throw     *Throw `json:"throw"`
+	Hold      bool   `json:"hold"` // something else has to happen before the next round, even if everybody is ready
+	slept     bool   // the turn clock plays for somebody who is there. Only the table knows, see mark.
 }
 
 // Event is one beat of the show. Keys match the GameEvent union in engine.ts.
@@ -91,6 +93,32 @@ func (s *State) alive() []*Player {
 		}
 	}
 	return out
+}
+
+// present lists whom the next round waits for. Whoever is away plays along without being asked.
+func (s *State) present() []Player {
+	return slices.DeleteFunc(slices.Clone(s.Players), func(p Player) bool { return !p.Bot && !p.Connected })
+}
+
+// allReady tells between rounds that nobody is missing any more. After a round nobody waits for whoever is away.
+func (s *State) allReady() bool {
+	here := s.present()
+	wait := s.Players
+	if s.Phase == "over" {
+		wait = here
+	}
+	return s.Phase != "playing" && len(here) > 1 && !slices.ContainsFunc(wait, func(p Player) bool { return !p.Ready })
+}
+
+// allIn is allReady at a table with a person. Bots are always ready, and left alone they wait for one.
+func (s *State) allIn() bool {
+	return s.allReady() && slices.ContainsFunc(s.present(), func(p Player) bool { return !p.Bot })
+}
+
+// onlyBots tells that a round goes on without the people at the table: all of them are dead.
+func (s *State) onlyBots() bool {
+	people := slices.ContainsFunc(s.Players, func(p Player) bool { return !p.Bot })
+	return s.Phase == "playing" && people && !slices.ContainsFunc(s.alive(), func(p *Player) bool { return !p.Bot })
 }
 
 func (s *State) isTurn(id string) bool { return s.Phase == "playing" && s.Turn != nil && *s.Turn == id }
@@ -131,19 +159,16 @@ func (s *State) step(a Action, rng Rng) ([]Event, error) {
 		}
 		return true
 	}
-	// The last missing "ready" can also come from a bot sitting down or from the only one not ready leaving.
+	// The last missing "ready" can also come from a bot sitting down, or from the only one not ready leaving or dropping.
 	startIfReady := func() {
-		if s.Phase != "lobby" || len(s.Players) < 2 || slices.ContainsFunc(s.Players, func(p Player) bool { return !p.Ready }) {
-			return
-		}
-		// Bots are always ready. Left alone they wait for a person.
-		if a.Type != "ready" && !slices.ContainsFunc(s.Players, func(p Player) bool { return !p.Bot }) {
+		if a.Hold || !s.allIn() && !(a.Type == "ready" && s.allReady()) {
 			return
 		}
 		s.Phase, s.Total, s.Rolls, s.Winner = "playing", 0, 0, nil
 		s.Round++
 		for i := range s.Players {
 			s.Players[i].Lives = startLives
+			s.Players[i].Ready = s.Players[i].Bot // used up: the round after this one needs a new yes
 		}
 		first := s.Players[rng.int(len(s.Players))].ID
 		ev = append(ev, Event{"type": "started", "first": first, "round": s.Round})
@@ -151,7 +176,7 @@ func (s *State) step(a Action, rng Rng) ([]Event, error) {
 	}
 
 	p := s.player(a.ID)
-	if p == nil && a.Type != "join" && a.Type != "leave" && a.Type != "reset" {
+	if p == nil && a.Type != "join" && a.Type != "leave" && a.Type != "reset" && a.Type != "go" {
 		return nil, errors.New("You are not at this table.")
 	}
 	if (a.Type == "roll" || a.Type == "owe" || a.Type == "choose") && !s.isTurn(a.ID) {
@@ -180,12 +205,7 @@ func (s *State) step(a Action, rng Rng) ([]Event, error) {
 			for look = 0; taken(look); look++ {
 			}
 		}
-		name := []rune(strings.TrimFunc(a.Name, isSpace))
-		name = name[:min(16, len(name))]
-		if len(name) == 0 {
-			name = []rune("Gast")
-		}
-		s.Players = append(s.Players, Player{ID: a.ID, Name: string(name), Bot: a.Bot, Connected: true, Look: look, Lives: startLives, Ready: a.Bot})
+		s.Players = append(s.Players, Player{ID: a.ID, Name: cleanName(a.Name), Bot: a.Bot, Connected: true, Look: look, Lives: startLives, Ready: a.Bot})
 		ev = append(ev, Event{"type": "joined", "id": a.ID})
 		startIfReady()
 	case "leave":
@@ -202,8 +222,9 @@ func (s *State) step(a Action, rng Rng) ([]Event, error) {
 		startIfReady()
 	case "connection":
 		p.Connected = a.Connected
-	case "ready":
-		if s.Phase != "lobby" {
+		startIfReady()
+	case "ready": // in the lobby, or for the next round right after the last one
+		if s.Phase == "playing" {
 			return nil, errors.New("The round is already running.")
 		}
 		p.Ready = a.Ready
@@ -278,14 +299,29 @@ func (s *State) step(a Action, rng Rng) ([]Event, error) {
 	case "reset":
 		s.Phase, s.Total, s.Turn, s.Choosing, s.Winner = "lobby", 0, nil, false, nil
 		for i := range s.Players {
-			s.Players[i].Lives = startLives
-			s.Players[i].Ready = s.Players[i].Bot
+			p := &s.Players[i]
+			p.Lives = startLives
+			// Who wanted another round still does. Who is away at the end plays along, so nobody has to wait for them.
+			p.Ready = p.Ready || p.Bot || !p.Connected
 		}
 		ev = append(ev, Event{"type": "reset"})
+		startIfReady()
+	case "go": // whatever held the start is out of the way
+		startIfReady()
 	default:
 		return nil, errors.New("Unknown action.")
 	}
 	return ev, nil
+}
+
+// cleanName is what a table calls somebody.
+func cleanName(raw string) string {
+	name := []rune(strings.TrimFunc(raw, isSpace))
+	name = name[:min(16, len(name))]
+	if len(name) == 0 {
+		return "Gast"
+	}
+	return string(name)
 }
 
 // isSpace matches what String.trim removes in JavaScript.

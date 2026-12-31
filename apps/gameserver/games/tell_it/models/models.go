@@ -12,6 +12,8 @@ type UserDTO struct {
 	AFK           bool     `json:"afk"`
 	KickVotes     []string `json:"kickVotes"`
 	QueuedStories int      `json:"queuedStories"`
+	Look          int      `json:"look"`     // which person the clients draw, -1 if unknown
+	HasStory      bool     `json:"hasStory"` // passed on the first line of their own story in this round
 }
 
 // RoomConfig represents room configuration
@@ -34,9 +36,12 @@ type DBStory struct {
 
 // StoryDTO represents a story with author information
 type StoryDTO struct {
-	Text   string     `json:"text"`
-	Author string     `json:"author"`
-	Stats  StoryStats `json:"stats"`
+	Text   string   `json:"text"`
+	Lines  []string `json:"lines,omitempty"` // only in finished stories
+	Author string   `json:"author"`          // who began the story. Nobody learns who wrote the other lines.
+	// AuthorID tells authors with the same name apart. A reconnect changes it, like the ID of the player.
+	AuthorID string     `json:"authorId"`
+	Stats    StoryStats `json:"stats"`
 }
 
 type StoryStats struct {

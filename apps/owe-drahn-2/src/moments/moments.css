@@ -1,0 +1,279 @@
+/* The printed cards of the big moments. */
+.om {
+    --ink: var(--p-ink, #1a1210);
+    --page: var(--p-page, #f0b323);
+    --pale: var(--p-pale, #ffe6a6);
+    --red: var(--p-hot, #a01f12);
+    /* A death notice is white and black, wherever you die. */
+    --white: #fbf7ee;
+    --black: #14100d;
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    isolation: isolate;
+    color: var(--ink);
+    font:
+        500 18px/1.2 Grenze,
+        "Iowan Old Style",
+        Georgia,
+        serif;
+}
+.om > * {
+    position: absolute;
+    left: 0;
+    top: 0;
+    will-change: transform, opacity;
+}
+.om svg {
+    display: block;
+}
+.om b,
+.om h2 {
+    font-family: "Grenze Gotisch", "Iowan Old Style", Georgia, serif;
+    font-weight: 900;
+}
+.om-parte {
+    box-sizing: border-box;
+    width: min(76vw, 292px);
+    padding: 12px 14px 13px;
+    border: 11px solid var(--black);
+    outline: 2px solid var(--white);
+    background: var(--white);
+    box-shadow:
+        inset 0 0 0 3px var(--white),
+        inset 0 0 0 4.5px var(--black);
+    color: var(--black);
+    text-align: center;
+}
+.om-head {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 16px;
+}
+.om-head > svg {
+    width: 22px;
+    fill: var(--black);
+}
+.om-face svg {
+    width: 100%;
+    height: 100%;
+}
+.om-parte .om-face {
+    width: 74px;
+    height: 74px;
+}
+.om-parte i {
+    display: block;
+    margin-top: 2px;
+    font-size: 16px;
+}
+.om-parte h2 {
+    margin: 1px 0 6px;
+    font-size: 38px;
+    line-height: 1.08;
+    overflow-wrap: anywhere;
+}
+.om-parte h2.long {
+    font-size: 29px;
+}
+.om-parte b {
+    display: block;
+    border-top: 2px solid var(--black);
+    padding-top: 5px;
+    font-size: 34px;
+    line-height: 1;
+}
+.om-parte p {
+    margin: 3px 0 0;
+    font-size: 19px;
+    line-height: 1.12;
+}
+.om-parte.me {
+    width: min(84vw, 330px);
+    border-width: 14px;
+}
+.om-parte.me .om-face {
+    width: 92px;
+    height: 92px;
+}
+.om-parte.me h2 {
+    font-size: 54px;
+}
+.om-parte.me b {
+    font-size: 40px;
+}
+.om-parte .om-lesson {
+    margin-top: 8px;
+    padding-top: 7px;
+    border-top: 2px solid var(--black);
+    font-weight: 700;
+    text-wrap: balance;
+}
+/* Short and loud: ink on paper, torn off and slapped down. */
+.om-stamp {
+    padding: 5px 18px 9px;
+    border: 5px solid var(--red);
+    background: var(--pale);
+    color: var(--red);
+    text-align: center;
+    white-space: nowrap;
+}
+.om-stamp b {
+    display: block;
+    font-size: min(62px, 15.5vw);
+    line-height: 0.95;
+}
+.om-stamp.only {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--pale);
+}
+.om-stamp.only b {
+    max-width: min(76vw, 420px);
+    white-space: normal;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    font-size: 27px;
+    line-height: 1.05;
+}
+.om-stamp.only.me b {
+    font-size: 34px;
+}
+.om-stamp span {
+    font-size: 18px;
+}
+.om-handed {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: min(88vw, 360px);
+    box-sizing: border-box;
+    padding: 8px 18px 8px 10px;
+    border: 5px solid var(--ink);
+    background: var(--pale);
+}
+.om-handed .om-face {
+    flex: none;
+    width: 76px;
+    height: 76px;
+    border: 4px solid var(--ink);
+    background: var(--look);
+}
+.om-handed span,
+.om-handed b {
+    display: block;
+    line-height: 1;
+}
+.om-handed span {
+    font-size: 21px;
+    overflow-wrap: anywhere;
+}
+.om-handed em {
+    font-style: normal;
+    white-space: nowrap;
+}
+.om-handed b {
+    font-size: 58px;
+    line-height: 0.86;
+}
+.om .om-arrow {
+    width: 100%;
+    height: 100%;
+}
+.om-arrow path {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 1 1;
+}
+.om-arrow .edge {
+    stroke: var(--ink);
+    stroke-width: 17;
+}
+.om-arrow .ink {
+    stroke: var(--look);
+    stroke-width: 9;
+}
+.om .om-ring {
+    width: 96px;
+    height: 96px;
+    fill: none;
+    stroke: var(--pale);
+    stroke-width: 6;
+    stroke-linecap: round;
+}
+.om-hand svg {
+    width: 104px;
+    margin: -52px 0 0 -26px;
+    fill: var(--pale);
+    stroke: var(--ink);
+    stroke-width: 5;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+.om-hand .shut,
+.om-hand.holding .open {
+    display: none;
+}
+.om-hand.holding .shut {
+    display: inline;
+}
+/* A phone on its side. */
+@media (max-height: 450px) {
+    .om-parte {
+        width: 330px;
+        padding: 6px 12px 8px;
+    }
+    .om-parte.me {
+        width: 380px;
+    }
+    .om-parte .om-face,
+    .om-parte.me .om-face {
+        width: 62px;
+        height: 62px;
+    }
+    .om-parte.me h2 {
+        font-size: 42px;
+    }
+}
+@media (min-width: 900px) and (min-height: 600px) {
+    .om-stamp b {
+        font-size: 92px;
+    }
+    .om-stamp.only b {
+        font-size: 38px;
+    }
+    .om-stamp.only.me b {
+        font-size: 50px;
+    }
+    .om-stamp span {
+        font-size: 22px;
+    }
+    .om-handed {
+        max-width: 520px;
+        padding: 12px 26px 12px 14px;
+        gap: 16px;
+    }
+    .om-handed .om-face {
+        width: 116px;
+        height: 116px;
+    }
+    .om-handed span {
+        font-size: 30px;
+    }
+    .om-handed b {
+        font-size: 88px;
+    }
+    .om-parte {
+        width: 400px;
+    }
+    .om-parte.me {
+        width: 460px;
+    }
+    .om-parte i,
+    .om-parte p {
+        font-size: 22px;
+    }
+}

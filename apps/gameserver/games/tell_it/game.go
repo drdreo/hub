@@ -8,7 +8,9 @@ import (
 	"gameserver/internal/interfaces"
 	"gameserver/internal/protocol"
 	"gameserver/internal/safe"
+	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/getsentry/sentry-go"
@@ -21,6 +23,12 @@ const storeTimeout = time.Minute
 // maxPlayers is how many connected players a room seats. The maxUsers of a client is not enforced: clients send 8,
 // but larger groups play as well.
 const maxPlayers = 30
+
+// minPlayers have to be connected to start, because nobody can play alone
+const minPlayers = 2
+
+// validPlace allows any short key, because only the clients know which places they can draw
+var validPlace = regexp.MustCompile(`^[a-z0-9]{0,20}$`)
 
 type GameStatus string
 
@@ -36,6 +44,7 @@ func (gs GameStatus) String() string {
 
 type Game struct {
 	dbService database.Database
+	AwayTime  time.Duration // see awayTime
 }
 
 type GameState struct {
@@ -50,25 +59,21 @@ type GameState struct {
 	FinishVotes  map[string]bool   `json:"finishVotes"`
 	RestartVotes map[string]bool   `json:"restartVotes"`
 	Config       models.RoomConfig `json:"config"`
+	Place        string            `json:"place"` // where the players sit, empty if nobody chose. Stays for the next round.
+
+	running atomic.Bool // see Running
 }
 
-func (s *GameState) ToMap() interfaces.M {
-	users := make([]*models.UserDTO, 0, len(s.UserOrder))
-	for _, uid := range s.UserOrder {
-		if user, ok := s.Users[uid]; ok {
-			users = append(users, user.ToDTO())
-		}
-	}
+// Running reports if players write right now. The room list asks for it, also outside of the events of the room.
+func (s *GameState) Running() bool { return s.running.Load() }
 
-	return interfaces.M{
-		"roomName":   s.RoomName,
-		"users":      users,
-		"started":    s.Started,
-		"gameStatus": s.GameStatus.String(),
-	}
-}
-
+// AddUser gives a player a seat. Whoever left and joins again over the same connection gets their old one back.
 func (g *Game) AddUser(clientId string, name string, state *GameState) {
+	if user := state.Users[clientId]; user != nil {
+		user.Name = name
+		user.Disconnected = false
+		return
+	}
 	state.Users[clientId] = NewUser(clientId, name)
 	state.UserOrder = append(state.UserOrder, clientId)
 }
@@ -201,6 +206,7 @@ func (g *Game) ReconnectUser(oldClientID, newClientID string, state *GameState) 
 func (g *Game) StartGame(state *GameState) {
 	state.Started = true
 	state.GameStatus = GameStatusStarted
+	state.running.Store(true)
 	state.StartTime = time.Now()
 	state.FinishVotes = make(map[string]bool)
 	state.RestartVotes = make(map[string]bool)
@@ -210,28 +216,14 @@ func (g *Game) StartGame(state *GameState) {
 func (g *Game) GetStories(state *GameState) []models.StoryDTO {
 	stories := make([]models.StoryDTO, 0, len(state.Stories))
 	for _, story := range state.Stories {
-		// Find the author name
-		author := "Unknown"
-		if user, ok := state.Users[story.OwnerID]; ok {
-			author = user.Name
-		}
-
-		stories = append(stories, *story.ToDTO(author, true))
+		stories = append(stories, *story.ToDTO(true))
 	}
 	return stories
 }
 
 func (g *Game) SubmitText(userID string, text string, state *GameState, room interfaces.Room) error {
-	// Find new user to continue
-	currentIndex := -1
-	for i, uid := range state.UserOrder {
-		if uid == userID {
-			currentIndex = i
-			break
-		}
-	}
-
-	if currentIndex == -1 {
+	user := state.Users[userID]
+	if user == nil {
 		return errors.New("user not found")
 	}
 
@@ -239,15 +231,9 @@ func (g *Game) SubmitText(userID string, text string, state *GameState, room int
 		return errors.New("text is empty")
 	}
 
-	nextIndex := (currentIndex + 1) % len(state.UserOrder)
-	nextUserID := state.UserOrder[nextIndex]
-	nextUser := state.Users[nextUserID]
-
 	var story *Story
 
 	// Check if this user already owns a story
-	user := state.Users[userID]
-
 	if g.isUserStoryOwner(userID, state) {
 		// Try to dequeue the user's current story
 		var err error
@@ -257,12 +243,12 @@ func (g *Game) SubmitText(userID string, text string, state *GameState, room int
 		}
 	} else {
 		// Create a new story
-		story = NewStory(userID)
+		story = NewStory(userID, user.Name)
 		state.Stories = append(state.Stories, story)
 	}
 
-	story.AddText(text)
-	nextUser.EnqueueStory(story)
+	story.AddText(text, user)
+	g.nextReader(story, state).EnqueueStory(story)
 
 	room.SetState(state)
 
@@ -311,13 +297,7 @@ func (g *Game) SendStoryUpdate(userID string, state *GameState, room interfaces.
 	story := user.GetCurrentStory()
 
 	if story != nil {
-		// Find the author name
-		author := "Unknown"
-		if authorUser, ok := state.Users[story.OwnerID]; ok {
-			author = authorUser.Name
-		}
-
-		storyData = story.ToDTO(author, false)
+		storyData = story.ToDTO(false)
 	}
 
 	msg := protocol.NewSuccessResponse("story_update", storyData)
@@ -328,19 +308,34 @@ func (g *Game) SendUsersUpdate(state *GameState, room interfaces.Room) {
 	users := make([]models.UserDTO, 0, len(state.UserOrder))
 	for _, uid := range state.UserOrder {
 		if user, ok := state.Users[uid]; ok {
-			users = append(users, models.UserDTO{
-				ID:            user.ID,
-				Name:          user.Name,
-				Disconnected:  user.Disconnected,
-				AFK:           user.AFK,
-				KickVotes:     user.KickVotes,
-				QueuedStories: len(user.StoryQueue),
-			})
+			users = append(users, user.ToDTO(g.isUserStoryOwner(uid, state)))
 		}
 	}
 
 	msg := protocol.NewSuccessResponse("users_update", interfaces.M{"users": users})
 	room.Broadcast(msg)
+}
+
+// SetPlace chooses where the players sit. Nobody can move the others once the game runs.
+func (g *Game) SetPlace(userID, place string, state *GameState, room interfaces.Room) error {
+	if state.Users[userID] == nil {
+		return errors.New("user not found")
+	}
+	if state.GameStatus != GameStatusWaiting {
+		return errors.New("the game has already started")
+	}
+	if !validPlace.MatchString(place) {
+		return errors.New("place is invalid")
+	}
+
+	state.Place = place
+	room.SetState(state)
+	room.Broadcast(placeUpdate(state))
+	return nil
+}
+
+func placeUpdate(state *GameState) *protocol.Response {
+	return protocol.NewSuccessResponse("place_update", interfaces.M{"place": state.Place})
 }
 
 func (g *Game) VoteFinish(userID string, state *GameState, room interfaces.Room) {
@@ -389,6 +384,7 @@ func (g *Game) VoteRestart(userID string, state *GameState, room interfaces.Room
 
 func (g *Game) EndGame(state *GameState, room interfaces.Room) {
 	state.GameStatus = GameStatusEnded
+	state.running.Store(false)
 	room.SetState(state)
 
 	log.Info().Str("room", state.RoomName).Msg("Game ended")
@@ -424,6 +420,7 @@ func (g *Game) EndGame(state *GameState, room interfaces.Room) {
 func (g *Game) RestartGame(state *GameState, room interfaces.Room) {
 	state.Started = false
 	state.GameStatus = GameStatusWaiting
+	state.running.Store(false)
 	state.Stories = make([]*Story, 0)
 	state.FinishVotes = make(map[string]bool)
 	state.RestartVotes = make(map[string]bool)
