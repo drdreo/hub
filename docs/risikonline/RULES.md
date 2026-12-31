@@ -39,7 +39,8 @@ The source has a few inconsistencies, covered under [proposed fixes](#proposed-f
    rival. Always leave at least one unit behind. Repeat in any order. If a battle clears a
    territory, you can expand into it separately, including when it holds an HQ.
 4. **Maneuver or pass.** Optionally move units once along an unbroken [path][graph] through
-   friendly territory, then pass. A rival on the only route blocks the move.
+   friendly territory, then pass. [Leave at least one unit in the starting territory][maneuver].
+   A rival on the only route blocks the move.
 
 ### Fighting a battle
 
@@ -54,8 +55,12 @@ can keep [fighting][fight], the attacker may continue or break off.
 
 ### Winning
 
-Each occupied HQ is worth one star, including your own. Hold four stars or be the last player
-standing to win. A game with two or three players has too few HQs for a four-star victory.
+Each occupied HQ is worth one star, including your own. When its [last unit falls][loss],
+the defender [loses the star immediately][stars]. The HQ stays on the map. Nobody earns
+that star until they occupy the territory.
+
+Hold four stars or be the last player standing to win. A game with two or three players
+has too few HQs for a four-star victory.
 Players eliminated in battle lose their place in the turn order.
 
 ## Proposed fixes
@@ -66,8 +71,6 @@ These decisions need review before implementation.
   The historical check on occupation could leave the winner waiting for another move.
 - **Opening attack.** Apply the three-die cap on every attack. The opening check only
   required enough troops. Keep expansion counts independent of the dice limit.
-- **Empty HQs.** Remove the defender's star as soon as the HQ becomes neutral. Derive
-  ownership, stars and income from the board.
 - **Elimination.** Keep combat eliminations permanent. The source also contains a separate
   three-unit reentry path. Settle its purpose before introducing noncombat losses.
 
@@ -75,7 +78,6 @@ These decisions need review before implementation.
 
 Use four seats. Ada holds three HQs and has four units in Alaska facing Ben's last HQ in Kamchatka. Ben has one unit
 there and still controls another territory. The other two players have land and no HQs.
-This example applies the proposed star accounting and includes a reconnect check.
 
 1. Ada attacks with three dice. Ben has one legal defense and must confirm it. Refresh
    Ben's tab before he responds. He should recover that decision, and Ada should see that
@@ -114,6 +116,9 @@ or recorded training corpus. That leaves open the possibility of an external exp
 [description]: https://github.com/drdreo/risikonline/blob/45a39eb/client/src/app/shared/components/risiko-rules/risiko-rules.component.html#L6-L16
 [config]: https://github.com/drdreo/risikonline/blob/45a39eb/enums/gameConfig.enum.ts
 [graph]: https://github.com/drdreo/risikonline/blob/45a39eb/server/models/GraphMap.ts#L92-L154
+[maneuver]: https://github.com/drdreo/risikonline/blob/45a39eb/server/states/ManeuverState.ts#L66-L81
+[loss]: https://github.com/drdreo/risikonline/blob/45a39eb/server/models/Game.ts#L649-L661
+[stars]: https://github.com/drdreo/risikonline/blob/45a39eb/server/models/Player.ts#L70-L91
 [spacing]: https://github.com/drdreo/risikonline/blob/45a39eb/server/models/GraphMap.ts#L156-L173
 [income]: https://github.com/drdreo/risikonline/blob/45a39eb/server/models/PlayerStatistic.ts#L20-L43
 [fight]: https://github.com/drdreo/risikonline/blob/45a39eb/server/models/Battle.ts#L55-L123
