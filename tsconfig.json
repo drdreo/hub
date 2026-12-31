@@ -29,6 +29,9 @@
         },
         {
             "path": "./apps/owe-drahn-2"
+        },
+        {
+            "path": "./apps/portal"
         }
     ]
 }

@@ -18,6 +18,7 @@ apps/
 ├── gameserver/      # Go WebSocket server — the generic core (rooms, sessions, registry)
 │   └── games/       # Plugin games: dicegame, owe_drahn, tictactoe, tell_it
 ├── owe-drahn/       # React + Vite web client (deployed to Cloudflare Pages)
+├── portal/          # hub.drdreo.com, one page with all games (deployed to Cloudflare)
 ├── tell-it-api/     # NestJS API (legacy, pre-gameserver)
 └── demo-cli/        # Go CLI client to automate demos
 

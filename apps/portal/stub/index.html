@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta
+    name="viewport"
+    content="width=device-width" />
+<title>Stand-in</title>
+<style>
+    html,
+    body {
+        margin: 0;
+        height: 100%;
+        background: #222;
+    }
+    body {
+        background-position: top center;
+        background-size: cover;
+        display: grid;
+        place-items: center;
+        color: #fff;
+        font: 700 40px system-ui;
+    }
+</style>
+<body>
+    <script>
+        const q = new URLSearchParams(location.search);
+        const g = q.get("g");
+        if (g === "test") {
+            const colours = [
+                "#7a2f2a",
+                "#24506b",
+                "#5b6b2a",
+                "#6b3f6b",
+                "#a8641f",
+                "#2f6b5a",
+                "#39406b"
+            ];
+            document.body.style.background = colours[(Number(q.get("n")) - 6) % 7];
+            document.body.textContent = `Test ${Number(q.get("n"))}`;
+        } else {
+            const size = innerWidth > innerHeight ? "wide" : "tall";
+            document.body.style.backgroundImage = `url(/stub/${encodeURIComponent(g)}-${size}.webp)`;
+        }
+    </script>
+</body>

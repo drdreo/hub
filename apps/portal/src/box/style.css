@@ -1,0 +1,235 @@
+:root {
+    --card: #ffc21a;
+    --ring: #1d181a;
+    --cream: #f4e8cf;
+    --black: #1d181a;
+    --red: #dd3a22;
+}
+:root[data-table="teal"] {
+    --card: #1f8f86;
+    --ring: #ffe08a;
+}
+* {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+}
+html {
+    background: var(--card);
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+}
+body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    font:
+        700 22px / 1.2 "Futura",
+        "Avenir Next Condensed",
+        "Arial Narrow",
+        ui-sans-serif,
+        sans-serif;
+    color: var(--black);
+}
+h1,
+.quiet {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* The plain list. It only shows when the script is slow or missing. */
+#games {
+    list-style: none;
+    margin: 0;
+    padding: 24px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    animation: late 0.01s 0.9s backwards;
+}
+@keyframes late {
+    from {
+        visibility: hidden;
+    }
+}
+#games a {
+    display: grid;
+    place-items: center;
+    width: 140px;
+    height: 210px;
+    padding: 12px;
+    text-align: center;
+    text-transform: uppercase;
+    text-decoration: none;
+    font-size: 17px;
+    color: var(--cream);
+    background: var(--red);
+    border: 7px solid var(--cream);
+    box-shadow: 9px 10px 0 #0004;
+}
+#games li:nth-child(2n) a {
+    background: #0f3b3f;
+}
+#games a b,
+#games a span {
+    font: inherit;
+}
+/* When the graphics do not work, the list stays and shows only the names. The rest is still read aloud. */
+:root:not(.drawn) #games a span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+:root:not(.drawn) #games a.coming {
+    opacity: 0.55;
+}
+.inside #games {
+    display: none;
+}
+
+/* With the script the boxes are drawn on the canvas and the links lie on top of them. */
+canvas.table {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 2;
+    display: block;
+    touch-action: none;
+}
+canvas.deep {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    display: none;
+}
+.dive canvas.deep {
+    display: block;
+}
+.drawn #games {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    padding: 0;
+    animation: none;
+    touch-action: none;
+    pointer-events: none;
+}
+.drawn #games a {
+    position: absolute;
+    left: 0;
+    top: 0;
+    padding: 0;
+    border: 0;
+    background: none !important;
+    box-shadow: none;
+    color: transparent;
+    font-size: 10px;
+    overflow: hidden;
+    border-radius: 3px;
+    cursor: pointer;
+    pointer-events: auto;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-drag: none;
+    outline: none;
+}
+.keys #games a:focus-visible {
+    outline: 4px solid var(--ring);
+    outline-offset: 5px;
+}
+.drawn #games a.coming {
+    cursor: grab;
+}
+
+.book {
+    position: fixed;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+}
+.book button,
+.book input {
+    position: absolute;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: transparent;
+    font: inherit;
+    font-size: 16px;
+    border-radius: 3px;
+    pointer-events: auto;
+    cursor: pointer;
+    touch-action: manipulation;
+    outline: none;
+}
+.book input {
+    opacity: 0;
+}
+.book button:focus-visible {
+    outline: 3px solid var(--black);
+    outline-offset: -2px;
+    box-shadow: inset 0 0 0 5px var(--cream);
+}
+
+/* A tab of card at the side: push it to close the drawer. */
+.close {
+    position: fixed;
+    left: 0;
+    top: 42%;
+    z-index: 5;
+    width: 44px;
+    height: 60px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    visibility: hidden;
+    translate: -30px 0;
+    transition:
+        translate 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.2),
+        visibility 0s 0.25s;
+}
+.close svg {
+    display: block;
+    width: 26px;
+    height: 60px;
+}
+.close:focus-visible {
+    outline: 3px solid var(--cream);
+    outline-offset: -4px;
+}
+.dive .close,
+.game .close {
+    visibility: visible;
+    translate: 0 0;
+    transition-delay: 0.12s, 0s;
+}
+.leaving .close {
+    visibility: hidden;
+}
+
+.dive #games,
+.game #games,
+.dive .book,
+.game .book {
+    visibility: hidden;
+}
+/* On the way back you can already take the next box. */
+.dive.shown #games {
+    visibility: visible;
+}
+.game canvas.table {
+    visibility: hidden;
+}
