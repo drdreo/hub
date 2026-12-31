@@ -57,7 +57,10 @@ export function watchTable(code: string, tell: (seen: Seen | null) => void, pati
                 }
             } else if (m.data?.t === "peek") {
                 const peek = m.data as Peek;
-                tell({ count: peek.players.filter(p => !p.bot && p.connected).length, peek });
+                const count = peek.players.filter(p => !p.bot && p.connected).length;
+                // An empty table closes after a while, but not as long as somebody keeps coming in to look.
+                if (!count && !peek.watching.length) clearTimeout(again);
+                tell({ count, peek });
             } else if (m.data?.t === "welcome" && !blind) {
                 blind = true;
                 clearTimeout(again);

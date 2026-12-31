@@ -265,6 +265,16 @@ describe("looking at a table from outside", () => {
         vi.advanceTimersByTime(8000);
         expect(kinds()).toHaveLength(4);
     });
+    it("lets a table close that everybody has left", () => {
+        list(["od2-a-b", 2]);
+        const players = [person("Resi", { connected: false }), person("Sepp", { bot: true })];
+        const data = { t: "peek", phase: "playing", players, watching: [] };
+        sockets[0]!.hear({ type: "od2", success: true, data });
+        vi.advanceTimersByTime(60_000);
+        expect(kinds()).toHaveLength(2);
+        list(["od2-a-b", 3]);
+        expect(kinds()).toHaveLength(3);
+    });
     it("gives the seat back that an older server hands out", () => {
         list(["od2-a-b", 2]);
         sockets[0]!.say(welcome("oops"));
