@@ -23,6 +23,7 @@ import {
     type Texture
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import type { Mesh } from "three";
 import type { Ctx } from "../stage/act.ts";
 import type { Shot } from "../stage/rig.ts";
 
@@ -431,9 +432,16 @@ export function reflections(ctx: Ctx, build: (s: Scene) => void): Texture {
     const s = new Scene();
     build(s);
     const p = new PMREMGenerator(ctx.stage.renderer),
-        t = p.fromScene(s, 0.02).texture;
+        target = p.fromScene(s, 0.02);
     p.dispose();
-    return t;
+    s.traverse(o => {
+        const { geometry, material } = o as Partial<Mesh>;
+        geometry?.dispose();
+        for (const m of [material ?? []].flat()) m.dispose();
+    });
+    // three frees a target only when the target itself is disposed, and the place keeps nothing but its texture.
+    target.texture.addEventListener("dispose", () => target.dispose());
+    return target.texture;
 }
 
 /** Waits for typefaces from fonts.css, with a deadline: a slow network must not hold the table. */
