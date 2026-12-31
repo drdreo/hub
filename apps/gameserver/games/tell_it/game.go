@@ -50,22 +50,7 @@ type GameState struct {
 	FinishVotes  map[string]bool   `json:"finishVotes"`
 	RestartVotes map[string]bool   `json:"restartVotes"`
 	Config       models.RoomConfig `json:"config"`
-}
-
-func (s *GameState) ToMap() interfaces.M {
-	users := make([]*models.UserDTO, 0, len(s.UserOrder))
-	for _, uid := range s.UserOrder {
-		if user, ok := s.Users[uid]; ok {
-			users = append(users, user.ToDTO())
-		}
-	}
-
-	return interfaces.M{
-		"roomName":   s.RoomName,
-		"users":      users,
-		"started":    s.Started,
-		"gameStatus": s.GameStatus.String(),
-	}
+	Place        string            `json:"place"` // where the players sit, empty if nobody chose. Stays for the next round.
 }
 
 func (g *Game) AddUser(clientId string, name string, state *GameState) {
@@ -341,14 +326,7 @@ func (g *Game) SendUsersUpdate(state *GameState, room interfaces.Room) {
 	users := make([]models.UserDTO, 0, len(state.UserOrder))
 	for _, uid := range state.UserOrder {
 		if user, ok := state.Users[uid]; ok {
-			users = append(users, models.UserDTO{
-				ID:            user.ID,
-				Name:          user.Name,
-				Disconnected:  user.Disconnected,
-				AFK:           user.AFK,
-				KickVotes:     user.KickVotes,
-				QueuedStories: len(user.StoryQueue),
-			})
+			users = append(users, user.ToDTO(g.isUserStoryOwner(uid, state)))
 		}
 	}
 

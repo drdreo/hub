@@ -12,6 +12,8 @@ type UserDTO struct {
 	AFK           bool     `json:"afk"`
 	KickVotes     []string `json:"kickVotes"`
 	QueuedStories int      `json:"queuedStories"`
+	Look          int      `json:"look"`     // which person the clients draw, -1 if unknown
+	HasStory      bool     `json:"hasStory"` // passed on the first line of their own story in this round
 }
 
 // RoomConfig represents room configuration

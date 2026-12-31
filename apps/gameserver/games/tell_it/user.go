@@ -1,9 +1,29 @@
 package tell_it
 
 import (
+	"encoding/json"
 	"errors"
 	"gameserver/games/tell_it/models"
 )
+
+const (
+	noLook  = -1
+	maxLook = 31
+)
+
+// parseLook reads which person a player wants to be. Strange options must not keep anybody from joining.
+func parseLook(options json.RawMessage) int {
+	var wish struct {
+		Look *int `json:"look"`
+	}
+	if err := json.Unmarshal(options, &wish); err != nil || wish.Look == nil {
+		return noLook
+	}
+	if *wish.Look < 0 || *wish.Look > maxLook {
+		return noLook
+	}
+	return *wish.Look
+}
 
 type User struct {
 	ID           string   `json:"id"`
@@ -12,6 +32,7 @@ type User struct {
 	AFK          bool     `json:"afk"`
 	KickVotes    []string `json:"kickVotes"`
 	StoryQueue   []*Story `json:"storyQueue"`
+	Look         int      `json:"look"`
 }
 
 func NewUser(id, name string) *User {
@@ -22,17 +43,20 @@ func NewUser(id, name string) *User {
 		AFK:          false,
 		KickVotes:    make([]string, 0),
 		StoryQueue:   make([]*Story, 0),
+		Look:         noLook,
 	}
 }
 
-func (u *User) ToDTO() *models.UserDTO {
-	return &models.UserDTO{
+func (u *User) ToDTO(hasStory bool) models.UserDTO {
+	return models.UserDTO{
 		ID:            u.ID,
 		Name:          u.Name,
 		Disconnected:  u.Disconnected,
 		AFK:           u.AFK,
 		KickVotes:     u.KickVotes,
 		QueuedStories: len(u.StoryQueue),
+		Look:          u.Look,
+		HasStory:      hasStory,
 	}
 }
 

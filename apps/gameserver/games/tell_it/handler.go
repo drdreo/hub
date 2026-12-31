@@ -85,6 +85,7 @@ func (g *Game) OnClientJoin(client interfaces.Client, room interfaces.Room, opti
 
 	g.AddUser(client.ID(), userName, state)
 
+	g.GetUser(client.ID(), state).Look = parseLook(options.Options)
 	log.Info().Str("user", userName).Str("room", room.ID()).Msg("User joined tell-it room")
 
 	room.SetState(state)

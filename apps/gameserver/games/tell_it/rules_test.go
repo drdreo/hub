@@ -61,6 +61,18 @@ func (tb *table) join() int {
 	return len(tb.ids) - 1
 }
 
+// joinWith joins with the options of a client
+func (tb *table) joinWith(options string) int {
+	tb.Helper()
+	id := fmt.Sprintf("player-%d", len(tb.ids))
+	tb.th.CreateClient(id)
+	tb.ids = append(tb.ids, id)
+	tb.send(len(tb.ids)-1, "join_room", map[string]any{
+		"gameType": "tellit", "roomId": tb.th.RoomID, "playerName": id, "options": json.RawMessage(options),
+	})
+	return len(tb.ids) - 1
+}
+
 func (tb *table) send(player int, msgType string, data any) {
 	tb.Helper()
 	tb.th.SendMessage(tb.ids[player], msgType, data)
