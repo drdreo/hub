@@ -60,6 +60,7 @@ func (s *DatabaseService) GetUserStats(ctx context.Context, uid string) (*models
 	var user models.DBUser
 	err := s.db.Get(ctx, "users", uid, &user)
 	if err != nil {
+		log.Error().Str("code", status.Code(err).String()).Msg("failed to get player stats")
 		return nil, err
 	}
 

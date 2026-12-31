@@ -12,7 +12,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
-	"google.golang.org/grpc/status"
 
 	"gameserver/games/owe_drahn/database"
 	"gameserver/games/owe_drahn/models"
@@ -518,8 +517,6 @@ func (g *Game) handleHandshake(client interfaces.Client, state *GameState, paylo
 		defer cancel()
 		if userStats, err := g.dbService.GetUserStats(ctx, handshake.UserID); err == nil {
 			g.SetStatsOnPlayer(client.ID(), handshake.UserID, userStats, state)
-		} else {
-			log.Error().Str("code", status.Code(err).String()).Msg("error getting user stats")
 		}
 	}
 	p.IsConnected = true

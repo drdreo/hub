@@ -33,7 +33,6 @@ const SignInGoogle = ({ className }) => {
 
             setError(null);
         } catch (error) {
-            console.error(error);
             if (error.code === ERROR_CODE_ACCOUNT_EXISTS) {
                 error.message = ERROR_MSG_ACCOUNT_EXISTS;
             }
