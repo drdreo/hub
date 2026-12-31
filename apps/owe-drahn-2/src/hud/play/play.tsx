@@ -622,6 +622,7 @@ function useFit(desk: Desk) {
                 desk.left = !stack && list ? list.offsetLeft + list.offsetWidth : 0;
                 const core = el.querySelector<HTMLElement>(".pl-core")?.offsetHeight ?? 190;
                 el.style.setProperty("--core", `${core}px`);
+                el.style.setProperty("--above", `${el.offsetTop}px`);
             };
         const ro = new ResizeObserver(fit),
             mo = new MutationObserver(fit);

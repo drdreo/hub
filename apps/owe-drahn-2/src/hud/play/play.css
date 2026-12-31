@@ -864,6 +864,10 @@ body:has(.pl.lost) canvas {
         opacity: 0;
     }
 }
+.pl.stack .pl-more {
+    max-height: var(--above);
+    overflow: hidden auto;
+}
 .pl-sheet h2 {
     display: flex;
     align-items: baseline;
@@ -1182,7 +1186,8 @@ body:has(.pl.lost) canvas {
 .st:has(.pl.side) .pl-count {
     visibility: visible;
 }
-.st:has(.pl.side .pl-victims) .st-out {
+.st:has(.pl.side .pl-victims) .st-out,
+.st:has(.pl:is(.side, .stack) .pl-more) .st-out {
     visibility: hidden;
 }
 

@@ -527,20 +527,19 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    justify-content: space-evenly;
+    justify-content: safe space-evenly;
     gap: 10px;
+    /* A low screen does not hold everything. */
+    overflow: hidden auto;
     /* Room for what is tilted and hangs over. */
-    margin: 0 -16px;
-    padding: 0 16px;
+    margin: -4px -16px;
+    padding: 10px 16px;
 }
 .zu .zu-lobby.few {
     --tall: 13dvh;
 }
 .crowd .zu-cloth {
     justify-content: flex-start;
-    overflow: hidden auto;
-    padding-block: 10px;
-    margin-block: -4px;
 }
 .zu-cloth > * {
     flex: none;
@@ -1383,7 +1382,7 @@
     }
 }
 /* Computer, and a phone held sideways: where on the left, who on the right */
-@media (min-width: 760px) and (orientation: landscape) {
+@media (min-width: 560px) and (orientation: landscape) {
     .zu .zu-home {
         display: grid;
         grid-template: auto auto auto / 1fr 1fr;
