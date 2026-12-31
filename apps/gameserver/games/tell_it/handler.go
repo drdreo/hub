@@ -73,6 +73,7 @@ func (g *Game) InitializeRoom(ctx context.Context, room interfaces.Room, options
 
 func (g *Game) OnClientJoin(client interfaces.Client, room interfaces.Room, options interfaces.CreateRoomOptions) {
 	state := room.State().(*GameState)
+	client.Send(placeUpdate(state)) // also for somebody who only watches
 
 	// Without a seat they only watch, like in the other games
 	if g.countActiveUsers(state) >= maxPlayers {
@@ -84,8 +85,8 @@ func (g *Game) OnClientJoin(client interfaces.Client, room interfaces.Room, opti
 	userName := options.PlayerName
 
 	g.AddUser(client.ID(), userName, state)
-
 	g.GetUser(client.ID(), state).Look = parseLook(options.Options)
+
 	log.Info().Str("user", userName).Str("room", room.ID()).Msg("User joined tell-it room")
 
 	room.SetState(state)
@@ -148,6 +149,8 @@ func (g *Game) HandleMessage(client interfaces.Client, room interfaces.Room, msg
 	switch msgType {
 	case "start":
 		g.handleStart(client, state, room)
+	case "set_place":
+		g.handleSetPlace(client, state, room, data)
 	case "submit_text":
 		g.handleSubmitText(client, state, room, data)
 	case "vote_finish":
@@ -186,6 +189,22 @@ func (g *Game) handleStart(client interfaces.Client, state *GameState, room inte
 		"status": state.GameStatus.String(),
 	})
 	room.Broadcast(msg)
+}
+
+func (g *Game) handleSetPlace(client interfaces.Client, state *GameState, room interfaces.Room, payload json.RawMessage) {
+	var data struct {
+		Place *string `json:"place"` // an empty place is a choice, a missing one a mistake
+	}
+	if err := json.Unmarshal(payload, &data); err != nil || data.Place == nil {
+		log.Warn().Err(err).Str("room", room.ID()).Msg("Failed to parse set_place payload")
+		client.Send(protocol.NewErrorResponse("set_place", "place is missing"))
+		return
+	}
+
+	if err := g.SetPlace(client.ID(), *data.Place, state, room); err != nil {
+		log.Warn().Err(err).Str("room", room.ID()).Msg("Failed to set the place")
+		client.Send(protocol.NewErrorResponse("set_place", err.Error()))
+	}
 }
 
 func (g *Game) handleSubmitText(client interfaces.Client, state *GameState, room interfaces.Room, payload json.RawMessage) {
@@ -296,6 +315,7 @@ func (g *Game) handleRequestStories(client interfaces.Client, state *GameState, 
 func (g *Game) handleRequestUpdate(client interfaces.Client, state *GameState, room interfaces.Room) {
 	// Send current game state to the client
 	g.SendUsersUpdate(state, room)
+	client.Send(placeUpdate(state))
 
 	// Send game status
 	msg := protocol.NewSuccessResponse("game_status", interfaces.M{

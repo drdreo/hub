@@ -8,6 +8,7 @@ import (
 	"gameserver/internal/interfaces"
 	"gameserver/internal/protocol"
 	"gameserver/internal/safe"
+	"regexp"
 	"strings"
 	"time"
 
@@ -21,6 +22,9 @@ const storeTimeout = time.Minute
 // maxPlayers is how many connected players a room seats. The maxUsers of a client is not enforced: clients send 8,
 // but larger groups play as well.
 const maxPlayers = 30
+
+// validPlace allows any short key, because only the clients know which places they can draw
+var validPlace = regexp.MustCompile(`^[a-z0-9]{0,20}$`)
 
 type GameStatus string
 
@@ -332,6 +336,28 @@ func (g *Game) SendUsersUpdate(state *GameState, room interfaces.Room) {
 
 	msg := protocol.NewSuccessResponse("users_update", interfaces.M{"users": users})
 	room.Broadcast(msg)
+}
+
+// SetPlace chooses where the players sit. Nobody can move the others once the game runs.
+func (g *Game) SetPlace(userID, place string, state *GameState, room interfaces.Room) error {
+	if state.Users[userID] == nil {
+		return errors.New("user not found")
+	}
+	if state.GameStatus != GameStatusWaiting {
+		return errors.New("the game has already started")
+	}
+	if !validPlace.MatchString(place) {
+		return errors.New("place is invalid")
+	}
+
+	state.Place = place
+	room.SetState(state)
+	room.Broadcast(placeUpdate(state))
+	return nil
+}
+
+func placeUpdate(state *GameState) *protocol.Response {
+	return protocol.NewSuccessResponse("place_update", interfaces.M{"place": state.Place})
 }
 
 func (g *Game) VoteFinish(userID string, state *GameState, room interfaces.Room) {
