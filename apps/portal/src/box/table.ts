@@ -21,6 +21,7 @@ import { TILT } from "../print/tilt";
 import { bitsOf, type Bits } from "./bits";
 import { FAN, Inside } from "./inside";
 import { drawBack, drawFront, drawSeal, labelOf, rgb, type Rgb } from "./labels";
+import { drawLogo, LOGO } from "./logo";
 import { Skin, type Look, type Stage } from "./stage";
 import { TABLE } from "./theme";
 import type { Pose, Start, Way } from "./way";
@@ -144,7 +145,6 @@ interface Cell {
     was?: string;
     roll: number;
 }
-const MARK = { width: 0.66, weight: 0.2, round: 1, gap: 0.12 };
 const WHEEL = { width: 0.58, weight: 0.185, round: 0.75, gap: 0.12 };
 const CELLS = [1.32, 1.08, 1.08, 0.86];
 
@@ -207,18 +207,7 @@ export class Table {
             });
         this.match = [matchstick(false), matchstick(true)];
         this.glow = this.paint(256, 256, ctx => star(128, 128, 126, 0.94, 15)(ctx));
-        // The name of the place is cut out of the card, you see the dark below it.
-        this.mark = this.paint(600, 130, ctx => {
-            const name = (dy: number) => write(ctx, "drdreo", 300 + dy * 0.6, 8 + dy, 112, MARK);
-            const [edge, dark, light] = TABLE.mark;
-            ctx.fillStyle = edge;
-            name(2.5);
-            ctx.fillStyle = dark;
-            name(0);
-            ctx.globalCompositeOperation = "source-atop";
-            ctx.fillStyle = light;
-            name(11);
-        });
+        this.mark = this.paint(LOGO[0], LOGO[1], drawLogo);
         this.soft = this.paint(128, 192, ctx => {
             ctx.shadowColor = "#000";
             ctx.shadowBlur = 17;
@@ -395,7 +384,7 @@ export class Table {
             const last = row === rows - 1;
             const random = chance(box.index + 3);
             const inRow = last && rows > 1 ? cols - free : last ? inside.length : cols;
-            // With one free place the last row stays on the grid, the name of the place is burnt in there.
+            // With one free place the last row stays on the grid, the logo is printed there.
             const span = last && free === 1 && rows > 1 ? cols : inRow;
             const x =
                 left +
@@ -770,7 +759,7 @@ export class Table {
         const { markAt } = this;
         if (markAt) {
             const at = times(view, place([markAt.x, markAt.y, 0.3], turnZ(-0.05), 1));
-            stage.flat(at, markAt.width, (markAt.width * 130) / 600, {
+            stage.flat(at, markAt.width, (markAt.width * LOGO[1]) / LOGO[0], {
                 texture: this.mark,
                 tint: dark
             });

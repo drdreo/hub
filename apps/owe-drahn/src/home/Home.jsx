@@ -7,6 +7,7 @@ import { storeAuthUser } from "../auth/auth.actions";
 import { gameLeave } from "../game/game.actions";
 import { getRoomList, joinRoom } from "../socket/socket.actions";
 import { debounce } from "../utils/helpers";
+import logo from "../assets/images/logo.svg";
 
 import "./Home.scss";
 
@@ -127,7 +128,12 @@ const Home = () => {
                     ))}
                 </div>
             </div>
-            <h4>Owe Drahn</h4>
+            <h1 className="logo">
+                <img
+                    src={logo}
+                    alt="Owe Drahn"
+                />
+            </h1>
             <SignInGoogle className={`${authUser ? "is-hidden" : ""} sign-in-form`} />
 
             {authUser && (

@@ -2,8 +2,8 @@
 interface Table {
     card: string;
     shadow: string;
-    /** The name of the place is cut into the card: its lit edge, the dark below, the soft edge of that dark. */
-    mark: [string, string, string];
+    /** The second colour of the logo, a little off below its letters. */
+    mark: string;
     /** Light of the matches on the card. */
     glow: [number, number, number];
 }
@@ -11,13 +11,13 @@ const TABLES: Record<"yellow" | "teal", Table> = {
     yellow: {
         card: "#ffc21a",
         shadow: "#6a3200",
-        mark: ["#ffe08a", "#8f5200", "#c98200"],
+        mark: "#c98a00",
         glow: [1, 0.6, 0.75]
     },
     teal: {
         card: "#1f8f86",
         shadow: "#032a2e",
-        mark: ["#5cc0b2", "#0a4a4a", "#126a66"],
+        mark: "#5cc0b2",
         glow: [1, 0.72, 0.3]
     }
 };
