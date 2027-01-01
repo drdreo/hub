@@ -1,6 +1,16 @@
 @use "sass:color";
 @use "../utils";
 
+.logo {
+    margin: 0 0 1rem;
+
+    img {
+        display: block;
+        width: 250px;
+        aspect-ratio: 401 / 240;
+    }
+}
+
 .input {
     background-color: utils.$input-background-color;
     outline: none;
